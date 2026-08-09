@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-08-09T19:06:07Z",
+  "updated_at": "2026-08-09T19:16:14Z",
   "latest": "v1.0.0",
   "repo": "openvm/OpenVM",
   "manifest_url": "https://raw.githubusercontent.com/openvm/OpenVM/main/manifest.json",
@@ -141,5 +141,6 @@
       "html_url": "https://github.com/openvm/OpenVM/releases/tag/v1.0.0",
       "created_at": "2026-07-12T11:05:00Z"
     }
-  ]
+  ],
+  "hidden_combos": []
 }
