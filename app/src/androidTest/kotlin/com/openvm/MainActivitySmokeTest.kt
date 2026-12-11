@@ -45,8 +45,9 @@ class MainActivitySmokeTest {
     fun mainActivityLaunchesAndShowsHomeChrome() {
         // Poll instead of a single idle-wait: cold compose on an emulator's
         // software renderer can still be mid-frame right after waitForIdle().
-        composeRule.waitUntil(timeoutMillis = 20_000) {
-            homeChromeVisible()
+        // waitUntil throws on timeout — catch it so the diagnostics below run.
+        runCatching {
+            composeRule.waitUntil(timeoutMillis = 20_000) { homeChromeVisible() }
         }
         if (!homeChromeVisible()) {
             // Diagnostics for CI: how many nodes contain each candidate string.
