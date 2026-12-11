@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.openvm.ui.onboarding.DistroPackageTips
@@ -70,10 +71,12 @@ class MainActivitySmokeTest {
 
     private fun homeChromeVisible(): Boolean =
         runCatching {
-            composeRule.onNodeWithText("Create environment", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Create environment", substring = true)
+                .performScrollTo().assertIsDisplayed()
         }.isSuccess ||
             runCatching {
-                composeRule.onNodeWithText("Add environment", substring = true).assertIsDisplayed()
+                composeRule.onNodeWithText("Add environment", substring = true)
+                    .performScrollTo().assertIsDisplayed()
             }.isSuccess ||
             runCatching {
                 composeRule.onNodeWithText("OpenVM", substring = true).assertExists()
