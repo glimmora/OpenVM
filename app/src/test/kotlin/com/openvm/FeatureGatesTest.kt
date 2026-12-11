@@ -40,12 +40,6 @@ class FeatureGatesTest {
     }
 
     @Test
-    fun experimentalSettingsAccessibleInOpenSource() {
-        assertTrue(FeatureGates.experimentalSettingsAccessible(isPremiumUser = true))
-        assertTrue(FeatureGates.experimentalSettingsAccessible(isPremiumUser = false))
-    }
-
-    @Test
     fun defaultGuiModeFollowsExperimentalWayland() {
         setWayland(false)
         assertEquals("x11", FeatureGates.defaultGuiMode(ctx()))

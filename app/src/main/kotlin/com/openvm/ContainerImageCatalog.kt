@@ -18,14 +18,14 @@ object ContainerImageCatalog {
 
     /** Stable raw URL — update only if the public repo/branch changes. */
     const val DEFAULT_MANIFEST_URL =
-        "https://raw.githubusercontent.com/openvm/OpenVM-OpenSource/main/manifest.json"
+        "https://raw.githubusercontent.com/glimmora/OpenVM/main/manifest.json"
 
     /**
      * GitHub Contents API (public). Bypasses raw.githubusercontent.com CDN lag
      * (branch tip can stay stale for ~5 minutes after a catalog push).
      */
     const val DEFAULT_MANIFEST_API_URL =
-        "https://api.github.com/repos/openvm/OpenVM-OpenSource/contents/manifest.json?ref=main"
+        "https://api.github.com/repos/glimmora/OpenVM/contents/manifest.json?ref=main"
 
     data class Image(
         val id: String,

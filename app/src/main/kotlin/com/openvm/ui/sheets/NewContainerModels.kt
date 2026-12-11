@@ -88,32 +88,32 @@ internal fun comingSoonCardsForCatalog(
     return comingSoonDistros.filter { distroVisibleOnInstallPicker(it.id) && it.id !in ids }
 }
 
-/** Free distro ids shown on the first row of the picker. */
-internal val freeDistroPickerOrder = listOf("alpine", "debian")
+/** Distro ids pinned to the first row of the picker (Alpine | Debian). */
+internal val firstRowDistroOrder = listOf("alpine", "debian")
 
 /**
  * Alpine + Debian first (side by side in a 2-column grid), other distros after.
  * Missing Alpine/Debian ids are skipped; others keep relative [distros] order.
  */
 internal fun orderDistrosForPicker(options: List<DistroOption>): List<DistroOption> {
-    val (free, premium) = splitDistrosForPicker(options)
-    return free + premium
+    val (firstRow, rest) = splitDistrosForPicker(options)
+    return firstRow + rest
 }
 
 /**
- * Alpine/Debian vs other lists for sectioned picker UI.
+ * First-row (Alpine/Debian) vs remaining lists for the sectioned picker UI.
  */
 internal fun splitDistrosForPicker(
     options: List<DistroOption>,
 ): Pair<List<DistroOption>, List<DistroOption>> {
     if (options.isEmpty()) return emptyList<DistroOption>() to emptyList()
     val byId = options.associateBy { it.id }
-    val freeIds = freeDistroPickerOrder.toSet()
-    val free = freeDistroPickerOrder.mapNotNull { byId[it] }
-    val knownRest = knownPickerDistros.mapNotNull { byId[it.id] }.filter { it.id !in freeIds }
-    val knownIds = freeIds + knownRest.map { it.id }.toSet()
+    val firstRowIds = firstRowDistroOrder.toSet()
+    val firstRow = firstRowDistroOrder.mapNotNull { byId[it] }
+    val knownRest = knownPickerDistros.mapNotNull { byId[it.id] }.filter { it.id !in firstRowIds }
+    val knownIds = firstRowIds + knownRest.map { it.id }.toSet()
     val unknownRest = options.filter { it.id !in knownIds }
-    return free to (knownRest + unknownRest)
+    return firstRow to (knownRest + unknownRest)
 }
 
 /**

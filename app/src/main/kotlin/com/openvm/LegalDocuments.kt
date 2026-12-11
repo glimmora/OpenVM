@@ -8,9 +8,9 @@ import androidx.preference.PreferenceManager
  * Keep collection claims aligned with [PrivacyDisclosures] and [TelemetryManager].
  */
 object LegalDocuments {
-    const val LAST_UPDATED = "2026-09-12"
+    const val LAST_UPDATED = "2026-12-12"
     const val CONTACT_URL =
-        "https://github.com/openvm/OpenVM-OpenSource/issues"
+        "https://github.com/glimmora/OpenVM/issues"
 
     const val TERMS_TITLE = "Terms of Service"
     const val PRIVACY_TITLE = "Privacy Policy"
@@ -38,11 +38,7 @@ object LegalDocuments {
         OpenSourceCredit("PulseAudio", "https://www.freedesktop.org/wiki/Software/PulseAudio/"),
         OpenSourceCredit("D-Bus", "https://www.freedesktop.org/wiki/Software/dbus/"),
         OpenSourceCredit("libhybris", "https://github.com/wmww/libhybris"),
-        OpenSourceCredit("Nerd Fonts", "https://github.com/ryanoasis/nerd-fonts"),
-        OpenSourceCredit(
-            "OpenVM",
-            "https://github.com/openvm/OpenVM-OpenSource"
-        )
+        OpenSourceCredit("Nerd Fonts", "https://github.com/ryanoasis/nerd-fonts")
     )
 
     const val AGREE_BUTTON = "Agree and continue"
@@ -77,7 +73,7 @@ object LegalDocuments {
         Section(
             "1. Agreement and acceptance",
             "These Terms of Service (“Terms”) are a legally binding agreement between you and " +
-                "the solo developer of OpenVM (“we”, “us”, “our”) for the OpenVM " +
+                "the OpenVM contributors (“we”, “us”, “our”) for the OpenVM " +
                 "Android application, package com.openvm (the “app”), including this " +
                 "open-source source tree.\n\n" +
                 "By tapping Agree and continue, or by installing, accessing, or using the app, " +
@@ -123,7 +119,8 @@ object LegalDocuments {
         ),
         Section(
             "5. Features in this source tree",
-            "This open-source build does not sell subscriptions or in-app purchases. " +
+            "OpenVM is free software: no ads, no tracking, no subscriptions, " +
+                "no in-app purchases. " +
                 "Subject to device limits and published container images, you may:\n\n" +
                 "• Create more than one Linux environment\n" +
                 "• Use published distributions and desktops from the catalog\n" +
@@ -222,7 +219,7 @@ object LegalDocuments {
     val privacySections: List<Section> = listOf(
         Section(
             "1. Who we are",
-            "OpenVM is developed by a solo developer (“we”, “us”, “our”). This Privacy " +
+            "OpenVM is developed by the OpenVM contributors (“we”, “us”, “our”). This Privacy " +
                 "Policy describes information the Android app (package com.openvm) may " +
                 "handle, how Linux on your phone relates to privacy, and what this " +
                 "open-source build does not send off the device.\n\n" +
@@ -273,9 +270,9 @@ object LegalDocuments {
                 "This open-source build does not open a network connection to upload reports."
         ),
         Section(
-            "5. Payments",
-            "This open-source build does not process payments, subscriptions, or in-app " +
-                "purchases."
+            "5. Free software",
+            "OpenVM is free software: no ads, no tracking, no subscriptions, " +
+                "no in-app purchases."
         ),
         Section(
             "6. Backups",

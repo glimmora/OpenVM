@@ -78,7 +78,7 @@ fun FeedbackAndSuggestionsSheet(
     var rating by remember { mutableIntStateOf(0) }
     var category by remember { mutableStateOf("feedback") } // feedback | feature
     var message by remember { mutableStateOf("") }
-    var submitting by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -113,7 +113,7 @@ fun FeedbackAndSuggestionsSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Rate your experience and share feedback or a feature idea. Everything is anonymous.",
+                text = "Rate your experience and share feedback or a feature idea. Everything stays on this device.",
                 fontFamily = FontFamily.Default,
                 fontSize = 13.sp,
                 color = textSecondaryColor,
@@ -249,8 +249,8 @@ fun FeedbackAndSuggestionsSheet(
                         Toast.makeText(context, "Please write a short message", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
-                    if (submitting) return@Button
-                    submitting = true
+                    if (saving) return@Button
+                    saving = true
                     view.performClickHaptic()
                     val meta = JSONObject().apply {
                         put("rating", rating)
@@ -265,11 +265,11 @@ fun FeedbackAndSuggestionsSheet(
                     )
                     com.openvm.util.HomeFeedbackStripPrefs.markStripDismissed(context)
                     onSubmitted?.invoke()
-                    Toast.makeText(context, "Thanks for the feedback!", Toast.LENGTH_SHORT).show()
-                    submitting = false
+                    Toast.makeText(context, "Thanks! Saved on-device.", Toast.LENGTH_SHORT).show()
+                    saving = false
                     onDismiss()
                 },
-                enabled = !submitting,
+                enabled = !saving,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
@@ -277,7 +277,7 @@ fun FeedbackAndSuggestionsSheet(
                     .height(48.dp)
             ) {
                 Text(
-                    text = if (submitting) "Sending…" else "Submit",
+                    text = if (saving) "Saving…" else "Save",
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight.Bold,
                     color = Color.White

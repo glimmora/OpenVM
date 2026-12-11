@@ -50,7 +50,7 @@ class NewContainerModelsTest {
             listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
             orderDistrosForPicker(shuffled).map { it.id },
         )
-        // Only free available → still alpine then debian
+        // Only first-row ids available → still alpine then debian
         assertEquals(
             listOf("alpine", "debian"),
             orderDistrosForPicker(distros.filter { it.id in setOf("debian", "alpine") }).map { it.id },

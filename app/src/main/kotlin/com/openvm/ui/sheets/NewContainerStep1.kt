@@ -176,11 +176,11 @@ internal fun Step1Content(
         }
         // Always show picker sections (recommended row / other / coming soon) once not loading.
         if (!catalogLoading) {
-            val (freeDistros, otherDistros) = splitDistrosForPicker(availableDistros)
+            val (firstRowDistros, otherDistros) = splitDistrosForPicker(availableDistros)
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-                if (freeDistros.isNotEmpty()) {
+                if (firstRowDistros.isNotEmpty()) {
                     DistroOptionGrid(
-                        distros = freeDistros,
+                        distros = firstRowDistros,
                         selectedDistro = selectedDistro,
                         onDistroSelected = onDistroSelected,
                         toggleHidden = toggleHidden,
@@ -197,7 +197,7 @@ internal fun Step1Content(
                 if (otherDistros.isNotEmpty() || soonCards.isNotEmpty()) {
                     OtherDistroSectionHeader(
                         modifier = Modifier.padding(
-                            top = if (freeDistros.isNotEmpty()) 16.dp else 0.dp,
+                            top = if (firstRowDistros.isNotEmpty()) 16.dp else 0.dp,
                             bottom = 10.dp,
                         ),
                     )
