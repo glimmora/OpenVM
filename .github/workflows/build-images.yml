@@ -301,8 +301,8 @@ jobs:
             sudo rm -f "$rootfs/etc/pacman.d/gnupg/S."* 2>/dev/null || true
             sudo find "$rootfs" -xdev \( -type s -o -type p \) -delete 2>/dev/null || true
             # never ship a machine identity or apt/pacman cache state
-            if [ -f "$rootfs/etc/machine-id" ]; then sudo : > "$rootfs/etc/machine-id"; fi
-            if [ -f "$rootfs/var/lib/dbus/machine-id" ]; then sudo : > "$rootfs/var/lib/dbus/machine-id"; fi
+            if [ -f "$rootfs/etc/machine-id" ]; then sudo truncate -s 0 "$rootfs/etc/machine-id"; fi
+            if [ -f "$rootfs/var/lib/dbus/machine-id" ]; then sudo truncate -s 0 "$rootfs/var/lib/dbus/machine-id"; fi
           }
 
           git config user.name "github-actions[bot]"
