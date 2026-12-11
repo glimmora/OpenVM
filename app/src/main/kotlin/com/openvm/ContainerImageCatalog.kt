@@ -6,8 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Fetches the public container-image catalog (manifest.json) published by
- * OpenVM_Releases on the OpenSource GitHub repo.
+ * Fetches the public container-image catalog published by glimmora/OpenVM:
+ * the repo-root manifest.json plus the GitHub Releases assets it links to.
  *
  * The app only offers distro/desktop pairs that appear in this catalog
  * (unless legacy package install is unlocked).

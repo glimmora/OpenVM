@@ -103,7 +103,7 @@ fun MainScreenOverlayDialogs(
                     CrashReportCoordinator.submit(context, pending, note)
                     CrashReportCoordinator.markPromptVisible(false)
                     viewModel.showCrashReportPrompt = false
-                    Toast.makeText(context, "Thanks — crash report sent", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Thanks — crash report saved", Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = {
                     CrashReportCoordinator.clearPending(context)

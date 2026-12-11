@@ -465,7 +465,7 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
         public void onReceive(Context context, Intent intent) {
             Bundle bundle = intent != null ? intent.getBundleExtra(null) : null;
             IBinder ibinder = bundle != null ? bundle.getBinder(null) : null;
-            IRemoteCmdImterface remote = ibinder != null ? IRemoteCmdImterface.Stub.asInterface(ibinder) : null;
+            IRemoteCmdInterface remote = ibinder != null ? IRemoteCmdInterface.Stub.asInterface(ibinder) : null;
 
             try {
                 if (intent != null && intent.getExtras() != null) {
@@ -572,7 +572,7 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
             }
         }
 
-        void sendResponse(IRemoteCmdImterface remote, int status, int oldStatus, String text) {
+        void sendResponse(IRemoteCmdInterface remote, int status, int oldStatus, String text) {
             if (remote != null) {
                 try {
                     remote.exit(status, text);
@@ -586,7 +586,7 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
         }
 
         // For changing preferences from commandline
-        private static final IBinder iface = new IRemoteCmdImterface.Stub() {
+        private static final IBinder iface = new IRemoteCmdInterface.Stub() {
             @Override
             public void exit(int code, String output) {
                 System.out.println(output);

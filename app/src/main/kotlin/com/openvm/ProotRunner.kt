@@ -762,7 +762,7 @@ class ProotRunner(
                             Log.d("PRoot-Async", l)
 
                             // Detect readiness marker emitted by launch.sh
-                            if (!readyFired && (l.startsWith("OPENVM_VNC_READY:") || l.startsWith("OPENVM_VNC_READY:"))) {
+                            if (!readyFired && l.startsWith("OPENVM_VNC_READY:")) {
                                 readyFired = true
                                 val port = l.substringAfter(":").trim().toIntOrNull() ?: 6080
                                 Log.i(TAG, "VNC ready detected on web port $port")
