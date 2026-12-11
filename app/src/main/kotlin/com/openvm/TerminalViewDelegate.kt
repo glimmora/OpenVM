@@ -14,6 +14,7 @@ interface TerminalViewDelegate {
     fun releaseWakeLock()
     fun switchToHomeTab()
     fun updateSessionNotification(containerId: String, ram: Int)
+
     /** Bump Compose observation so TerminalScreen re-reads [TerminalSession.renderedState]. */
     fun notifyTerminalOutputChanged()
 }

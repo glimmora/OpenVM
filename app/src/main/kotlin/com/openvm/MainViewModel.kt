@@ -24,6 +24,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** True while a GUI (X11/Wayland) session is live for [activeContainerIdState]. */
     var isGuiSessionActive by mutableStateOf(false)
+
     /** True while a terminal/shell session is live for [activeContainerIdState]. */
     var isShellSessionActive by mutableStateOf(false)
 
@@ -48,6 +49,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     var guiLoadingVisible by mutableStateOf(false)
     var guiLoadingStatusText by mutableStateOf("")
+
     /** Optional free-RAM note on the GUI loading overlay; never blocks launch. */
     var guiLoadingRamHint by mutableStateOf<String?>(null)
     var guiKeyBarVisible by mutableStateOf(false)
@@ -56,6 +58,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     var terminalActiveTabIndex by mutableStateOf(0)
     var terminalSessionsState by mutableStateOf<List<String>>(emptyList())
+
     /** Incremented whenever a session publishes a new [TerminalSession.renderedState] frame. */
     var terminalRenderGeneration by mutableStateOf(0)
 
@@ -67,6 +70,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var showGlobalSettingsState by mutableStateOf(false)
     var globalSettingsSectionState by mutableStateOf<String?>(null)
     var showContainerSettingsForId by mutableStateOf<String?>(null)
+
     /** When set, leaving the logs screen re-opens this container's settings sheet. */
     var logsReturnToContainerId by mutableStateOf<String?>(null)
 
@@ -81,18 +85,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Initialized from prefs in [init] so the first Compose frame never flashes Home.
      */
     var showOnboardingState by mutableStateOf(false)
+
     /** Interactive Learn more explorer (Settings). */
     var showLearnMoreState by mutableStateOf(false)
+
     /** Full-page Experimental settings (Wayland, tawcroot). */
     var showExperimentalSettingsState by mutableStateOf(false)
+
     /** Full-page Big screen (scrcpy) companion settings. */
     var showBigScreenSettingsState by mutableStateOf(false)
+
     /**
      * When non-null, show package tips for this distro id (e.g. "debian").
      * Use [showDistroTipsChooserState] when the user should pick a distro first.
      */
     var showDistroTipsForDistro by mutableStateOf<String?>(null)
     var showDistroTipsChooserState by mutableStateOf(false)
+
     /** Optional container id to open Terminal from the tips sheet. */
     var distroTipsTerminalContainerId by mutableStateOf<String?>(null)
 
@@ -117,8 +126,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ── Low free-RAM pill while GUI is active (≤500 MB warn / ≤250 MB critical) ─
     var lowRamPhase by mutableStateOf(LowRamPillPhase.None)
     var lowRamAvailMb by mutableStateOf(0)
+
     /** User dismissed the ≤500 MB chip (ignored once critical). */
     var lowRamWarningDismissed by mutableStateOf(false)
+
     /** Last low-RAM phase that already played its entrance shake. */
     var lowRamLastShakePhase by mutableStateOf(LowRamPillPhase.None)
 

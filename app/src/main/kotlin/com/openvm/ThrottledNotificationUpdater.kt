@@ -21,8 +21,11 @@ class ThrottledNotificationUpdater(
     private val flushRunnable = Runnable { flush(force = true) }
 
     @Volatile private var pendingMessage: String = ""
+
     @Volatile private var pendingProgress: Int = 0
+
     @Volatile private var pendingDeterministic: Boolean = false
+
     @Volatile private var hasPending: Boolean = false
 
     private var lastPostMs: Long = 0L
@@ -136,9 +139,13 @@ class ThrottledProgressBroadcaster(
     private val flushRunnable = Runnable { flush() }
 
     @Volatile private var pendingFileName: String = ""
+
     @Volatile private var pendingProgress: Int = 0
+
     @Volatile private var pendingCurrent: Long = 0L
+
     @Volatile private var pendingTotal: Long = -1L
+
     @Volatile private var hasPending: Boolean = false
 
     private var lastBroadcastMs: Long = 0L

@@ -1,29 +1,11 @@
 package com.openvm
 
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ActivityInfo
 import android.os.Build
-import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.tabs.TabLayout
-import com.openvm.x11.LorieView
-import java.io.File
 
 /** Bootstrap */
 
@@ -31,7 +13,7 @@ internal fun MainActivity.startFullBootstrap() {
     isTaskInProgress = true
     btnPrimaryAction.visibility = View.GONE
     welcomeContainer.visibility = View.GONE
-    
+
     // Hide legacy setupView elements since we are showing the Home screen
     progressBar.visibility = View.GONE
     tvProgressStatus.visibility = View.GONE
@@ -45,7 +27,7 @@ internal fun MainActivity.startFullBootstrap() {
     btnRestoreSetup.visibility = View.GONE
     btnToggleLogs.visibility = View.VISIBLE
     logCardView.visibility = View.GONE // Hidden by default, toggled by btnToggleLogs
-    
+
     logToMini("Starting Advanced UI Setup Wizard (background-capable)...")
 
     // Request POST_NOTIFICATIONS permission on Android 13+
@@ -73,7 +55,7 @@ internal fun MainActivity.onSetupComplete(completedContainerId: String? = null) 
             isSetupComplete = true
             isTaskInProgress = false
             updateChecklist("installation complete")
-            
+
             // Visibility updates
             tvStepDescription.visibility = View.GONE
             tvProgressStatus.visibility = View.GONE
@@ -124,7 +106,7 @@ internal fun MainActivity.onSetupComplete(completedContainerId: String? = null) 
             if (tabLayout.tabCount > 0) {
                 val tab = tabLayout.getTabAt(0)
                 if (tabLayout.selectedTabPosition != 0) {
-                    tab?.select() 
+                    tab?.select()
                 } else {
                     switchToHomeTab()
                 }
@@ -148,7 +130,7 @@ internal fun MainActivity.abortInstallation() {
             // Stop foreground service
             SetupForegroundService.stop(this)
             isTaskInProgress = false
-            
+
             // Hide progress UI elements
             tvStepDescription.visibility = View.GONE
             tvProgressStatus.visibility = View.GONE
@@ -156,21 +138,21 @@ internal fun MainActivity.abortInstallation() {
             checklistContainer.visibility = View.GONE
             btnToggleLogs.visibility = View.GONE
             logCardView.visibility = View.GONE
-            
+
             // Clear adapter installing container
             containerAdapter.setInstallingContainer(null)
-            
+
             // Delete and clean up the active container
             val cid = activeContainerId
             if (cid != null) {
                 containerManager.removeContainer(cid)
                 setActiveContainerId(null)
             }
-            
+
             // Refresh containers list
             containerAdapter.updateContainers(containerManager.getContainers())
             btnAddContainer.visibility = if (containerManager.canAddMore()) View.VISIBLE else View.GONE
-            
+
             switchToHomeTab()
             Toast.makeText(this, "Installation aborted & container cleaned up", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
@@ -186,4 +168,3 @@ internal fun MainActivity.abortInstallation() {
 internal fun MainActivity.handleStartDesktopDeConvert(containerId: String, targetDe: String) {
     Toast.makeText(this, "DE conversion is not supported in open-source builds", Toast.LENGTH_SHORT).show()
 }
-

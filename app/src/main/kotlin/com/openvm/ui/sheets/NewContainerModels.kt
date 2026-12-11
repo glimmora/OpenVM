@@ -159,7 +159,13 @@ internal fun marketedRamGb(totalRamMb: Long): Long {
  */
 internal fun recommendedDistroIdForTotalRamMb(totalRamMb: Long): String {
     val marketed = marketedRamGb(totalRamMb)
-    return if (marketed in 1L..6L) "alpine" else if (marketed >= 8L) "debian" else "alpine"
+    return if (marketed in 1L..6L) {
+        "alpine"
+    } else if (marketed >= 8L) {
+        "debian"
+    } else {
+        "alpine"
+    }
 }
 
 /** Marketed RAM label for UI (e.g. "12"), or "unknown". */

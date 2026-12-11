@@ -16,8 +16,10 @@ class ProotRunner(
 ) {
     companion object {
         private const val TAG = "ProotRunner"
+
         /** After the guest prints this, proot must exit soon or be force-stopped. */
         private const val INSTALL_COMPLETE_MARKER = "=== Install complete"
+
         /**
          * Arch's `pacman-key` leaves gpg-agent/dirmngr running under proot; the shell
          * can print Install complete and still never exit. Grace period before kill.
@@ -402,7 +404,9 @@ class ProotRunner(
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
         val guestProg = buildList {
             if (hasStdbuf) {
-                add("stdbuf"); add("-oL"); add("-eL")
+                add("stdbuf")
+                add("-oL")
+                add("-eL")
             }
             add("/bin/sh")
             add(scriptPath)
@@ -638,7 +642,9 @@ class ProotRunner(
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
         val guestProg = buildList {
             if (hasStdbuf) {
-                add("stdbuf"); add("-oL"); add("-eL")
+                add("stdbuf")
+                add("-oL")
+                add("-eL")
             }
             add("/bin/sh")
             add(scriptPath)
@@ -779,7 +785,10 @@ class ProotRunner(
                     onLogUpdate("! VNC readiness marker was never emitted")
                     Log.e(TAG, "VNC readiness marker never detected — launch likely failed")
                 }
-            }.apply { isDaemon = true; name = "proot-launch-reader" }.start()
+            }.apply {
+                isDaemon = true
+                name = "proot-launch-reader"
+            }.start()
 
             process
         } catch (e: Exception) {
@@ -870,7 +879,9 @@ class ProotRunner(
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
         val guestProg = buildList {
             if (hasStdbuf) {
-                add("stdbuf"); add("-oL"); add("-eL")
+                add("stdbuf")
+                add("-oL")
+                add("-eL")
             }
             add("/bin/sh")
             add("-c")

@@ -167,6 +167,7 @@ class TerminalEmulator(
     internal var mouseAnyEventMode = false
     internal var mouseSgrMode = false
     internal var mouseUrxvtMode = false
+
     // DECSET 1007: when set, wheel/scroll on the alternate screen maps to cursor keys.
     // Many mobile TUIs still need this behavior even when the app never enables 1007.
     internal var alternateScrollMode = false

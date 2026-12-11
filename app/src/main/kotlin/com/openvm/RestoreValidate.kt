@@ -1,11 +1,6 @@
 package com.openvm
 
-import android.util.Log
-import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
-import java.util.ArrayDeque
 
 /** Post-restore structural validation. */
 

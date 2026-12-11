@@ -1,10 +1,8 @@
 package com.openvm.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import com.openvm.ui.theme.Cyan
 import com.openvm.ui.theme.StrokeLight
 import com.openvm.ui.theme.SurfaceDark
@@ -194,9 +192,11 @@ fun TerminalExtraKeysBar(
                 info.keyId != dragSession?.key?.id &&
                 info.rect.contains(pointerRoot)
         }
-        if (hits.isNotEmpty()) return hits.minByOrNull {
+        if (hits.isNotEmpty()) {
+            return hits.minByOrNull {
             val c = it.rect.center
             (c.x - pointerRoot.x) * (c.x - pointerRoot.x) + (c.y - pointerRoot.y) * (c.y - pointerRoot.y)
+        }
         }
         // Snap to nearest slot center within a generous radius (helps between cells).
         val nearest = slotBounds.values

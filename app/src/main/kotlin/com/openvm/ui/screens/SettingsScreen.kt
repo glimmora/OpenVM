@@ -159,6 +159,5 @@ fun SettingsScreen(
                 }
             )
         }
-
     }
 }

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,7 +71,6 @@ import com.openvm.ui.theme.CyanLight
 import com.openvm.ui.theme.GuiKeyBarBg
 import com.openvm.ui.theme.GuiLoadingBg
 import com.openvm.ui.theme.TextSecondary
-import com.openvm.ui.theme.TextTertiary
 import com.openvm.ui.utils.performLightHaptic
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -435,9 +432,9 @@ private fun DraggableFabMenu(
         fun snapToEdge() {
             // Directly move pixel position to nearest edge
             offsetX = if (offsetX + stripWPx / 2f < screenWPx / 2f) {
-                0f  // snap to left edge
+                0f // snap to left edge
             } else {
-                screenWPx - stripWPx  // snap to right edge
+                screenWPx - stripWPx // snap to right edge
             }
             // Save as ratio for orientation persistence
             xRatio = if (offsetX < screenWPx / 2f) 0f else 1f

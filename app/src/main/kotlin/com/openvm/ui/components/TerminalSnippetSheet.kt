@@ -1,7 +1,6 @@
 package com.openvm.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,10 +73,13 @@ fun TerminalSnippetSheet(
     }
 
     val filtered = remember(snippets, searchQuery) {
-        if (searchQuery.isBlank()) snippets
-        else snippets.filter {
+        if (searchQuery.isBlank()) {
+            snippets
+        } else {
+            snippets.filter {
             it.title.contains(searchQuery, ignoreCase = true) ||
                 it.command.contains(searchQuery, ignoreCase = true)
+        }
         }
     }
 
@@ -285,7 +287,10 @@ internal fun AddSnippetDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it; error = null },
+                    onValueChange = {
+                        title = it
+                        error = null
+                    },
                     label = { Text("Title", color = textColor.copy(alpha = 0.7f)) },
                     placeholder = { Text("e.g. Start Web Server", color = textColor.copy(alpha = 0.35f), fontSize = 12.sp) },
                     singleLine = true,
@@ -298,7 +303,10 @@ internal fun AddSnippetDialog(
                 )
                 OutlinedTextField(
                     value = command,
-                    onValueChange = { command = it; error = null },
+                    onValueChange = {
+                        command = it
+                        error = null
+                    },
                     label = { Text("Command", color = textColor.copy(alpha = 0.7f)) },
                     placeholder = { Text("e.g. python3 -m http.server {{port}}", color = textColor.copy(alpha = 0.35f), fontSize = 12.sp) },
                     singleLine = true,
@@ -311,7 +319,10 @@ internal fun AddSnippetDialog(
                 )
                 OutlinedTextField(
                     value = variables,
-                    onValueChange = { variables = it; error = null },
+                    onValueChange = {
+                        variables = it
+                        error = null
+                    },
                     label = { Text("Variables (optional, comma-separated)", color = textColor.copy(alpha = 0.7f)) },
                     placeholder = { Text("e.g. port", color = textColor.copy(alpha = 0.35f), fontSize = 12.sp) },
                     singleLine = true,

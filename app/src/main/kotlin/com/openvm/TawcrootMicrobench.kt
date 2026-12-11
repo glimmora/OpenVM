@@ -300,5 +300,4 @@ object TawcrootMicrobench {
         saveTawcrootCompareOutcome(appCtx, report)
         return report
     }
-
 }

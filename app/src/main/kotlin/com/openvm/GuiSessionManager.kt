@@ -4,23 +4,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.PointerIcon
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
 import com.openvm.x11.ICmdEntryInterface
-import com.openvm.x11.LorieView
-import com.openvm.x11.Prefs
 import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
 import com.openvm.util.getSafeString
 import java.io.File
 import java.nio.file.Files
@@ -42,15 +33,19 @@ class GuiSessionManager(
         internal set
     internal var x11SessionMonitorThread: Thread? = null
     internal var x11AutoRestartAttempted = false
+
     /** Last guest proot exit code (137 = SIGKILL/OOM from Android). */
     @Volatile internal var lastSessionExitCode: Int = -1
+
     /**
      * True while tearing down / recovering so binder death does not re-enter
      * [handleX11Disconnect].
      */
     @Volatile internal var isRecovering = false
+
     /** One death incident (monitor + heartbeat + binder) → one handler path. */
     @Volatile internal var x11DisconnectHandled = false
+
     /**
      * In-memory mirror of [SessionLifecycleGate.isUserStopInProgress] for the death
      * monitor thread (avoids prefs races mid-waitFor).
@@ -155,6 +150,7 @@ class GuiSessionManager(
     internal val loadingHandler = Handler(Looper.getMainLooper())
     internal var hostTmpDirForSession: File? = null
     internal var desktopReadyPoller: Thread? = null
+
     @Volatile internal var waitingForDesktop = false
 
     /** Stable label for the loading overlay — progressive ladder while desktop boots. */
@@ -201,7 +197,11 @@ class GuiSessionManager(
     }
 
     fun isX11SessionAlive(): Boolean {
-        return try { x11SessionProcess?.isAlive == true } catch (_: Throwable) { false }
+        return try {
+            x11SessionProcess?.isAlive == true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun onNewX11Binder(ibinder: IBinder) {

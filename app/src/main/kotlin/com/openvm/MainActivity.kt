@@ -3,12 +3,9 @@ package com.openvm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.util.Log
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import java.io.File
 import android.widget.LinearLayout
@@ -16,92 +13,30 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.ImageButton
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.preference.PreferenceManager
 import android.content.res.Configuration
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.card.MaterialCardView
-import java.io.FileDescriptor
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.IOException
-import java.nio.charset.Charset
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
-import android.graphics.Color
-import android.text.Editable
-import android.text.TextWatcher
-import android.widget.AutoCompleteTextView
-import android.widget.ArrayAdapter
-import android.widget.AdapterView
-import android.os.Build
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.tabs.TabLayout
-import android.media.AudioTrack
-import android.media.AudioFormat
-import android.media.AudioAttributes
-import com.openvm.x11.MainActivity as X11Activity
 import com.openvm.x11.LorieView
 import com.openvm.x11.ICmdEntryInterface
-import android.os.IBinder
-import android.os.ParcelFileDescriptor
 import android.os.Handler
 import android.os.Looper
-import java.net.Socket
-import java.io.InputStream
-import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.WindowManager
-import android.view.WindowInsets
-import android.view.PointerIcon
-import android.widget.HorizontalScrollView
-import android.view.WindowInsetsController
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
-import com.openvm.x11.input.InputStub
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import android.view.inputmethod.InputMethodManager
-import android.view.ViewTreeObserver
-import android.graphics.Rect
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
-import com.openvm.util.getSafeString
-import android.view.Gravity
-import android.widget.PopupWindow
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.unit.dp
-import com.openvm.ui.theme.Cyan
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import com.openvm.ui.screens.MainScreen
-import com.openvm.ui.screens.MainScreenActions
 import com.openvm.ui.screens.ChecklistItemState
 import com.openvm.ui.components.ContainerCardStats
-import com.openvm.ui.theme.Cyan
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.view.ViewGroup
 
 enum class Screen {
     HOME, SETUP, GUI, TERMINAL, SETTINGS
@@ -131,17 +66,23 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal fun isLateInit_logCardView(): Boolean = ::logCardView.isInitialized
     internal fun isLateInit_btnToggleLogs(): Boolean = ::btnToggleLogs.isInitialized
     internal fun callSuperDispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(event)
-    internal fun callSuperOnResume() { super.onResume() }
-    internal fun callSuperOnWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
+    internal fun callSuperOnResume() {
+        super.onResume()
+    }
+    internal fun callSuperOnWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+    }
     internal fun callSuperOnPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     }
-    fun refreshContainers() { performRefreshContainers() }
-    fun onGlobalSettingsSaved() { performOnGlobalSettingsSaved() }
-
+    fun refreshContainers() {
+        performRefreshContainers()
+    }
+    fun onGlobalSettingsSaved() {
+        performOnGlobalSettingsSaved()
+    }
 
     internal val viewRegistry = HashMap<Int, View>()
-
 
     // ── Compose State Variables ───────────────────────────────────────────
     private fun <T> bindState(getter: () -> T, setter: (T) -> Unit) = object : kotlin.properties.ReadWriteProperty<Any?, T> {
@@ -156,38 +97,38 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal var installProgressMessageState: String by bindState({ viewModel.installProgressMessageState }, { viewModel.installProgressMessageState = it })
     internal var installProgressPercentState: Int by bindState({ viewModel.installProgressPercentState }, { viewModel.installProgressPercentState = it })
     internal var containerStatsState: Map<String, ContainerCardStats> by bindState({ viewModel.containerStatsState }, { viewModel.containerStatsState = it })
-    
+
     // Explicit setters for delegated Compose states to bypass inner class compilation tracking issues
     internal fun updateContainerConfigsState(newContainers: List<ContainerConfig>) {
         runOnUiThread {
             containerConfigs = newContainers
         }
     }
-    
+
     internal fun updateInstallingContainerIdState(containerId: String?) {
         runOnUiThread {
             installingContainerIdState = containerId
         }
     }
-    
+
     internal fun updateInstallProgressMessageState(msg: String) {
         runOnUiThread {
             installProgressMessageState = msg
         }
     }
-    
+
     internal fun updateInstallProgressPercentState(pct: Int) {
         runOnUiThread {
             installProgressPercentState = pct
         }
     }
-    
+
     internal fun updateActiveContainerIdState(containerId: String?) {
         runOnUiThread {
             activeContainerIdState = containerId
         }
     }
-    
+
     internal fun updateContainerStatsState(stats: Map<String, ContainerCardStats>) {
         runOnUiThread {
             containerStatsState = stats
@@ -210,7 +151,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
             containerAdapter.updateInstallProgress(msg, pct)
         }
     }
-
 
     /**
      * Rebuild backup/restore progress UI from service statics.
@@ -243,6 +183,7 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal var guiKeyBarVisible: Boolean by bindState({ viewModel.guiKeyBarVisible }, { viewModel.guiKeyBarVisible = it })
     internal var guiKeyBarBottomPaddingDp: Int by bindState({ viewModel.guiKeyBarBottomPaddingDp }, { viewModel.guiKeyBarBottomPaddingDp = it })
     internal var guiHomeButtonVisible: Boolean by bindState({ viewModel.guiHomeButtonVisible }, { viewModel.guiHomeButtonVisible = it })
+
     // Back-press state machine for GUI mode (0=hidden, 1=keyboard+keybar, 2=hidden after back)
     internal var guiBackPressState = 0
 
@@ -290,12 +231,11 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     internal var lastEscPressTime = 0L
 
-
     internal lateinit var setupView: ScrollView
     internal lateinit var terminalView: LinearLayout
     internal lateinit var guiLoadingOverlay: View
     internal lateinit var guiContainer: FrameLayout
-    internal lateinit var guiImeAnchor: EditText  // Invisible 1x1 EditText used as IME anchor in GUI mode
+    internal lateinit var guiImeAnchor: EditText // Invisible 1x1 EditText used as IME anchor in GUI mode
     internal lateinit var lorieView: LorieView
     internal var x11Service: ICmdEntryInterface? = null
     internal lateinit var homeContainer: ScrollView
@@ -346,7 +286,7 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
                             terminalView.visibility = View.GONE
                             tabLayout.visibility = View.GONE
                             footerAction.visibility = View.GONE
-                            
+
                             guiContainer.visibility = View.VISIBLE
                             btnGuiHome.visibility = View.GONE
                             guiLoadingOverlay.visibility = View.VISIBLE
@@ -424,9 +364,10 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal lateinit var containerAdapter: ContainerCardController
     internal lateinit var rvContainers: RecyclerView
     internal lateinit var btnAddContainer: View
-    @Volatile private var _activeContainerId: String? = null   // Container currently running X11/Wayland/terminal
+
+    @Volatile private var _activeContainerId: String? = null // Container currently running X11/Wayland/terminal
     internal val activeContainerId: String? get() = _activeContainerId
-    
+
     // Low free-RAM pill poller — 5s normally; 1s while a low-RAM chip is active
     internal val usageCheckHandler = Handler(Looper.getMainLooper())
     internal val usageCheckRunnable = object : Runnable {
@@ -560,6 +501,7 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal var isPillHidden: Boolean by bindState({ viewModel.isPillHidden }, { viewModel.isPillHidden = it })
     internal var menuExpanded: Boolean by bindState({ viewModel.menuExpanded }, { viewModel.menuExpanded = it })
     internal var shownDexToast = false
+
     /** Last known DeX mode for connect/disconnect rehydrate. */
     internal var wasInDeXMode = false
     internal var isDraggingPill: Boolean by bindState({ viewModel.isDraggingPill }, { viewModel.isDraggingPill = it })
@@ -592,7 +534,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal var isGuiFnActive: Boolean by bindState({ viewModel.isGuiFnActive }, { viewModel.isGuiFnActive = it })
     internal lateinit var guiKeyBar: MaterialCardView
 
-    
     internal lateinit var mainRoot: View
 
     // Stats Poller
@@ -661,22 +602,43 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         guiSessionManager.tryX11Connect()
     }
 
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleDispatchKeyEvent(event)
-    override fun onResume() { handleOnResume() }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { handleOnWindowFocusChanged(hasFocus) }
-    override fun onUserLeaveHint() { handleOnUserLeaveHint() }
+    override fun onResume() {
+        handleOnResume()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        handleOnWindowFocusChanged(hasFocus)
+    }
+    override fun onUserLeaveHint() {
+        handleOnUserLeaveHint()
+    }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         handleOnPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     }
-    override fun onLaunchGui(container: ContainerConfig) { handleOnLaunchGui(container) }
-    override fun onLaunchShell(container: ContainerConfig) { handleOnLaunchShell(container) }
-    override fun onInstall(container: ContainerConfig) { handleOnInstall(container) }
-    override fun onSettings(container: ContainerConfig) { handleOnSettings(container) }
-    override fun onDelete(container: ContainerConfig) { handleOnDelete(container) }
-    fun onDeleteConfirmed(container: ContainerConfig) { handleOnDeleteConfirmed(container) }
-    override fun onTerminate(container: ContainerConfig) { handleOnTerminate(container) }
-    override fun onAbortInstall(container: ContainerConfig) { handleOnAbortInstall(container) }
+    override fun onLaunchGui(container: ContainerConfig) {
+        handleOnLaunchGui(container)
+    }
+    override fun onLaunchShell(container: ContainerConfig) {
+        handleOnLaunchShell(container)
+    }
+    override fun onInstall(container: ContainerConfig) {
+        handleOnInstall(container)
+    }
+    override fun onSettings(container: ContainerConfig) {
+        handleOnSettings(container)
+    }
+    override fun onDelete(container: ContainerConfig) {
+        handleOnDelete(container)
+    }
+    fun onDeleteConfirmed(container: ContainerConfig) {
+        handleOnDeleteConfirmed(container)
+    }
+    override fun onTerminate(container: ContainerConfig) {
+        handleOnTerminate(container)
+    }
+    override fun onAbortInstall(container: ContainerConfig) {
+        handleOnAbortInstall(container)
+    }
 
     /** DEBUG: start DE conversion FGS (logs + card progress; survives Home). */
     fun startDesktopDeConvert(containerId: String, targetDe: String) {
@@ -706,7 +668,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
             }
         }
     }
-
 
     override fun onPause() {
         super.onPause()
@@ -766,7 +727,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         terminalController.recalculateActiveSessionSize()
     }
 
-
     internal fun isInstalled(): Boolean {
         val proot = java.io.File(applicationInfo.nativeLibraryDir, "libproot.so")
         if (!proot.exists()) return false
@@ -778,20 +738,19 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         setupView.visibility = View.GONE
         terminalView.visibility = View.GONE
         homeContainer.visibility = View.GONE
-        
+
         guiContainer.visibility = View.VISIBLE
         btnGuiHome.visibility = View.GONE
         btnPrimaryAction.visibility = View.GONE
         footerAction.visibility = View.GONE
         tabLayout.visibility = View.GONE
-        
+
         setFullscreen()
     }
 
     internal fun stopX11Session() {
         guiSessionManager.stopX11Session()
     }
-
 
     internal fun closePty() {
         terminalController.closePty()
@@ -851,7 +810,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         showNewContainerWizardState = true
     }
 
-
     internal val fullscreenRunnable = object : Runnable {
         override fun run() {
             if (guiContainer.visibility == View.VISIBLE) {
@@ -874,7 +832,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     internal var usableHeightPrevious = 0
 
-
     internal fun sendShortcut(keyCode: Int) {
         GuiKeySupport.sendShortcut(lorieView, keyCode)
     }
@@ -894,7 +851,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     internal fun hidePillPopup() {
         pillPopupController.hidePillPopup()
     }
-
 
     internal fun pxToDp(px: Int): Int {
         return (px / resources.displayMetrics.density).toInt().coerceAtLeast(0)
@@ -934,7 +890,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     internal fun isColorLight(color: Int): Boolean = ThemeUiSupport.isColorLight(color)
 
-
     internal fun setActiveContainerId(id: String?) {
         _activeContainerId = id
         activeContainerIdState = id
@@ -951,5 +906,4 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         if (result != null) return result
         return super.dispatchTouchEvent(event)
     }
-
 }

@@ -5,7 +5,6 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.ArrayDeque
 
 /** Session identity, passwd/uid, metadata, username detect. */
@@ -482,8 +481,6 @@ internal fun ContainerRestoreEngine.ensureLoginProfileSourcesBashrc(rootfs: File
         }
     }
 }
-
-
 
 /**
  * Insert (or refresh) a passwd line so getpwuid(0) returns [user], not "root".

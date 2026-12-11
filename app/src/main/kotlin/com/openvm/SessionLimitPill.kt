@@ -48,8 +48,10 @@ const val SESSION_CRITICAL_REMAINING_MS = 1L * 60 * 1000
 enum class SessionLimitPillPhase {
     /** More than 5 minutes left, or unlimited. */
     None,
+
     /** ≤5 min and >1 min — warning colour, dismissible countdown. */
     Warning,
+
     /** ≤1 min — stronger colour, non-dismissible countdown. */
     Critical,
 }

@@ -523,7 +523,9 @@ fun TerminalGridPane(
             }
 
             terminalSelection?.let { sel ->
-                val firstVisibleLine = if (isAlternateBuffer) tuiBaseLine else {
+                val firstVisibleLine = if (isAlternateBuffer) {
+                    tuiBaseLine
+                } else {
                     gridListState.firstVisibleItemIndex
                 }
                 val firstLinePixelOffset = if (isAlternateBuffer) {

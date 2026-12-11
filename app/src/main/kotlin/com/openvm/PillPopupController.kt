@@ -6,7 +6,6 @@ import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.PopupWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +47,7 @@ class PillPopupController(private val activity: MainActivity) {
     private var pillX = 0
     private var pillY = 0
     private var wasHiddenOnDown = false
+
     /** Avoid re-entrant recreate loops from update → show → update. */
     private var isRecreatingPopup = false
 
@@ -739,14 +739,14 @@ class PillPopupController(private val activity: MainActivity) {
     fun dispatchTouchEvent(event: android.view.MotionEvent, superDispatch: (android.view.MotionEvent) -> Boolean): Boolean? {
         val popup = pillPopup ?: return null
         if (!isPopupAttachedForUpdate(popup)) return null
-        
+
         val rawX = event.rawX
         val rawY = event.rawY
         val density = activity.resources.displayMetrics.density
         val screenWidth = activity.resources.displayMetrics.widthPixels
         val w = popup.width
         val h = popup.height
-        
+
         val shiftPx = edgePeekPx(density)
         val actualPopupX = if (pillX == 0) {
             if (activity.viewModel.isPillHidden) -shiftPx else 0

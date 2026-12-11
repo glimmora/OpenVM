@@ -28,8 +28,10 @@ class TerminalImeEditText @JvmOverloads constructor(
 
     /** Called for printable text (may include multiple chars / newlines from the IME). */
     var onImeCommit: ((String) -> Unit)? = null
+
     /** Called once per logical backspace. */
     var onImeBackspace: (() -> Unit)? = null
+
     /** Called for soft-keyboard Enter. */
     var onImeEnter: (() -> Unit)? = null
 
@@ -174,16 +176,20 @@ class TerminalImeEditText @JvmOverloads constructor(
             pendingDeadKeyAccent = 0
             when (keyCode) {
                 KeyEvent.KEYCODE_LEFT_BRACKET -> {
-                    onImeCommit?.invoke("\u001B"); return true
+                    onImeCommit?.invoke("\u001B")
+                    return true
                 }
                 KeyEvent.KEYCODE_BACKSLASH -> {
-                    onImeCommit?.invoke("\u001C"); return true
+                    onImeCommit?.invoke("\u001C")
+                    return true
                 }
                 KeyEvent.KEYCODE_RIGHT_BRACKET -> {
-                    onImeCommit?.invoke("\u001D"); return true
+                    onImeCommit?.invoke("\u001D")
+                    return true
                 }
                 KeyEvent.KEYCODE_SPACE -> {
-                    onImeCommit?.invoke("\u0000"); return true
+                    onImeCommit?.invoke("\u0000")
+                    return true
                 }
             }
         }

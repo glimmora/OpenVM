@@ -1,29 +1,12 @@
 package com.openvm
 
-import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ActivityInfo
-import android.os.Build
-import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.tabs.TabLayout
 import com.openvm.x11.LorieView
-import java.io.File
 
 /** onResume */
 
@@ -146,35 +129,43 @@ internal fun MainActivity.handleOnResume() {
     // The service may have already sent the first onChoiceRequired broadcast
     // BEFORE this receiver was registered (race condition on first launch).
     // Reading the @Volatile static fields guarantees we always show the right prompt.
-    val svcStep    = SetupForegroundService.pendingStep
+    val svcStep = SetupForegroundService.pendingStep
     val svcChoices = SetupForegroundService.pendingChoices
-    val svcTitle   = SetupForegroundService.pendingInputTitle
-    val svcHint    = SetupForegroundService.pendingInputHint
+    val svcTitle = SetupForegroundService.pendingInputTitle
+    val svcHint = SetupForegroundService.pendingInputHint
 
     if (svcStep != null) {
-        val step = try { Bootstrap.SetupStep.valueOf(svcStep) }
-                   catch (_: Exception) { null }
+        val step = try {
+            Bootstrap.SetupStep.valueOf(svcStep)
+        } catch (_: Exception) {
+            null
+        }
         if (step != null) {
             if (svcChoices != null) {
                 val choices = svcChoices.map { raw ->
                     val parts = raw.split("|", limit = 2)
                     Bootstrap.Choice(parts[0], parts.getOrElse(1) { parts[0] })
                 }
-                pendingStep = step; pendingChoices = choices
+                pendingStep = step
+                pendingChoices = choices
                 showChoicePrompt(step, choices)
             } else if (svcHint != null) {
-                pendingStep = step; pendingInputHint = svcHint
+                pendingStep = step
+                pendingInputHint = svcHint
                 showInputPrompt(step, svcTitle ?: getStepTitle(step), svcHint)
             }
         }
     } else {
         // Fall back to locally-cached pending state (e.g. after screen rotation)
-        val step    = pendingStep
+        val step = pendingStep
         val choices = pendingChoices
-        val hint    = pendingInputHint
+        val hint = pendingInputHint
         if (step != null) {
-            if (choices != null) showChoicePrompt(step, choices)
-            else if (hint != null) showInputPrompt(step, getStepTitle(step), hint)
+            if (choices != null) {
+                showChoicePrompt(step, choices)
+            } else if (hint != null) {
+                showInputPrompt(step, getStepTitle(step), hint)
+            }
         }
     }
 

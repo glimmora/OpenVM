@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -29,17 +28,17 @@ class BackupRestoreController(
     fun confirmBackup() {
         if (!checkStoragePermission()) return
         val installedContainers = containerManager.getContainers().filter { it.isInstalled }
-        
+
         if (installedContainers.isEmpty()) {
             Toast.makeText(activity, "No installed containers to backup", Toast.LENGTH_SHORT).show()
             return
         }
-        
+
         if (installedContainers.size == 1) {
             showBackupNameDialog(installedContainers[0])
             return
         }
-        
+
         // Show selection dialog
         val names = installedContainers.map { it.name }.toTypedArray()
         AlertDialog.Builder(activity)
@@ -115,22 +114,22 @@ class BackupRestoreController(
 
     fun confirmRestore() {
         if (!checkStoragePermission()) return
-        
+
         val sdcard = Environment.getExternalStorageDirectory()
         val backupDir = File(sdcard, "OpenVM Backup")
         if (!backupDir.exists()) {
             backupDir.mkdirs()
         }
-        
+
         val localFiles = if (backupDir.exists()) {
             backupDir.listFiles()?.filter { BackupArchiveIo.isBackupFileName(it.name) } ?: emptyList()
         } else {
             emptyList()
         }
-        
+
         val options = localFiles.map { it.name }.toMutableList()
         options.add("📁 BROWSE...")
-        
+
         AlertDialog.Builder(activity)
             .setTitle("Restore System")
             .setItems(options.toTypedArray()) { _, which ->
@@ -222,7 +221,7 @@ class BackupRestoreController(
 
     fun validateAndFixRestoredSystem(rootfs: File, containerId: String): Boolean {
         onLogToMini("Validating restored system...")
-        
+
         // Delegate to the shared engine so Arch (usrmerge, pacman, xkb) matches Settings restore.
         val engine = ContainerRestoreEngine(activity)
         return engine.validateAndFix(rootfs, containerId, containerManager) { onLogToMini(it) }
@@ -232,7 +231,7 @@ class BackupRestoreController(
         val originalName = getFileNameFromUri(uri)
         val tempFile = File(activity.cacheDir, "restore_temp.tar.gz")
         onLogToMini("Copying backup ${originalName ?: ""} from storage...")
-        
+
         Thread {
             try {
                 activity.contentResolver.openInputStream(uri)?.use { input ->

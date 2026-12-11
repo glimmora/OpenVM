@@ -39,16 +39,20 @@ object SetupChecklistSupport {
         when {
             msgLower.contains("benchmarking") || msgLower.contains("system context") -> markActive(step1)
             msgLower.contains("downloading") -> {
-                markCompleted(step1); markActive(step2)
+                markCompleted(step1)
+                markActive(step2)
             }
             msgLower.contains("extracting") -> {
-                markCompleted(step1, step2); markActive(step3)
+                markCompleted(step1, step2)
+                markActive(step3)
             }
             msgLower.contains("executing native setup") || msgLower.contains("configuring") -> {
-                markCompleted(step1, step2, step3); markActive(step4)
+                markCompleted(step1, step2, step3)
+                markActive(step4)
             }
             msgLower.contains("installing optional") || msgLower.contains("installing software") -> {
-                markCompleted(step1, step2, step3, step4); markActive(step5)
+                markCompleted(step1, step2, step3, step4)
+                markActive(step5)
             }
             msgLower.contains("installation complete") || msgLower.contains("success") || msgLower.contains("ready") -> {
                 markCompleted(step1, step2, step3, step4, step5, step6)

@@ -56,8 +56,11 @@ internal fun MainActivity.handleDeXConfigurationChanged() {
 
     Log.i(
         "MainActivity",
-        if (leftDeX) "Left Samsung DeX — rehydrating session for phone"
-        else "Entered Samsung DeX"
+        if (leftDeX) {
+            "Left Samsung DeX — rehydrating session for phone"
+        } else {
+            "Entered Samsung DeX"
+        }
     )
 
     try {

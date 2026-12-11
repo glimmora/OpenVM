@@ -1,31 +1,11 @@
 package com.openvm
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.ParcelFileDescriptor
 import androidx.preference.PreferenceManager
 import android.util.Log
 import android.view.PointerIcon
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.widget.Toast
-import com.openvm.x11.ICmdEntryInterface
-import com.openvm.x11.LorieView
-import com.openvm.x11.Prefs
-import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
-import com.openvm.util.getSafeString
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 
 /** Fullscreen, pointer capture, cursor, session resolution. */
 
@@ -35,7 +15,7 @@ fun GuiSessionManager.setFullscreen() {
             if (activity is androidx.appcompat.app.AppCompatActivity) {
                 activity.supportActionBar?.hide()
             }
-            
+
             updateCursorVisibility(true)
 
             val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(activity)
@@ -113,7 +93,7 @@ fun GuiSessionManager.setFullscreen() {
             if (attrsChanged) {
                 activity.window.attributes = attrs
             }
-            
+
             if (attrsChanged || sysUiChanged) {
                 activity.window.decorView.requestLayout()
             }
@@ -158,7 +138,7 @@ fun GuiSessionManager.updatePointerCapture() {
     val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(activity)
     val capture = sharedPrefs.getBoolean("pointerCapture", false)
     val isGuiVisible = viewDelegate.isGuiVisible()
-    
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         if (capture && isGuiVisible && activity.hasWindowFocus()) {
             if (!lorieView.hasPointerCapture()) {
@@ -184,12 +164,15 @@ internal var currentCursorHidden: Boolean? = null
 internal fun GuiSessionManager.updateCursorVisibility(hide: Boolean) {
     if (currentCursorHidden == hide) return
     currentCursorHidden = hide
-    
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         try {
-            val icon = if (hide) PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_NULL)
-                       else PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_ARROW)
-            
+            val icon = if (hide) {
+                PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_NULL)
+            } else {
+                PointerIcon.getSystemIcon(activity, PointerIcon.TYPE_ARROW)
+            }
+
             viewDelegate.getLorieView().pointerIcon = icon
         } catch (e: Exception) {
             Log.e("GuiSessionManager", "Error updating cursor visibility", e)
@@ -212,4 +195,3 @@ fun GuiSessionManager.getSessionResolution(): String {
         customHeight = prefs.getInt("res_height", 720)
     )
 }
-

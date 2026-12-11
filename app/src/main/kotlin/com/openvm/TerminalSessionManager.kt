@@ -25,13 +25,13 @@ class TerminalSessionManager(
         if (index < 0 || index >= _sessions.size) return null
         val session = _sessions[index]
         _sessions.removeAt(index)
-        
+
         if (_sessions.isEmpty()) {
             activeSessionIndex = -1
         } else {
             activeSessionIndex = Math.min(activeSessionIndex, _sessions.size - 1)
         }
-        
+
         onSessionsChanged?.invoke()
         onActiveSessionChanged?.invoke(activeSessionIndex)
         return session

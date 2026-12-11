@@ -1,27 +1,17 @@
 package com.openvm
 
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.os.Build
 import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.tabs.TabLayout
 import com.openvm.x11.LorieView
 import java.io.File
 
@@ -122,7 +112,7 @@ internal fun MainActivity.switchToHomeTab() {
                 if (isLateInit_guiKeyBar()) {
                     guiKeyBar.visibility = View.GONE
                 }
-                guiBackPressState = 0  // Reset GUI back-press state machine
+                guiBackPressState = 0 // Reset GUI back-press state machine
                 hidePillPopup()
                 if (isLateInit_specialKeysScroll()) {
                     specialKeysScroll.visibility = View.GONE
@@ -161,7 +151,7 @@ internal fun MainActivity.switchToHomeTab() {
                         }
                     }
                 }
-                
+
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 resetFullscreen()
                 updateStatusBarColorAndIcons()
@@ -217,7 +207,7 @@ internal fun MainActivity.terminateSession(
 
     // 1. Perform OS-level aggressive cleanup
     SessionTerminateReceiver.performCleanup(this)
-    
+
     // 2. Clear Java-side process references
     try {
         audioReceiver?.stop()
@@ -227,7 +217,7 @@ internal fun MainActivity.terminateSession(
         } catch (_: Exception) {
         }
     } catch (_: Throwable) {}
-    
+
     try {
         guiSessionManager.destroy()
     } catch (_: Throwable) {}
@@ -248,7 +238,7 @@ internal fun MainActivity.terminateSession(
         SessionLifecycleGate.setAllowed(this, false)
     } catch (_: Exception) {
     }
-    
+
     try {
         clearSessionNotification()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -270,7 +260,7 @@ internal fun MainActivity.terminateSession(
         viewModel.isShellSessionActive = false
         updateAdapterActiveState()
     }
-    
+
     if (showToast) {
         Toast.makeText(this, "Session Terminated", Toast.LENGTH_SHORT).show()
     }
@@ -381,12 +371,11 @@ internal fun MainActivity.getActiveRootFsDir(): java.io.File {
     return guiSessionManager.getActiveRootFsDir()
 }
 
-
 internal fun MainActivity.switchToTerminalWindow() {
     setupView.visibility = View.GONE
     guiContainer.visibility = View.GONE
     homeContainer.visibility = View.GONE
-    
+
     terminalView.visibility = View.VISIBLE
     currentScreen = Screen.TERMINAL
     // Terminal is never immersive — status bar always stays visible.
@@ -405,7 +394,7 @@ internal fun MainActivity.switchToTerminalWindow() {
         specialKeysScroll.visibility = if (showAdditionalKbd) View.VISIBLE else View.GONE
     }
     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    
+
     // Resume existing tabs when present; only spawn when none left.
     if (terminalSessions.isEmpty()) {
         startTerminalProcess()
@@ -518,7 +507,7 @@ internal fun MainActivity.switchToSetupTab() {
     guiContainer.visibility = View.GONE
     terminalView.visibility = View.GONE
     homeContainer.visibility = View.GONE
-    
+
     setupView.visibility = View.VISIBLE
     currentScreen = Screen.SETUP
     updateStatusBarColorAndIcons()
@@ -580,10 +569,9 @@ internal fun MainActivity.switchToSettingsTab() {
                 if (isLateInit_specialKeysScroll()) {
                     specialKeysScroll.visibility = View.GONE
                 }
-                
-                
+
                 currentScreen = Screen.SETTINGS
-                
+
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 resetFullscreen()
                 updateStatusBarColorAndIcons()
@@ -593,4 +581,3 @@ internal fun MainActivity.switchToSettingsTab() {
         }
     }
 }
-

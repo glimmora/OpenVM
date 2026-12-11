@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * SessionTerminateReceiver
- * 
+ *
  * A static BroadcastReceiver that handles the "Terminate Session" action.
  * This is designed to be called from a notification action button or explicitly.
  * It performs an aggressive cleanup of all Linux-related processes and temporary files.
@@ -18,7 +18,7 @@ class SessionTerminateReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "SessionTerminateReceiver"
-        
+
         /**
          * Perform aggressive cleanup of all Linux-related processes.
          * This can be called from within the app or from the broadcast receiver.
@@ -72,7 +72,7 @@ class SessionTerminateReceiver : BroadcastReceiver() {
                 val packageName = context.packageName
                 val x11ProcessName = "$packageName:x11"
                 val waylandProcessName = "$packageName:wayland"
-                
+
                 am.runningAppProcesses?.forEach { processInfo ->
                     if (processInfo.processName == x11ProcessName || processInfo.processName == waylandProcessName) {
                         Log.i(TAG, "Found process ${processInfo.processName} (PID: ${processInfo.pid}), killing it...")
@@ -116,7 +116,7 @@ class SessionTerminateReceiver : BroadcastReceiver() {
                 nm.cancel(405)
             } catch (_: Exception) {
             }
-            
+
             Log.i(TAG, "Cleanup finished.")
         }
 
@@ -131,10 +131,10 @@ class SessionTerminateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == MainActivity.ACTION_TERMINATE_SESSION) {
             Log.i(TAG, "Received ACTION_TERMINATE_SESSION broadcast")
-            
+
             // Perform cleanup
             performCleanup(context)
-            
+
             // If MainActivity is running, it should also handle the UI reset.
             // We don't need to do anything else here as MainActivity also listens for this broadcast.
             // But just in case MainActivity is NOT running, our cleanup ensures the processes are gone.

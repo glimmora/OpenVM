@@ -13,6 +13,7 @@ import kotlin.math.roundToInt
  */
 object ProotMicrobench {
     private const val TAG = "ProotMicrobench"
+
     /** Absolute guest path (outside /tmp bind used for write/unlink tests). */
     private const val GUEST_BIN = "/usr/local/bin/openvm-microbench"
     private const val TIMEOUT_SEC = 90L
@@ -163,7 +164,11 @@ object ProotMicrobench {
                 } catch (e: Exception) {
                     Log.w(TAG, "read failed: ${e.message}")
                 }
-            }.apply { isDaemon = true; name = "microbench-$label"; start() }
+            }.apply {
+                isDaemon = true
+                name = "microbench-$label"
+                start()
+            }
 
             val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)
             if (!finished) {
@@ -199,7 +204,9 @@ object ProotMicrobench {
                 metrics = metrics,
                 rawTail = text.takeLast(600),
                 useTawcroot = runtime.useTawcroot,
-                error = if (ok) null else {
+                error = if (ok) {
+                    null
+                } else {
                     val hint = when {
                         text.contains("awk: command not found") ->
                             "guest missing awk (fixed in latest bench script — re-run check)"
@@ -272,14 +279,20 @@ object ProotMicrobench {
         if (runtime.useTawcroot) {
             return buildList {
                 add(runtime.launcherPath)
-                add("-r"); add(rootfsPath)
-                add("-b"); add("/dev:/dev")
-                add("-b"); add("/proc:/proc")
-                add("-b"); add("/sys:/sys")
+                add("-r")
+                add(rootfsPath)
+                add("-b")
+                add("/dev:/dev")
+                add("-b")
+                add("/proc:/proc")
+                add("-b")
+                add("/sys:/sys")
                 LinuxIsolation.phoneStorageBindSpec(context)?.let { spec ->
-                    add("-b"); add(spec)
+                    add("-b")
+                    add(spec)
                 }
-                add("-b"); add("${tmpHost.absolutePath}:/tmp")
+                add("-b")
+                add("${tmpHost.absolutePath}:/tmp")
                 add("--")
                 add("/usr/bin/env")
                 add("-i")
@@ -338,8 +351,11 @@ object ProotMicrobench {
     internal fun fmtPublic(v: Double): String = fmt(v)
 
     private fun fmt(v: Double): String {
-        return if (v >= 100) v.roundToInt().toString()
-        else String.format("%.1f", v)
+        return if (v >= 100) {
+            v.roundToInt().toString()
+        } else {
+            String.format("%.1f", v)
+        }
     }
 
     // Invoked as /usr/local/bin/openvm-microbench (see writeGuestScript).

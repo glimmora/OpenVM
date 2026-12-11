@@ -10,8 +10,9 @@ interface GuiViewDelegate {
     fun getLorieView(): LorieView
     fun onSessionStarted()
     fun onSessionTerminated()
+
     /** Ensure host PulseAudio (AAudio TCP :14713) is running for the X11 guest. */
-    fun startX11AudioBridge()    fun acquireWakeLock()
+    fun startX11AudioBridge() fun acquireWakeLock()
     fun releaseWakeLock()
     fun startStatsPoller()
     fun stopStatsPoller()

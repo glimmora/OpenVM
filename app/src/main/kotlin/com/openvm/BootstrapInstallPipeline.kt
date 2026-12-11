@@ -255,7 +255,7 @@ internal fun Bootstrap.performLegacyPackageInstall(
         val rootfsTar: File
 
         if (cachedTar != null) {
-            callback.onProgress("✓ Found cached $selectedDistro rootfs (${cachedTar.length() / (1024*1024)} MB)")
+            callback.onProgress("✓ Found cached $selectedDistro rootfs (${cachedTar.length() / (1024 * 1024)} MB)")
             callback.onDownloadProgress(
                 "rootfs (cached)",
                 Bootstrap.InstallPhase.EXTRACT_ROOTFS.progress,

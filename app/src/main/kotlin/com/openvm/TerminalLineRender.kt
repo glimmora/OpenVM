@@ -34,8 +34,9 @@ object TerminalLineRender {
             val cp = line.chars[i]
             when {
                 cp > 0 -> {
-                    if (Character.isBmpCodePoint(cp)) text.append(cp.toChar())
-                    else {
+                    if (Character.isBmpCodePoint(cp)) {
+                        text.append(cp.toChar())
+                    } else {
                         text.append(Character.highSurrogate(cp))
                         text.append(Character.lowSurrogate(cp))
                     }
@@ -124,8 +125,9 @@ object TerminalLineRender {
             val cp = line.chars[i]
             when {
                 cp > 0 -> {
-                    if (Character.isBmpCodePoint(cp)) sb.append(cp.toChar())
-                    else {
+                    if (Character.isBmpCodePoint(cp)) {
+                        sb.append(cp.toChar())
+                    } else {
                         sb.append(Character.highSurrogate(cp))
                         sb.append(Character.lowSurrogate(cp))
                     }
@@ -212,8 +214,12 @@ object TerminalLineRender {
         var aC = startCol.coerceAtLeast(0)
         var bC = endCol.coerceAtLeast(0)
         if (aL > bL || (aL == bL && aC > bC)) {
-            val tl = aL; aL = bL; bL = tl
-            val tc = aC; aC = bC; bC = tc
+            val tl = aL
+            aL = bL
+            bL = tl
+            val tc = aC
+            aC = bC
+            bC = tc
         }
         return buildString {
             for (i in aL..bL) {

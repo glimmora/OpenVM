@@ -37,13 +37,13 @@ fun GlobalSettingsSheet(
 ) {
     val context = LocalContext.current
     val sharedPrefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    
+
     // Theme colors setup
     val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
     val dividerColor = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else DividerLight
     val backgroundSheetColor = if (isDarkTheme) BackgroundDark else BackgroundLight
-    
+
     // Accent Color loading from openvm settings
     val accentHex = remember { sharedPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3" }
     val accentColor = remember(accentHex) {
@@ -53,26 +53,26 @@ fun GlobalSettingsSheet(
             Magenta
         }
     }
-    
+
     // Help Dialog state
     var helpDialogInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
-    
+
     // Settings state backing
     var displayResolutionMode by remember { mutableStateOf(sharedPrefs.getString("displayResolutionMode", "native") ?: "native") }
     var displayFilteringMode by remember { mutableStateOf(sharedPrefs.getString("displayFilteringMode", "nearest") ?: "nearest") }
     var touchMode by remember { mutableStateOf(sharedPrefs.getString("touchMode", "1") ?: "1") }
     var transformCapturedPointer by remember { mutableStateOf(sharedPrefs.getString("transformCapturedPointer", "no") ?: "no") }
-    
+
     var displayScale by remember { mutableStateOf(sharedPrefs.getInt("displayScale", 100).toFloat()) }
     var pointerSpeed by remember { mutableStateOf(sharedPrefs.getInt("capturedPointerSpeedFactor", 100).toFloat()) }
-    
+
     // Switches
     var fullscreen by remember { mutableStateOf(sharedPrefs.getBoolean("fullscreen", true)) }
     var keepScreenOn by remember { mutableStateOf(sharedPrefs.getBoolean("keepScreenOn", true)) }
     var reseed by remember { mutableStateOf(sharedPrefs.getBoolean("Reseed", false)) }
     var pip by remember { mutableStateOf(sharedPrefs.getBoolean("PIP", true)) }
     var hideCutout by remember { mutableStateOf(sharedPrefs.getBoolean("hideCutout", false)) }
-    
+
     var showAdditionalKbd by remember { mutableStateOf(sharedPrefs.getBoolean("showAdditionalKbd", true)) }
     var showIMEExternal by remember { mutableStateOf(sharedPrefs.getBoolean("showIMEWhileExternalConnected", true)) }
     var preferScancodes by remember { mutableStateOf(sharedPrefs.getBoolean("preferScancodes", false)) }
@@ -82,7 +82,7 @@ fun GlobalSettingsSheet(
     var pauseKeyEsc by remember { mutableStateOf(sharedPrefs.getBoolean("pauseKeyInterceptingWithEsc", false)) }
     var filterWinkey by remember { mutableStateOf(sharedPrefs.getBoolean("filterOutWinkey", false)) }
     var enforceCharInput by remember { mutableStateOf(sharedPrefs.getBoolean("enforceCharBasedInput", false)) }
-    
+
     var scaleTouchpad by remember { mutableStateOf(sharedPrefs.getBoolean("scaleTouchpad", true)) }
     var showStylusClick by remember { mutableStateOf(sharedPrefs.getBoolean("showStylusClickOverride", false)) }
     var stylusIsMouse by remember { mutableStateOf(sharedPrefs.getBoolean("stylusIsMouse", false)) }
@@ -90,15 +90,15 @@ fun GlobalSettingsSheet(
     var showMouseHelper by remember { mutableStateOf(sharedPrefs.getBoolean("showMouseHelper", false)) }
     var pointerCapture by remember { mutableStateOf(sharedPrefs.getBoolean("pointerCapture", false)) }
     var tapToMove by remember { mutableStateOf(sharedPrefs.getBoolean("tapToMove", false)) }
-    
+
     var clipboard by remember { mutableStateOf(sharedPrefs.getBoolean("clipboardEnable", true)) }
     var secondaryDisplayPrefs by remember { mutableStateOf(sharedPrefs.getBoolean("storeSecondaryDisplayPreferencesSeparately", false)) }
     var toggleHidden by remember { mutableStateOf(sharedPrefs.getBoolean("togglehidden", false)) }
-    
+
     // Save preferences and trigger refresh/callback
     fun saveAndBroadcast() {
         val editor = sharedPrefs.edit()
-        
+
         // Viewer scale: when mode is "scaled", keep user's scale; when they pick scaled
         // via scale slider elsewhere we also set mode. Honor explicit mode choice here.
         editor.putString("displayResolutionMode", displayResolutionMode)
@@ -107,13 +107,13 @@ fun GlobalSettingsSheet(
         editor.putString("transformCapturedPointer", transformCapturedPointer)
         editor.putInt("displayScale", displayScale.toInt().coerceIn(30, 300))
         editor.putInt("capturedPointerSpeedFactor", pointerSpeed.toInt())
-        
+
         editor.putBoolean("fullscreen", fullscreen)
         editor.putBoolean("keepScreenOn", keepScreenOn)
         editor.putBoolean("Reseed", reseed)
         editor.putBoolean("PIP", pip)
         editor.putBoolean("hideCutout", hideCutout)
-        
+
         editor.putBoolean("showAdditionalKbd", showAdditionalKbd)
         if (showAdditionalKbd) {
             editor.putBoolean("additionalKbdVisible", true)
@@ -126,7 +126,7 @@ fun GlobalSettingsSheet(
         editor.putBoolean("pauseKeyInterceptingWithEsc", pauseKeyEsc)
         editor.putBoolean("filterOutWinkey", filterWinkey)
         editor.putBoolean("enforceCharBasedInput", enforceCharInput)
-        
+
         editor.putBoolean("scaleTouchpad", scaleTouchpad)
         editor.putBoolean("showStylusClickOverride", showStylusClick)
         editor.putBoolean("stylusIsMouse", stylusIsMouse)
@@ -134,13 +134,13 @@ fun GlobalSettingsSheet(
         editor.putBoolean("showMouseHelper", showMouseHelper)
         editor.putBoolean("pointerCapture", pointerCapture)
         editor.putBoolean("tapToMove", tapToMove)
-        
+
         editor.putBoolean("clipboardEnable", clipboard)
         editor.putBoolean("storeSecondaryDisplayPreferencesSeparately", secondaryDisplayPrefs)
         editor.putBoolean("togglehidden", toggleHidden)
-        
+
         editor.apply()
-        
+
         context.sendBroadcast(
             Intent("com.openvm.x11.ACTION_PREFERENCES_CHANGED").apply {
                 putExtra("fromBroadcast", true)
@@ -149,7 +149,7 @@ fun GlobalSettingsSheet(
         )
         onSettingsSaved()
     }
-    
+
     // Help dialog layout
     if (helpDialogInfo != null) {
         AlertDialog(
@@ -180,7 +180,7 @@ fun GlobalSettingsSheet(
             shape = RoundedCornerShape(8.dp)
         )
     }
-    
+
     val pageTitle = when (section) {
         "output" -> "Output settings"
         "keyboard" -> "Keyboard settings"
@@ -242,7 +242,7 @@ fun GlobalSettingsSheet(
                             modifier = Modifier.padding(bottom = 20.dp)
                         )
                     }
-                    
+
                     DropdownSetting(
                         title = "DISPLAY_RESOLUTION_MODE",
                         description = "Determines how the screen resolution is determined:\n\n• native: Matches the device's physical resolution.\n• scaled: Scaled to a percentage of native resolution.\n• exact: Exact match of the container dimensions.\n• custom: Custom resolution specified.",
@@ -259,7 +259,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     if (displayResolutionMode == "scaled") {
                         SliderSetting(
                             title = "DISPLAY_SCALE_%",
@@ -274,7 +274,7 @@ fun GlobalSettingsSheet(
                             isDarkTheme = isDarkTheme
                         )
                     }
-                    
+
                     DropdownSetting(
                         title = "DISPLAY_FILTERING_MODE",
                         description = "Choose display rendering texture filter:\n\n• bilinear: Smooth rendering.\n• nearest: Sharp pixel-perfect rendering.",
@@ -291,7 +291,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Fullscreen",
                         summary = "Toggle immersive mode",
@@ -307,7 +307,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Keep Screen On",
                         description = "Prevents the device display from turning off or sleeping while using the app.",
@@ -322,7 +322,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Reseed screen while keyboard open",
                         summary = "Screen size adjusts while Soft Keyboard is open",
@@ -338,7 +338,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "PIP mode",
                         summary = "Show in picture-in-picture on home/recents press",
@@ -354,7 +354,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Hide display cutout (if any)",
                         description = "Enforces layout bounds to sit below front camera punch-holes or screen notches.",
@@ -371,7 +371,7 @@ fun GlobalSettingsSheet(
                     )
                 }
             }
-            
+
             // SECTION: KEYBOARD
             if (section == null || section == "keyboard") {
                 Column {
@@ -388,7 +388,7 @@ fun GlobalSettingsSheet(
                             modifier = Modifier.padding(bottom = 20.dp)
                         )
                     }
-                    
+
                     SwitchSettingRow(
                         title = "Show additional keyboard",
                         description = "Displays extra key shortcuts (Ctrl, Alt, Esc, etc.) in a bar above the virtual keyboard.",
@@ -403,7 +403,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Show IME with external keyboard",
                         summary = "Show software keyboard while hardware keyboard connected",
@@ -419,7 +419,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Prefer scancodes when possible",
                         summary = "Let X server handle hardware keyboard layout",
@@ -435,7 +435,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Hardware keyboard scancodes workaround",
                         summary = "Fixes scancodes on some devices",
@@ -451,7 +451,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Intercept system shortcuts",
                         summary = "Samsung Dex: intercept Alt+F4, Meta+D, etc.",
@@ -467,9 +467,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
 
-                    
                     SwitchSettingRow(
                         title = "Pause key intercepting with Esc key",
                         description = "Configures system to let Esc act as a modifier toggle behavior for key intercepting.",
@@ -484,7 +482,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Filter out intercepted Win (Meta) key",
                         summary = "Use Dex shortcuts while intercepting",
@@ -500,7 +498,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Enforce char based input",
                         summary = "Suppresses suggestions, predictive typing, CJK",
@@ -518,7 +516,7 @@ fun GlobalSettingsSheet(
                     )
                 }
             }
-            
+
             // SECTION: POINTER
             if (section == null || section == "pointer") {
                 Column {
@@ -535,7 +533,7 @@ fun GlobalSettingsSheet(
                             modifier = Modifier.padding(bottom = 20.dp)
                         )
                     }
-                    
+
                     DropdownSetting(
                         title = "TOUCHSCREEN_INPUT_MODE",
                         description = "Configures pointer tracking behavior:\n\n• Trackpad: Touch moves mouse cursor relative to position.\n• Simulated touchscreen: Touch acts as tap-and-drag.\n• Direct touch: Clicks exactly where finger taps.",
@@ -552,7 +550,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Apply display scale factor to touchpad",
                         checked = scaleTouchpad,
@@ -563,7 +561,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Show stylus click options",
                         checked = showStylusClick,
@@ -574,7 +572,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Enable stylus mouse mode",
                         summary = "Stylus works like a mouse, ignoring pressure/tilt",
@@ -590,7 +588,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Stylus button contact modifier mode",
                         summary = "Send right/middle click only on stylus touch",
@@ -606,7 +604,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Show mouse click helper overlay",
                         summary = "Onscreen mouse buttons for touchpad",
@@ -622,7 +620,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Capture external pointer devices",
                         summary = "Intercept all hardware pointer events",
@@ -638,7 +636,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Enable tap-to-move for touchpads",
                         checked = tapToMove,
@@ -649,7 +647,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     DropdownSetting(
                         title = "TRANSFORM_CAPTURED_POINTER",
                         description = "Rotates physical mouse movements relative to display orientation (e.g. rotated sideways).",
@@ -666,7 +664,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SliderSetting(
                         title = "CAPTURED_POINTER_SPEED_%",
                         value = pointerSpeed,
@@ -681,7 +679,7 @@ fun GlobalSettingsSheet(
                     )
                 }
             }
-            
+
             // SECTION: OTHER
             if (section == null || section == "other") {
                 Column {
@@ -698,7 +696,7 @@ fun GlobalSettingsSheet(
                             modifier = Modifier.padding(bottom = 20.dp)
                         )
                     }
-                    
+
                     SwitchSettingRow(
                         title = "Clipboard sharing",
                         checked = clipboard,
@@ -709,7 +707,7 @@ fun GlobalSettingsSheet(
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme
                     )
-                    
+
                     SwitchSettingRow(
                         title = "Store preferences for secondary displays separately",
                         checked = secondaryDisplayPrefs,
@@ -722,7 +720,7 @@ fun GlobalSettingsSheet(
                     )
                 }
             }
-            
+
             // Experimental / Big Screen live on dedicated full pages.
                 Spacer(modifier = Modifier.height(32.dp))
             }
@@ -744,7 +742,7 @@ fun SwitchSettingRow(
     val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
     val dividerColor = if (isDarkTheme) DividerDark else DividerLight
-    
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -823,7 +821,7 @@ fun DropdownSetting(
 ) {
     val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
-    
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -880,7 +878,7 @@ fun SliderSetting(
     val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
     val dividerColor = if (isDarkTheme) DividerDark else DividerLight
-    
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -919,9 +917,9 @@ fun SliderSetting(
                 color = textPrimaryColor
             )
         }
-        
+
         Spacer(modifier = Modifier.height(4.dp))
-        
+
         val view = LocalView.current
         var lastIntVal by remember { mutableIntStateOf(value.toInt()) }
 

@@ -17,6 +17,7 @@ object ArchPacmanSecurity {
     const val SIGNED_SIGLEVEL = "SigLevel = Required DatabaseOptional"
     const val LOCAL_SIGLEVEL = "LocalFileSigLevel = Optional"
     const val DEFAULT_MIRROR_BASE = "https://fl.us.mirror.archlinuxarm.org"
+
     /** ARMtix (Artix aarch64) package root. Not Arch Linux ARM. */
     const val ARTIX_DEFAULT_MIRROR_BASE = "https://armtix.artixlinux.org/repos"
 

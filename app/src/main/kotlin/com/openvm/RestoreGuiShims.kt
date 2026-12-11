@@ -1,11 +1,7 @@
 package com.openvm
 
 import android.util.Log
-import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
-import java.util.ArrayDeque
 
 /** GUI shims: firefox, onboard, xfce, tumbler, bwrap. */
 
@@ -886,7 +882,11 @@ fun ContainerRestoreEngine.installFakeBwrap(rootfs: File, onLog: (String) -> Uni
         try {
             if (usrBin.exists() && !usrBinReal.exists()) {
                 // Only rename real bubblewrap once
-                val text = try { usrBin.readText().take(80) } catch (_: Exception) { "" }
+                val text = try {
+                    usrBin.readText().take(80)
+                } catch (_: Exception) {
+                    ""
+                }
                 if (!text.contains("OpenVM bwrap shim")) {
                     usrBin.renameTo(usrBinReal)
                 }

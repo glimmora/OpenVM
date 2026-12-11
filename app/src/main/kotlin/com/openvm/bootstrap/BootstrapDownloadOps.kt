@@ -22,6 +22,7 @@ internal class BootstrapDownloadOps(
         const val DL_PROGRESS_MIN_INTERVAL_MS = 200L
         const val DL_USER_AGENT = "OpenVM/1.0 (Android; multi-part download)"
         const val DL_MIN_SIZE_FOR_PARALLEL = 1L * 1024 * 1024 // 1 MiB
+
         /** Transient 5xx/429 from GitHub origin/CDN — retry before failing install. */
         const val DL_PROBE_MAX_ATTEMPTS = 4
         const val DL_PROBE_RETRY_BASE_MS = 600L
@@ -143,7 +144,9 @@ internal class BootstrapDownloadOps(
                     val total = parseContentRangeTotal(contentRange)
                     val len = if (total > 0) total else conn.contentLengthLong
                     // Drain/close the 1-byte body
-                    try { conn.inputStream.use { it.read() } } catch (_: Exception) {}
+                    try {
+                        conn.inputStream.use { it.read() }
+                    } catch (_: Exception) {}
                     Log.d(tag, "Download probe 206: len=$len ranges=true url=$currentUrl")
                     return DownloadProbe(currentUrl, len, rangesSupported = len > 0)
                 }
@@ -152,7 +155,9 @@ internal class BootstrapDownloadOps(
                     val len = conn.contentLengthLong
                     val accept = conn.getHeaderField("Accept-Ranges")
                     val ranges = accept != null && accept.contains("bytes") && len > 0
-                    try { conn.inputStream.close() } catch (_: Exception) {}
+                    try {
+                        conn.inputStream.close()
+                    } catch (_: Exception) {}
                     Log.d(tag, "Download probe 200: len=$len ranges=$ranges url=$currentUrl")
                     return DownloadProbe(currentUrl, len, rangesSupported = ranges)
                 }
@@ -166,7 +171,9 @@ internal class BootstrapDownloadOps(
                         "Check your connection and try again."
                 )
             } finally {
-                try { conn.disconnect() } catch (_: Exception) {}
+                try {
+                    conn.disconnect()
+                } catch (_: Exception) {}
             }
         }
         // Fallback: unknown size, single stream on last URL

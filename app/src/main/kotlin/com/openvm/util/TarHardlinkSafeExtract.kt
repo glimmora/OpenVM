@@ -408,7 +408,9 @@ object TarHardlinkSafeExtract {
                 if (skipped <= 0) {
                     if (input.read() < 0) break
                     left--
-                } else left -= skipped.toInt()
+                } else {
+                    left -= skipped.toInt()
+                }
             }
         }
         return String(data, 0, off, Charsets.UTF_8)
@@ -427,7 +429,9 @@ object TarHardlinkSafeExtract {
                 if (skipped <= 0) {
                     if (input.read() < 0) break
                     left--
-                } else left -= skipped
+                } else {
+                    left -= skipped
+                }
             }
         }
     }

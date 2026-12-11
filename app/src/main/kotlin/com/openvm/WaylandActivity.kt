@@ -9,61 +9,36 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
-import android.view.GestureDetector
 import android.view.Gravity
-import android.view.InputDevice
-import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import com.openvm.ui.utils.performClickHaptic
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -75,9 +50,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.openvm.ui.components.SpecialKeysBar
-import com.openvm.ui.theme.Cyan
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -88,7 +60,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.BorderStroke
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Custom Wayland activity that extends NativeActivity to load `libwayland_compositor.so`.
@@ -145,6 +116,7 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
     internal var menuExpanded by mutableStateOf(false)
     internal var shownDexToast = false
     internal var isDraggingPill by mutableStateOf(false)
+
     /** True when ACTION_DOWN started while the pill was tucked (first tap only reveals). */
     internal var wasHiddenOnDown = false
     internal var currentDrawX by mutableFloatStateOf(0f)
@@ -165,6 +137,7 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
 
     internal var showLoadingOverlay by mutableStateOf(true)
     internal var bootingLabel by mutableStateOf("Booting Desktop")
+
     /** Full-screen loading PopupWindow (must sit above native EGL surface). */
     internal var loadingPopup: PopupWindow? = null
     internal lateinit var loadingComposeView: ComposeView
@@ -600,7 +573,6 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
     //  Window Management
     // ─────────────────────────────────────────────────────────────────────────
 
-
     // ── PIP Support (debug/experimental Wayland path) ───────────────────────
     // Matches MainActivity: preference + permission + feature checks, never throws.
 
@@ -647,7 +619,7 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            return true  // Consume ACTION_DOWN silently
+            return true // Consume ACTION_DOWN silently
         }
 
         // Double-ESC exit
@@ -708,7 +680,7 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 val w = popup.width
                 val h = popup.height
                 val touchBoxWidthPx = (80 * density).toInt()
-                
+
                 val shiftPx = (8 * density).toInt()
                 val actualPopupX = if (pillX == 0) {
                     if (isPillHidden) -shiftPx else 0

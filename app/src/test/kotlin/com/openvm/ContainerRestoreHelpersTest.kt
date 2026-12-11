@@ -60,7 +60,6 @@ class ContainerRestoreHelpersTest {
 
             File(etc, "os-release").writeText("ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n")
             assertEquals("opensuse", detectDistroFromRootfs(root))
-
         } finally {
             root.deleteRecursively()
         }

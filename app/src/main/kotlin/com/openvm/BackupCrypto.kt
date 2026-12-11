@@ -23,6 +23,7 @@ object BackupCrypto {
     const val MAGIC = "PLBK1"
     const val MAGIC_V2 = "PLBK2"
     const val FILE_SUFFIX = ".ovbk"
+
     // legacy .plbk kept readable for old backups
     const val LEGACY_FILE_SUFFIX = ".plbk"
     const val ITERATIONS = 100_000

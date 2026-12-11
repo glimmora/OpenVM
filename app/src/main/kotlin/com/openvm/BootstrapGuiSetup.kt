@@ -24,7 +24,7 @@ internal fun Bootstrap.executeSetupGUI(callback: Bootstrap.BootstrapCallback) {
             val installScript = File(rootDir, scriptName)
 
             val containerId = containerPreset?.id ?: "legacy"
-            
+
             try {
                 context.assets.open(scriptName).use { input ->
                     FileOutputStream(installScript).use { output ->
@@ -237,7 +237,7 @@ internal fun Bootstrap.executeSetupGUI(callback: Bootstrap.BootstrapCallback) {
                 if (line.startsWith("CHECKPOINT:")) {
                     Log.d(TAG, "Script checkpoint: ${line.substringAfter("CHECKPOINT:")}")
                 }
-                
+
                 // Filter out internal tracking lines from UI logs
                 if (!line.startsWith("OPENVM_DISK_USED:") && !line.startsWith("CHECKPOINT:")) {
                     callback.onLogLine(line)
@@ -309,7 +309,7 @@ internal fun Bootstrap.executeSetupGUI(callback: Bootstrap.BootstrapCallback) {
             }
             clearCheckpoint(containerId)
             val completedContainerId = containerId
-            containerPreset = null  // Reset now that all work is complete
+            containerPreset = null // Reset now that all work is complete
             callback.onDownloadProgress("Complete", Bootstrap.InstallPhase.COMPLETE.progress, 100, 100)
             callback.onProgress("✓ Install complete (container $completedContainerId)")
             // Always notify success if the guest install script finished — UI must leave

@@ -93,6 +93,7 @@ internal fun Bootstrap.executeSetupDisplayConfig(rootfsOverride: File? = null) {
         selectedDE = selectedDE,
         selectedWM = selectedWM
     )
+
     // startCmdFallback retained for parity with previous launcher variants / future use
     @Suppress("UNUSED_VARIABLE")
     val _startCmdFallback = startCmdFallback

@@ -4,7 +4,6 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.ArrayDeque
 
 /** Toybox, archive extract/verify, scrub, host access. */
@@ -135,8 +134,9 @@ fun ContainerRestoreEngine.ensureHostDirAccess(root: File, maxDepth: Int = 12, o
                 if (Files.isSymbolicLink(f.toPath())) continue
             } catch (_: Exception) {
             }
-            if (f.isDirectory) stack.addLast(f to (depth + 1))
-            else {
+            if (f.isDirectory) {
+                stack.addLast(f to (depth + 1))
+            } else {
                 // Readable for tar -c
                 try {
                     f.setReadable(true, false)
@@ -526,7 +526,10 @@ fun ContainerRestoreEngine.extractBackupIntoRootfs(
         } catch (e: Exception) {
             Log.w(ContainerRestoreEngine.TAG, "extract monitor: ${e.message}")
         }
-    }.also { it.isDaemon = true; it.start() }
+    }.also {
+        it.isDaemon = true
+        it.start()
+    }
 
     process.inputStream.bufferedReader().use { reader ->
         var line: String?

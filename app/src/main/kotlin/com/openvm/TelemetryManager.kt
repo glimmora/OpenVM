@@ -55,6 +55,7 @@ object TelemetryManager {
 
     private var isCrashHandlerRegistered = false
     private val lifecycleRegistered = AtomicBoolean(false)
+
     /** Started activities in this process (UI in foreground when > 0). */
     private val startedActivities = AtomicInteger(0)
 
@@ -62,9 +63,11 @@ object TelemetryManager {
     @Volatile
     internal var lastTrackSkipped: Boolean = false
         private set
+
     @Volatile
     internal var lastTrackedEventType: String? = null
         private set
+
     /** Keys in the last built payload (top-level + metadata), for unit tests. */
     @Volatile
     internal var lastPayloadKeys: Set<String> = emptySet()
@@ -187,6 +190,7 @@ object TelemetryManager {
         return try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
                 ?: return false
+
             @Suppress("DEPRECATION")
             val procs = am.runningAppProcesses ?: return false
             val me = procs.firstOrNull { it.pid == Process.myPid() } ?: return false

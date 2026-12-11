@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
-import java.io.FileInputStream
 
 class ExtractionUtils(private val context: Context) {
     private val TAG = "ExtractionUtils"
@@ -68,7 +67,11 @@ class ExtractionUtils(private val context: Context) {
             val p = Runtime.getRuntime().exec(gunzip)
             FileOutputStream(tempTar).use { out -> p.inputStream.copyTo(out) }
             // Drain stderr so we don't block
-            Thread { try { p.errorStream.use { it.skip(Long.MAX_VALUE) } } catch (_: Exception) {} }.start()
+            Thread {
+                try {
+                p.errorStream.use { it.skip(Long.MAX_VALUE) }
+            } catch (_: Exception) {}
+            }.start()
             val code = p.waitFor()
             if (code != 0 || !tempTar.isFile || tempTar.length() == 0L) {
                 // Fallback: toybox tar -xzf (may still fail on hardlinks)
@@ -103,14 +106,18 @@ class ExtractionUtils(private val context: Context) {
                 decompressProcess.inputStream.copyTo(out)
             }
             Thread {
-                try { decompressProcess.errorStream.use { it.skip(Long.MAX_VALUE) } } catch (_: Exception) {}
+                try {
+                    decompressProcess.errorStream.use { it.skip(Long.MAX_VALUE) }
+                } catch (_: Exception) {}
             }.start()
             decompressProcess.waitFor()
 
             if (decompressProcess.exitValue() != 0 || !tempTar.isFile || tempTar.length() == 0L) {
                 val err = try {
                     decompressProcess.errorStream.bufferedReader().readText()
-                } catch (_: Exception) { "" }
+                } catch (_: Exception) {
+                    ""
+                }
                 throw Exception("XZ decompress failed (exit ${decompressProcess.exitValue()}): $err")
             }
 
@@ -495,8 +502,16 @@ class ExtractionUtils(private val context: Context) {
             )
             val p = Runtime.getRuntime().exec(cmd)
             // Drain streams so we never block on a full pipe.
-            Thread { try { p.inputStream.use { it.skip(Long.MAX_VALUE) } } catch (_: Exception) {} }.start()
-            Thread { try { p.errorStream.use { it.skip(Long.MAX_VALUE) } } catch (_: Exception) {} }.start()
+            Thread {
+                try {
+                p.inputStream.use { it.skip(Long.MAX_VALUE) }
+            } catch (_: Exception) {}
+            }.start()
+            Thread {
+                try {
+                p.errorStream.use { it.skip(Long.MAX_VALUE) }
+            } catch (_: Exception) {}
+            }.start()
             val code = p.waitFor()
             Log.d(TAG, "fixExtractedDirPermissions exit=$code for $root")
         } catch (e: Exception) {
@@ -517,24 +532,24 @@ class ExtractionUtils(private val context: Context) {
                 arrayOf(getExecutableSymlink(), "gzip", "-t", archiveFile.absolutePath)
             }
             val process = Runtime.getRuntime().exec(cmd)
-            
+
             // Drain stdout and stderr in background threads to avoid blocking/deadlock
             val tOut = Thread {
                 try {
                     process.inputStream.use { it.skip(Long.MAX_VALUE) }
                 } catch (e: Exception) {}
             }.apply { start() }
-            
+
             val tErr = Thread {
                 try {
                     process.errorStream.use { it.skip(Long.MAX_VALUE) }
                 } catch (e: Exception) {}
             }.apply { start() }
-            
+
             val exitCode = process.waitFor()
             tOut.join(1000)
             tErr.join(1000)
-            
+
             Log.d(TAG, "Archive validation for ${archiveFile.name} returned exit code: $exitCode")
             exitCode == 0
         } catch (e: Exception) {

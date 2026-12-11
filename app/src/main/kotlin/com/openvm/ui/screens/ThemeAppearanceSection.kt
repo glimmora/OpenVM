@@ -66,12 +66,16 @@ internal fun ThemeAppearanceSection(
 
     val selectedTrack = accentColor.copy(alpha = if (isDarkTheme) 0.28f else 0.18f)
     val selectedLabel = if (isDarkTheme) {
-        if (accentColor.luminance() > 0.45f) accentColor else Color(
+        if (accentColor.luminance() > 0.45f) {
+            accentColor
+        } else {
+            Color(
             red = (accentColor.red * 0.55f + 0.45f).coerceIn(0f, 1f),
             green = (accentColor.green * 0.55f + 0.45f).coerceIn(0f, 1f),
             blue = (accentColor.blue * 0.55f + 0.45f).coerceIn(0f, 1f),
             alpha = 1f
         )
+        }
     } else {
         accentColor
     }
@@ -301,4 +305,3 @@ private fun SolidAccentCircle(
         }
     }
 }
-

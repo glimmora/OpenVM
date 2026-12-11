@@ -2,7 +2,6 @@ package com.openvm.util
 
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.LinkOption
 
 /**
  * Zip-slip / path-escape checks for tar members.

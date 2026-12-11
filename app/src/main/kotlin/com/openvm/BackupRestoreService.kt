@@ -12,8 +12,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 class BackupRestoreService : Service() {
 
@@ -23,33 +21,42 @@ class BackupRestoreService : Service() {
         const val CHANNEL_BACKUP_RESTORE = "openvm_backup_restore"
         const val NOTIF_ID = 2001
 
-        const val ACTION_START_BACKUP  = "com.openvm.action.START_BACKUP"
+        const val ACTION_START_BACKUP = "com.openvm.action.START_BACKUP"
         const val ACTION_START_RESTORE = "com.openvm.action.START_RESTORE"
-        const val ACTION_ABORT         = "com.openvm.action.ABORT"
+        const val ACTION_ABORT = "com.openvm.action.ABORT"
 
-        const val BROADCAST_START    = "lm.backup_restore.START"
+        const val BROADCAST_START = "lm.backup_restore.START"
         const val BROADCAST_PROGRESS = "lm.backup_restore.PROGRESS"
         const val BROADCAST_COMPLETE = "lm.backup_restore.COMPLETE"
 
         const val EXTRA_OPERATION = "operation" // "backup" or "restore"
-        const val EXTRA_SUCCESS   = "success"
-        const val EXTRA_MESSAGE   = "message"
+        const val EXTRA_SUCCESS = "success"
+        const val EXTRA_MESSAGE = "message"
 
         const val EXTRA_CONTAINER_ID = "container_id"
-        const val EXTRA_BACKUP_NAME  = "backup_name"
+        const val EXTRA_BACKUP_NAME = "backup_name"
         const val EXTRA_BACKUP_FILE_PATH = "backup_file_path"
         const val EXTRA_ORIGINAL_NAME = "original_name"
         const val EXTRA_BACKUP_PASSWORD_TOKEN = "backup_password_token"
 
         @Volatile var isRunning = false
-        @Volatile var currentOperation: String? = null // "backup" or "restore"
+
+        @Volatile var currentOperation: String? = null
+
+        // "backup" or "restore"
+
         /** Last overall progress (0–100) for UI reconnect when activity was backgrounded. */
         @Volatile var lastProgress: Int = 0
+
         @Volatile var lastMessage: String = ""
+
         /** Set when an operation finishes; consumed by MainActivity on resume. */
         @Volatile var lastCompleteSuccess: Boolean? = null
+
         @Volatile var lastCompleteMessage: String = ""
+
         @Volatile var lastCompleteOperation: String? = null
+
         /** Restored (or backed-up) container id for completion UI / launch targets. */
         @Volatile var lastCompleteContainerId: String? = null
     }
@@ -434,7 +441,6 @@ class BackupRestoreService : Service() {
                     "Backup $status$locked — ${sizeMB} MB saved to ${published.absolutePath}",
                     containerId = containerId
                 )
-
             } catch (t: Throwable) {
                 Log.e(TAG, "Backup exception", t)
                 completeOperation(false, "Backup failed: ${t.message}")
@@ -649,7 +655,6 @@ class BackupRestoreService : Service() {
                     createdContainerId = null
                     completeOperation(false, "Restore failed: ${extractError ?: "validation failed"}")
                 }
-
             } catch (e: Exception) {
                 Log.e(TAG, "Restore exception", e)
                 try {
@@ -673,7 +678,7 @@ class BackupRestoreService : Service() {
         if (!isRunning) return
         logToMini("! Operation aborted by user")
         cleanupProcess()
-        
+
         if (currentOperation == "backup") {
             try {
                 backupFile?.let {
@@ -686,7 +691,7 @@ class BackupRestoreService : Service() {
                 Log.e(TAG, "Failed to delete aborted backup file", e)
             }
         }
-        
+
         completeOperation(false, "${currentOperation?.replaceFirstChar { it.uppercase() }} aborted")
     }
 
@@ -695,7 +700,7 @@ class BackupRestoreService : Service() {
             activeProcess?.destroy()
         } catch (e: Exception) {}
         activeProcess = null
-        
+
         try {
             metadataFile?.let {
                 if (it.exists()) it.delete()
@@ -749,7 +754,8 @@ class BackupRestoreService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
-                    @Suppress("DEPRECATION") stopForeground(true)
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
                 }
             } catch (_: Exception) {
             }
@@ -798,18 +804,18 @@ class BackupRestoreService : Service() {
             if (java.nio.file.Files.isSymbolicLink(current.toPath())) {
                 continue
             }
-            
+
             // Check relative path to exclude matched directories
             val relPath = current.absolutePath.substringAfter(rootPath).trimStart('/')
-            if (relPath.startsWith("tmp") || 
-                relPath.startsWith("run") || 
-                relPath.startsWith("proc") || 
-                relPath.startsWith("sys") || 
-                relPath.startsWith("dev") || 
+            if (relPath.startsWith("tmp") ||
+                relPath.startsWith("run") ||
+                relPath.startsWith("proc") ||
+                relPath.startsWith("sys") ||
+                relPath.startsWith("dev") ||
                 relPath.startsWith("var/run")) {
                 continue
             }
-            
+
             val files = current.listFiles()
             if (files != null) {
                 for (f in files) {
@@ -817,11 +823,11 @@ class BackupRestoreService : Service() {
                         continue
                     }
                     val fRelPath = f.absolutePath.substringAfter(rootPath).trimStart('/')
-                    if (fRelPath.startsWith("tmp") || 
-                        fRelPath.startsWith("run") || 
-                        fRelPath.startsWith("proc") || 
-                        fRelPath.startsWith("sys") || 
-                        fRelPath.startsWith("dev") || 
+                    if (fRelPath.startsWith("tmp") ||
+                        fRelPath.startsWith("run") ||
+                        fRelPath.startsWith("proc") ||
+                        fRelPath.startsWith("sys") ||
+                        fRelPath.startsWith("dev") ||
                         fRelPath.startsWith("var/run")) {
                         continue
                     }
@@ -874,10 +880,11 @@ class BackupRestoreService : Service() {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        else
+        } else {
             PendingIntent.FLAG_UPDATE_CURRENT
+        }
         return PendingIntent.getActivity(this, 0, openIntent, flags)
     }
 
@@ -940,7 +947,8 @@ class BackupRestoreService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
-                @Suppress("DEPRECATION") stopForeground(true)
+                @Suppress("DEPRECATION")
+                stopForeground(true)
             }
         } catch (e: Exception) {
             Log.w(TAG, "stopForeground remove: ${e.message}")

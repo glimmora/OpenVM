@@ -25,11 +25,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.openvm.BuildConfig
 import com.openvm.MainActivity
 import com.openvm.Bootstrap
 import com.openvm.ContainerManager
-import com.openvm.ContainerConfig
 import com.openvm.FeatureGates
 import com.openvm.gui.DISPLAY_SCALE_PCT_MAX
 import com.openvm.gui.DISPLAY_SCALE_PCT_MIN
@@ -61,14 +59,14 @@ fun ContainerSettingsSheet(
 ) {
     val context = LocalContext.current
     val containerManager = remember { ContainerManager(context) }
-    
+
     // Theme colors setup
     val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
     val dividerColor = if (isDarkTheme) DividerDark else DividerLight
     val backgroundSheetColor = if (isDarkTheme) BackgroundDark else BackgroundLight
     val strokeColor = if (isDarkTheme) StrokeDark else DividerLight
-    
+
     // Accent Color loading from openvm settings
     val defaultPrefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
     val accentHex = remember { defaultPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3" }
@@ -80,18 +78,18 @@ fun ContainerSettingsSheet(
         }
     }
     val mutedAccent = accentColor.copy(alpha = 0.78f)
-    
+
     // Settings preference name setup
     val prefsName = remember(containerId) {
         if (containerId != null) "container_${containerId}_settings" else "openvm_settings"
     }
     val prefs = remember(prefsName) { context.getSharedPreferences(prefsName, Context.MODE_PRIVATE) }
-    
+
     // Detect hardware / Vulkan support
     val isAccelSupported = remember { Bootstrap(context).isHardwareAccelSupported() }
     val hasVulkan11 = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 1) }
     val hasVulkan10 = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL, 0) }
-    
+
     val vulkanSupportText = remember {
         when {
             hasVulkan11 -> "Supported (Vulkan 1.1+ detected)"
@@ -106,10 +104,10 @@ fun ContainerSettingsSheet(
             else -> Red
         }
     }
-    
+
     // Wayland follows Experimental settings.
     val waylandEnabled = remember { com.openvm.FeatureGates.isWaylandEnabled(context) }
-    
+
     // States from container preferences
     var setupName by remember {
         mutableStateOf(
@@ -120,7 +118,7 @@ fun ContainerSettingsSheet(
             }
         )
     }
-    
+
     var guiMode by remember {
         mutableStateOf(
             FeatureGates.effectiveGuiMode(
@@ -135,14 +133,14 @@ fun ContainerSettingsSheet(
         )
     }
     val waylandSession = waylandEnabled && guiMode == "wayland"
-    
+
     var orientation by remember { mutableStateOf(prefs.getSafeString("orientation", "native") ?: "native") }
-    
+
     // Viewer (Lorie) scale — same prefs as Global → Display scale. Never writes guest DPI.
     var resScalePct by remember {
         mutableFloatStateOf(readDisplayScalePct(defaultPrefs).toFloat())
     }
-    
+
     var gpuDriverMode by remember { mutableStateOf(prefs.getSafeString("gpu_driver_mode", "auto") ?: "auto") }
     // Badge tracks the selected driver (not a sticky pref): Auto/llvmpipe = software = DISABLED.
     // Hardware modes (Freedreno/Zink/…) show ENABLED when the device supports accel.
@@ -159,7 +157,7 @@ fun ContainerSettingsSheet(
     }
     var bigScreenReady by remember { mutableStateOf(prefs.getSafeBoolean("big_screen_ready", false)) }
     var helpDialogInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
-    
+
     // Gpu options — Auto / llvmpipe are stable; hardware paths stay beta.
     val gpuDriverOptions = remember {
         listOf(
@@ -171,7 +169,7 @@ fun ContainerSettingsSheet(
             GpuDriverOption("llvmpipe", "Software: llvmpipe", tag = GpuDriverTag.Stable),
         )
     }
-    
+
     val visibleGpuDriverOptions = remember {
         val probe = listOf(
             android.os.Build.HARDWARE,
@@ -182,23 +180,23 @@ fun ContainerSettingsSheet(
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) android.os.Build.SOC_MODEL else "",
             android.os.Build.MANUFACTURER
         ).joinToString(" ").lowercase()
-        
+
         val family = when {
             probe.contains("qcom") || probe.contains("qualcomm") || probe.contains("adreno") || probe.contains("kalama") || probe.contains("lahaina") -> "adreno"
             probe.contains("mali") || probe.contains("mediatek") || probe.contains("mt") || probe.contains("exynos") -> "mali"
             else -> "unknown"
         }
-        
+
         when (family) {
             "mali" -> gpuDriverOptions.filter { it.id in listOf("auto", "mali_panfrost", "mali_zink", "llvmpipe") }
             "adreno" -> gpuDriverOptions.filter { it.id in listOf("auto", "adreno_freedreno", "adreno_zink", "llvmpipe") }
             else -> gpuDriverOptions
         }
     }
-    
+
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deleteConfirmInput by remember { mutableStateOf("") }
-    
+
     // Save settings helper
     fun saveSettings(
         currentName: String,
@@ -225,7 +223,7 @@ fun ContainerSettingsSheet(
             .putBoolean("hw_accel", hwWanted)
             .commit()
         writeDisplayScalePct(defaultPrefs, currentScale.toInt())
-        
+
         if (containerId != null) {
             val container = containerManager.getContainer(containerId)
             if (container != null) {
@@ -236,7 +234,7 @@ fun ContainerSettingsSheet(
                     ))
                     (context as? MainActivity)?.refreshContainers()
                 }
-                
+
                 val bootstrap = Bootstrap(context)
                 // Prefer updated name/guiMode so launch helpers match the setting just saved
                 bootstrap.applyContainerPreset(
@@ -253,14 +251,14 @@ fun ContainerSettingsSheet(
         }
         onSettingsSaved()
     }
-    
+
     // Auto-save on disposal
     DisposableEffect(Unit) {
         onDispose {
             saveSettings(setupName, guiMode, orientation, resScalePct, gpuDriverMode)
         }
     }
-    
+
     if (helpDialogInfo != null) {
         AlertDialog(
             onDismissRequest = { helpDialogInfo = null },
@@ -360,7 +358,7 @@ fun ContainerSettingsSheet(
             shape = RoundedCornerShape(8.dp)
         )
     }
-    
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -385,9 +383,9 @@ fun ContainerSettingsSheet(
                     .background(dividerColor, shape = RoundedCornerShape(2.dp))
                     .align(Alignment.CenterHorizontally)
             )
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             // Sheet title
             Text(
                 text = "CONTAINER SETTINGS",
@@ -398,7 +396,7 @@ fun ContainerSettingsSheet(
                 letterSpacing = 0.05.sp,
                 modifier = Modifier.padding(bottom = 14.dp)
             )
-            
+
             // OutlinedTextField for Display Name
             OutlinedTextField(
                 value = setupName,
@@ -422,9 +420,9 @@ fun ContainerSettingsSheet(
                     .fillMaxWidth()
                     .padding(bottom = 14.dp)
             )
-            
+
             HorizontalDivider(thickness = 1.dp, color = dividerColor, modifier = Modifier.padding(bottom = 12.dp))
-            
+
             // SECTION: OUTPUT Header
             Text(
                 text = "OUTPUT",
@@ -435,7 +433,7 @@ fun ContainerSettingsSheet(
                 letterSpacing = 0.1.sp,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
-            
+
             // GUI Mode Toggle Group
             if (waylandEnabled) {
                 Column(
@@ -463,7 +461,7 @@ fun ContainerSettingsSheet(
                     )
                 }
             }
-            
+
             // Screen Orientation Toggle Group
             Column(
                 modifier = Modifier.padding(bottom = 14.dp)
@@ -489,7 +487,7 @@ fun ContainerSettingsSheet(
                     isDarkTheme = isDarkTheme
                 )
             }
-            
+
             // Viewer scale (Termux X11 style): resize X11 framebuffer only — no guest DPI.
             Column(
                 modifier = Modifier.padding(bottom = 14.dp)
@@ -551,7 +549,7 @@ fun ContainerSettingsSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            
+
             // Hardware Acceleration status (derived from GPU driver — not a separate toggle)
             Row(
                 modifier = Modifier
@@ -591,10 +589,10 @@ fun ContainerSettingsSheet(
                         }
                     )
                 }
-                
+
                 val badgeBg = if (hwAccelActive) mutedAccent else (if (isDarkTheme) Color(0xFF27272D) else Color(0xFFE5E5EA))
                 val badgeTextColor = if (hwAccelActive) Color.White else (if (isDarkTheme) Color(0xFF8E8E93) else Color(0xFF555555))
-                
+
                 Box(
                     modifier = Modifier
                         .background(badgeBg, shape = RoundedCornerShape(50))
@@ -610,7 +608,7 @@ fun ContainerSettingsSheet(
                     )
                 }
             }
-            
+
             // GPU Driver Selection — always choosable when device can accelerate
             // (or always for software modes). Must not require hw_accel first.
             Column(
@@ -646,7 +644,7 @@ fun ContainerSettingsSheet(
                 } else {
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                
+
                 PillSelectionGroup(
                     labels = visibleGpuDriverOptions.map { it.label },
                     values = visibleGpuDriverOptions.map { it.id },
@@ -667,7 +665,7 @@ fun ContainerSettingsSheet(
                     },
                 )
             }
-            
+
             // Big screen (scrcpy) — landscape-friendly sessions for PC
             SwitchSettingRow(
                 title = "Big screen ready",
@@ -698,7 +696,7 @@ fun ContainerSettingsSheet(
                 lineHeight = 14.sp,
                 modifier = Modifier.padding(bottom = 14.dp)
             )
-            
+
             if (containerId != null) {
                 HorizontalDivider(thickness = 1.dp, color = dividerColor, modifier = Modifier.padding(bottom = 14.dp))
 
@@ -767,7 +765,7 @@ fun <T> SegmentedToggleButtonGroup(
     val strokeColor = if (isDarkTheme) StrokeDark else DividerLight
     val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
     val unselectedBg = if (isDarkTheme) Color(0xFF0F0F12) else BackgroundLightCard
-    
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -783,7 +781,7 @@ fun <T> SegmentedToggleButtonGroup(
                 index == options.size - 1 -> RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
                 else -> RoundedCornerShape(0.dp)
             }
-            
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -803,7 +801,7 @@ fun <T> SegmentedToggleButtonGroup(
                     color = if (isSelected) Color.White else textSecondaryColor
                 )
             }
-            
+
             if (index < options.size - 1) {
                 Spacer(
                     modifier = Modifier

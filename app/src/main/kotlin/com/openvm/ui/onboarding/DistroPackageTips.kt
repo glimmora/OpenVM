@@ -29,6 +29,7 @@ object DistroPackageTips {
 
     const val PREF_ONBOARDING_COMPLETED = "onboarding_completed"
     const val PREF_DISTRO_TIPS_PREFIX = "distro_tips_seen_"
+
     /** When true, inline tip links (card + home banner) stay hidden permanently. */
     const val PREF_PACKAGE_TIPS_HINT_DISMISSED = "package_tips_hint_dismissed"
 
