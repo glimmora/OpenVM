@@ -306,7 +306,8 @@ class SetupForegroundService : Service() {
         try {
             val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG::InstallationLock").apply {
-                acquire(180 * 60 * 1000L /* 180 minutes max — KDE on Debian can take up to 2h on slow devices */)
+                // 180 minutes max — KDE on Debian can take up to 2h on slow devices
+                acquire(180 * 60 * 1000L)
             }
             // Schedule periodic WakeLock renewal every 30 minutes
             // Android may silently release long-held WakeLocks; this keeps the CPU alive
