@@ -1,0 +1,244 @@
+# Android Release — automatic signed release APKs, split per ABI (arm64-v8a + universal).
+#
+# Fast path: preinstalled runner SDK + gradle/actions caching, single job, no local builds
+# required. Typical wall time ~10-15 min (R8 minify + CMake native display module dominate).
+#
+# ABI set rationale: OpenVM's prebuilt native engines (app/src/main/jniLibs) exist ONLY for
+# arm64-v8a, and the CMake-built parts (display module + app terminal.cpp) target arm64 too.
+# The per-ABI split (app/build.gradle.kts `splits.abi`) therefore produces exactly two APKs:
+#   - OpenVM-<version>-arm64-v8a-release.apk   (recommended download)
+#   - OpenVM-<version>-universal-release.apk   (same arm64-only lib set, kept for flexibility)
+# Other ABIs are deliberately NOT shipped: armeabi-v7a / x86 / x86_64 APKs would install fine
+# and then crash — a broken APK is worse than a missing one.
+#
+# Release model:
+#   - push to main (code changes only, see paths-ignore) -> rolling "latest" prerelease,
+#     deleted and recreated on every run (auto-updating bleeding-edge download);
+#   - push of a v* tag -> official release for that tag;
+#   - workflow_dispatch -> same logic, based on the ref it is dispatched for.
+#
+# Signing: GitHub secrets OPENVM_KEYSTORE_BASE64 (PKCS12, base64) + OPENVM_KEYSTORE_PASSWORD +
+# OPENVM_KEY_ALIAS + OPENVM_KEY_PASSWORD. The keystore is decoded to $RUNNER_TEMP and exported
+# as env for Gradle; app/build.gradle.kts resolves env signing first (OPENVM_KEYSTORE_FILE),
+# then local.properties manual keys, then falls back to the debug keystore. If the secrets are
+# absent (e.g. forks), the APKs are still built and published, renamed with a "-debugsigned"
+# suffix so nobody mistakes them for production-signed builds.
+
+name: "Android Release"
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    # Code-only trigger: doc edits, license, turnip rootfs bundles and the image-catalog
+    # manifest churn should not rebuild APKs. (branches + tags in one push block is valid
+    # GitHub schema: the workflow runs when EITHER filter matches.)
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'turnip/**'
+      - 'manifest.json'
+      - '.github/dependabot.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: "Signed release APKs (arm64-v8a + universal)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: "Decode signing keystore"
+        id: ks
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OPENVM_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "OPENVM_KEYSTORE_BASE64 secret not set -> release will use the debug-key fallback."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/openvm-release.p12"
+            if [ ! -s "$RUNNER_TEMP/openvm-release.p12" ]; then
+              echo "::error::Decoded keystore is empty (bad OPENVM_KEYSTORE_BASE64 secret?)"
+              exit 1
+            fi
+            echo "Keystore decoded: $(wc -c < "$RUNNER_TEMP/openvm-release.p12") bytes."
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: "Build release APKs (:app:assembleRelease, R8 + native display module)"
+        # OPENVM_KEYSTORE_FILE is always exported: when the decoded file is absent (no signing
+        # secrets configured), app/build.gradle.kts falls back through local.properties keys to
+        # the debug keystore, so this step works for forks too.
+        env:
+          OPENVM_KEYSTORE_FILE: ${{ runner.temp }}/openvm-release.p12
+          OPENVM_KEYSTORE_PASSWORD: ${{ secrets.OPENVM_KEYSTORE_PASSWORD }}
+          OPENVM_KEY_ALIAS: ${{ secrets.OPENVM_KEY_ALIAS }}
+          OPENVM_KEY_PASSWORD: ${{ secrets.OPENVM_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: "Collect + rename APKs (versionName = 1.0.<git commit count>)"
+        id: apks
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$(git rev-list --count HEAD)
+          VERSION_NAME="1.0.$VERSION_CODE"
+          STAGE="$RUNNER_TEMP/release-artifacts"
+          mkdir -p "$STAGE"
+          # ABI splits land in app/build/outputs/apk/release/ as app-arm64-v8a-release.apk and
+          # app-universal-release.apk; the find is robust to future output-dir reshuffles and
+          # also catches an unsplitted app-release.apk if splits ever get disabled.
+          mapfile -t APK_PATHS < <(find app/build/outputs/apk -type f -name '*release*.apk' | sort -u)
+          if [ "${#APK_PATHS[@]}" -eq 0 ]; then
+            echo "::error::No release APKs found under app/build/outputs/apk"
+            exit 1
+          fi
+          SUFFIX="release"
+          if [ "${{ steps.ks.outputs.signed }}" != "true" ]; then
+            SUFFIX="debugsigned"
+          fi
+          for apk in "${APK_PATHS[@]}"; do
+            base="$(basename "$apk")"
+            case "$base" in
+              *universal*) abi="universal" ;;
+              *arm64-v8a*) abi="arm64-v8a" ;;
+              *) abi="arm64-v8a" ;; # unsplitted app-release.apk is arm64-only anyway (abiFilters)
+            esac
+            dest="$STAGE/OpenVM-$VERSION_NAME-$abi-$SUFFIX.apk"
+            if [ -e "$dest" ]; then
+              echo "::error::Two source APKs map to the same output name: $dest"
+              exit 1
+            fi
+            cp "$apk" "$dest"
+            echo "Staged $(basename "$dest")   <- $apk"
+          done
+          (
+            cd "$STAGE"
+            sha256sum OpenVM-*.apk > checksums.txt
+          )
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          cat "$STAGE/checksums.txt"
+
+      - name: "Publish release (v* tag -> official; otherwise rolling 'latest' prerelease)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/release-artifacts"
+          VERSION_NAME="${{ steps.apks.outputs.version_name }}"
+          VERSION_CODE="${{ steps.apks.outputs.version_code }}"
+          SIGNED="${{ steps.ks.outputs.signed }}"
+
+          # ---------------- release notes ----------------
+          NOTES="$STAGE/notes.md"
+          {
+            echo "# OpenVM automatic release"
+            echo
+            echo "Version: $VERSION_NAME (versionCode $VERSION_CODE), built from commit \`$GITHUB_SHA\` by the \`android-release\` workflow."
+            if [ "$SIGNED" != "true" ]; then
+              echo
+              echo "> Warning: **debug-signed build** — no signing secrets are configured in this"
+              echo "> repository/fork, so these APKs are signed with the Android debug key. Fine for"
+              echo "> testing, but they cannot upgrade over previously release-signed installs."
+            fi
+            echo
+            echo "## Downloads"
+            echo
+            echo "| APK | ABI | Notes |"
+            echo "| --- | --- | --- |"
+            for apk in "$STAGE"/OpenVM-*.apk; do
+              base="$(basename "$apk")"
+              case "$base" in
+                *arm64-v8a*) echo "| \`$base\` | arm64-v8a | **Recommended** — all prebuilt engines are arm64-only |" ;;
+                *universal*) echo "| \`$base\` | universal | Same arm64-only lib set, kept for flexibility |" ;;
+              esac
+            done
+            echo
+            echo "## Recent commits"
+            echo
+            echo '```'
+            git log --oneline -n 15
+            echo '```'
+            echo
+            echo "## SHA-256 checksums"
+            echo
+            echo '```'
+            cat "$STAGE/checksums.txt"
+            echo '```'
+          } > "$NOTES"
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # ---------------- official release for a pushed v* tag ----------------
+            TAG="$GITHUB_REF_NAME"
+            echo "Publishing official release for tag $TAG"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release for $TAG already exists (workflow re-run) — replacing assets and notes."
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[].id' || true)"
+              for id in $asset_ids; do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
+              done
+              gh release edit "$TAG" --title "OpenVM $TAG" --notes-file "$NOTES"
+              gh release upload "$TAG" "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt --clobber
+            else
+              gh release create "$TAG" --verify-tag --title "OpenVM $TAG" --notes-file "$NOTES" \
+                "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt
+            fi
+          else
+            # ---------------- rolling prerelease (push to main / manual dispatch) ----------------
+            TAG="latest"
+            echo "Publishing rolling prerelease '$TAG'"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              if gh release delete "$TAG" --yes --cleanup-tag; then
+                echo "Deleted previous rolling release + its tag."
+              else
+                echo "::warning::Could not fully delete the rolling release (protected 'latest' tag?) — purging assets instead."
+              fi
+            fi
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              # The release object survived (protected tag ref) — remove its old assets one by
+              # one via the REST API, then refresh notes and upload the new APKs.
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[].id' || true)"
+              for id in $asset_ids; do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
+              done
+              gh release edit "$TAG" --prerelease --title "OpenVM rolling release" --notes-file "$NOTES" || true
+              gh release upload "$TAG" "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt --clobber
+            else
+              gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
+                --title "OpenVM rolling release" --notes-file "$NOTES" \
+                "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt
+            fi
+          fi
+
+      - name: Upload renamed APKs as workflow artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openvm-release-apks
+          path: ${{ runner.temp }}/release-artifacts/
+          if-no-files-found: error
+          retention-days: 14
