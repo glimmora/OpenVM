@@ -43,6 +43,10 @@ class MainActivitySmokeTest {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             homeChromeVisible()
         }
+        if (!homeChromeVisible()) {
+            // Diagnostics for CI: full compose semantics tree in logcat.
+            runCatching { composeRule.onRoot().printToLog("OpenVMSmoke", maxDepth = 60) }
+        }
         assert(homeChromeVisible()) {
             "Expected home CTA or OpenVM chrome after launch"
         }
