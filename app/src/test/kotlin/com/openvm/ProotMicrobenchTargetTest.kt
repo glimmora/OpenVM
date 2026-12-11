@@ -27,7 +27,7 @@ class ProotMicrobenchTargetTest {
         File(root, "bin").mkdirs()
         Files.createSymbolicLink(
             File(root, "bin/sh").toPath(),
-            File("/bin/busybox").toPath()
+            File("/bin/guest-busybox").toPath()
         )
         assertFalse(
             "host File.exists must be false for guest-absolute symlink",
