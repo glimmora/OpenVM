@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Overridden per build type via resValue (OpenVM / OpenVM Debug). -->
+    <!-- Release build name; the debug build type overrides it with "OpenVM Debug"
+         via app/src/debug/res/values/strings.xml. -->
     <string name="app_name">OpenVM</string>
 </resources>
