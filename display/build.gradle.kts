@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.sg.linuxgo.x11"
+    namespace = "com.openvm.x11"
     compileSdk = 36
 
     defaultConfig {
@@ -11,7 +11,7 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
-        buildConfigField("String", "APPLICATION_ID", "\"com.sg.linuxgo\"")
+        buildConfigField("String", "APPLICATION_ID", "\"com.openvm\"")
         buildConfigField("String", "COMMIT", "\"embedded\"")
         buildConfigField("String", "VERSION_NAME", "\"embedded\"")
         externalNativeBuild {

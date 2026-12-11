@@ -1,4 +1,4 @@
-Nerd Fonts used by the PocketLinux terminal.
+Nerd Fonts used by the OpenVM terminal.
 
 Source: https://github.com/ryanoasis/nerd-fonts
 Release: v3.5.0

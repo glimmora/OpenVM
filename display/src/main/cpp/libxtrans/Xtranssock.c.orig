@@ -232,7 +232,7 @@ is_numeric (const char *str)
 #ifdef UNIXCONN
 
 
-/* PocketLinux / Termux:X11: UNIX path must follow app TMPDIR so PRoot guests
+/* OpenVM / Termux:X11: UNIX path must follow app TMPDIR so PRoot guests
  * that bind-mount container_tmp → /tmp can see the same X0 socket. Hardcoded
  * /tmp only works on full Linux; on Android Lorie runs with TMPDIR under
  * cache/ and guest /tmp is that directory — not the process chroot /tmp.

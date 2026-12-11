@@ -1,4 +1,4 @@
-PocketLinux experimental libhybris runtime (arm64 / glibc guests)
+OpenVM experimental libhybris runtime (arm64 / glibc guests)
 
 Source: prebuilt tree packed by tawc v1
   https://github.com/wmww/tawc  (scripts/build-libhybris.sh)

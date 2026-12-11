@@ -1,7 +1,7 @@
 <resources>
     <attr name="dividerColor" format="color" />
 
-    <style name="Theme.PocketLinux" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.OpenVM" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <!-- Main Colors -->
         <item name="colorPrimary">#00E5FF</item> <!-- Cyan Accent -->
         <item name="colorPrimaryVariant">#00B8D4</item>

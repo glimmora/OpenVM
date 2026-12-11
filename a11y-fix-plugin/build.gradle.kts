@@ -5,8 +5,8 @@ plugins {
 gradlePlugin {
     plugins {
         create("a11yFix") {
-            id = "com.sg.linuxgo.a11y-fix"
-            implementationClass = "com.sg.linuxgo.build.A11yFixPlugin"
+            id = "com.openvm.a11y-fix"
+            implementationClass = "com.openvm.build.A11yFixPlugin"
         }
     }
 }

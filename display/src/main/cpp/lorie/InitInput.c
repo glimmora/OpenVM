@@ -38,8 +38,8 @@ from The Open Group.
 #include "exevents.h"
 #include "lorie.h"
 
-#define XI_PEN	"LINUXGO-X11 PEN"
-#define XI_ERASER	"LINUXGO-X11 ERASER"
+#define XI_PEN	"OPENVM-X11 PEN"
+#define XI_ERASER	"OPENVM-X11 ERASER"
 
 __unused DeviceIntPtr lorieMouse, lorieTouch, lorieKeyboard, loriePen, lorieEraser;
 

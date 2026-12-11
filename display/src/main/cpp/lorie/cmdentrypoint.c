@@ -77,7 +77,7 @@ static Bool detectTracer(void)
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_sg_linuxgo_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jobjectArray args) {
+Java_com_openvm_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jobjectArray args) {
     pthread_t t;
     JavaVM* vm = NULL;
     // execv's argv array is a bit incompatible with Java's String[], so we do some converting here...
@@ -104,7 +104,7 @@ Java_com_sg_linuxgo_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jo
             log(ERROR, "Failed to set process affinity: %s", strerror(errno));
     }
 
-    if (getenv("LINUXGO_X11_DEBUG") && !fork()) {
+    if (getenv("OPENVM_X11_DEBUG") && !fork()) {
         // Printing logs of local logcat.
         char pid[32] = {0};
         prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -115,9 +115,9 @@ Java_com_sg_linuxgo_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jo
     // No matter what tracer is attached.
     // In the case of gdb or lldb LD_PRELOAD is already set.
     // In the case of proot or proot-distro libtermux-exec in LD_PRELOAD will break linking.
-    if (access("/data/data/com.sg.linuxgo/files/usr/lib/libtermux-exec.so", F_OK) == 0 && !detectTracer()
+    if (access("/data/data/com.openvm/files/usr/lib/libtermux-exec.so", F_OK) == 0 && !detectTracer()
             && !getenv("XSTARTUP_LD_PRELOAD"))
-        setenv("LD_PRELOAD", "/data/data/com.sg.linuxgo/files/usr/lib/libtermux-exec.so", 1);
+        setenv("LD_PRELOAD", "/data/data/com.openvm/files/usr/lib/libtermux-exec.so", 1);
 
     // adb sets TMPDIR to /data/local/tmp which is pretty useless.
     if (!strcmp("/data/local/tmp", getenv("TMPDIR") ?: ""))
@@ -126,8 +126,8 @@ Java_com_sg_linuxgo_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jo
     if (!getenv("TMPDIR")) {
         if (access("/tmp", F_OK) == 0)
             setenv("TMPDIR", "/tmp", 1);
-        else if (access("/data/data/com.sg.linuxgo/files/usr/tmp", F_OK) == 0)
-            setenv("TMPDIR", "/data/data/com.sg.linuxgo/files/usr/tmp", 1);
+        else if (access("/data/data/com.openvm/files/usr/tmp", F_OK) == 0)
+            setenv("TMPDIR", "/data/data/com.openvm/files/usr/tmp", 1);
     }
 
     if (!getenv("TMPDIR")) {
@@ -190,10 +190,10 @@ Java_com_sg_linuxgo_x11_CmdEntryPoint_start(JNIEnv *env, __unused jclass cls, jo
         else if (access("/usr/share/X11/xkb", F_OK) == 0)
             setenv("XKB_CONFIG_ROOT", "/usr/share/X11/xkb", 1);
         // Termux case
-        else if (access("/data/data/com.sg.linuxgo/files/usr/share/xkeyboard-config-2", F_OK) == 0)
-            setenv("XKB_CONFIG_ROOT", "/data/data/com.sg.linuxgo/files/usr/share/xkeyboard-config-2", 1);
-        else if (access("/data/data/com.sg.linuxgo/files/usr/share/X11/xkb", F_OK) == 0)
-            setenv("XKB_CONFIG_ROOT", "/data/data/com.sg.linuxgo/files/usr/share/X11/xkb", 1);
+        else if (access("/data/data/com.openvm/files/usr/share/xkeyboard-config-2", F_OK) == 0)
+            setenv("XKB_CONFIG_ROOT", "/data/data/com.openvm/files/usr/share/xkeyboard-config-2", 1);
+        else if (access("/data/data/com.openvm/files/usr/share/X11/xkb", F_OK) == 0)
+            setenv("XKB_CONFIG_ROOT", "/data/data/com.openvm/files/usr/share/X11/xkb", 1);
     }
 
     if (!getenv("XKB_CONFIG_ROOT")) {
@@ -497,7 +497,7 @@ void DDXNotifyFocusChanged(void) {
 }
 
 JNIEXPORT jobject JNICALL
-Java_com_sg_linuxgo_x11_CmdEntryPoint_getXConnection(JNIEnv *env, __unused jobject cls) {
+Java_com_openvm_x11_CmdEntryPoint_getXConnection(JNIEnv *env, __unused jobject cls) {
     int client[2];
     jclass ParcelFileDescriptorClass = (*env)->FindClass(env, "android/os/ParcelFileDescriptor");
     jmethodID adoptFd = (*env)->GetStaticMethodID(env, ParcelFileDescriptorClass, "adoptFd", "(I)Landroid/os/ParcelFileDescriptor;");
@@ -518,10 +518,10 @@ void* logcatThread(void *arg) {
 }
 
 JNIEXPORT jobject JNICALL
-Java_com_sg_linuxgo_x11_CmdEntryPoint_getLogcatOutput(JNIEnv *env, __unused jobject cls) {
+Java_com_openvm_x11_CmdEntryPoint_getLogcatOutput(JNIEnv *env, __unused jobject cls) {
     jclass ParcelFileDescriptorClass = (*env)->FindClass(env, "android/os/ParcelFileDescriptor");
     jmethodID adoptFd = (*env)->GetStaticMethodID(env, ParcelFileDescriptorClass, "adoptFd", "(I)Landroid/os/ParcelFileDescriptor;");
-    const char *debug = getenv("LINUXGO_X11_DEBUG");
+    const char *debug = getenv("OPENVM_X11_DEBUG");
     if (debug && !strcmp(debug, "1")) {
         pthread_t t;
         int p[2];
@@ -534,12 +534,12 @@ Java_com_sg_linuxgo_x11_CmdEntryPoint_getLogcatOutput(JNIEnv *env, __unused jobj
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_sg_linuxgo_x11_CmdEntryPoint_connected(__unused JNIEnv *env, __unused jclass clazz) {
+Java_com_openvm_x11_CmdEntryPoint_connected(__unused JNIEnv *env, __unused jclass clazz) {
     return conn_fd != -1;
 }
 
 JNIEXPORT void JNICALL
-Java_com_sg_linuxgo_x11_CmdEntryPoint_listenForConnections(JNIEnv *env, jobject thiz) {
+Java_com_openvm_x11_CmdEntryPoint_listenForConnections(JNIEnv *env, jobject thiz) {
     int server_fd, client, count;
     struct sockaddr_in address = { .sin_family = AF_INET, .sin_addr = { .s_addr = INADDR_ANY }, .sin_port = htons(PORT) };
     int addrlen = sizeof(address);

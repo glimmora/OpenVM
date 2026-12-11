@@ -478,7 +478,7 @@ trans_mkdir(const char *path, int mode)
 	 * certain security implications. If effective user ID
 	 * is != 0: fail as we may not be able to meet them.
 	 *
-	 * PocketLinux / Termux:X11: Android app UID is never 0, but we still
+	 * OpenVM / Termux:X11: Android app UID is never 0, but we still
 	 * need to create TMPDIR/.X11-unix for the filesystem X0 socket that
 	 * PRoot guests use. Skip the euid check (same as upstream Termux patch).
 	 */

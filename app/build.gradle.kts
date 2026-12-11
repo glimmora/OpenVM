@@ -4,11 +4,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.sg.linuxgo.a11y-fix")
+    id("com.openvm.a11y-fix")
 }
 
 android {
-    namespace = "com.sg.linuxgo"
+    namespace = "com.openvm"
     compileSdk = 36
 
     // Read the signing details from local.properties
@@ -19,7 +19,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sg.linuxgo"
+        applicationId = "com.openvm"
         minSdk = 26
         targetSdk = 36
         
@@ -74,7 +74,7 @@ android {
 
     buildTypes {
         debug {
-            // Side-by-side with the release install (com.sg.linuxgo.debug)
+            // Side-by-side with the release install (com.openvm.debug)
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }

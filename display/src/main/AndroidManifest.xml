@@ -11,23 +11,23 @@
         tools:ignore="GoogleAppIndexingWarning">
 
         <activity
-            android:name="com.sg.linuxgo.x11.MainActivity"
+            android:name="com.openvm.x11.MainActivity"
             android:configChanges="fontScale|orientation|screenSize|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|screenLayout|touchscreen|uiMode|smallestScreenSize|density"
             android:exported="false"
             android:launchMode="singleInstance"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:taskAffinity=".sgx11"
+            android:taskAffinity=".ovmx11"
             android:theme="@style/AppTheme"
             android:windowSoftInputMode="stateHidden" />
 
         <activity
-            android:name="com.sg.linuxgo.x11.LoriePreferences"
+            android:name="com.openvm.x11.LoriePreferences"
             android:excludeFromRecents="true"
             android:exported="false"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="false"
-            android:taskAffinity=".sgx11.preferences"
+            android:taskAffinity=".ovmx11.preferences"
             android:theme="@style/Theme.AppCompat.DayNight" />
 
         <meta-data
@@ -40,11 +40,11 @@
 
 
         <receiver
-            android:name="com.sg.linuxgo.x11.LoriePreferences$Receiver"
+            android:name="com.openvm.x11.LoriePreferences$Receiver"
             android:enabled="true"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.sg.linuxgo.x11.CHANGE_PREFERENCE" />
+                <action android:name="com.openvm.x11.CHANGE_PREFERENCE" />
             </intent-filter>
         </receiver>
     </application>

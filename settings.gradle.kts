@@ -1,4 +1,4 @@
-rootProject.name = "PocketLinux"
+rootProject.name = "OpenVM"
 include(":app")
 include(":display")
 
