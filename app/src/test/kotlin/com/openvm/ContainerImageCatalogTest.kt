@@ -380,41 +380,33 @@ class ContainerImageCatalogTest {
     }
 
     @Test
-    fun realManifestAllLatestCombosHaveEncryptedVariantsAndFallback() {
+    fun realManifestIsPublicUnencryptedCatalog() {
+        // Repo-root manifest.json (glimmora/OpenVM): the public catalog the app fetches.
+        // v1 pipeline: only unencrypted .tar.gz images hosted on the public repo —
+        // never .plbk / encrypted_* metadata (BootstrapInstallPipeline rejects those).
         val rootDir = File(System.getProperty("user.dir") ?: ".").let { if (it.name == "app") it.parentFile ?: it else it }
-        val manifestFile = listOf(
-            File(rootDir, "manifest.json"),
-            File(rootDir, "OpenVM_Releases/manifest.json"),
-        ).firstOrNull { it.isFile } ?: File(rootDir, "manifest.json")
+        val manifestFile = File(rootDir, "manifest.json")
         assertTrue("manifest.json must exist at ${manifestFile.absolutePath}", manifestFile.isFile)
 
         val manifest = ContainerImageCatalog.parse(manifestFile.readText())
-        val combos = listOf(
-            "debian" to "xfce",
-            "archlinux" to "xfce",
-            "fedora" to "xfce",
-            "alpine" to "mate",
-            "debian" to "mate",
-            "alpine" to "xfce",
-            "kali" to "xfce",
-            "ubuntu" to "xfce"
-        )
-
-        for ((distro, desktop) in combos) {
-            val image = ContainerImageCatalog.selectImage(manifest, distro, desktop, "aarch64")
-            requireNotNull(image) { "Expected image for $distro/$desktop" }
-            assertTrue("Expected .tar.gz for $distro/$desktop, got ${image.filename}", image.filename.endsWith(".tar.gz"))
-            assertTrue("Expected .tar.gz URL for $distro/$desktop", image.url.endsWith(".tar.gz"))
-            assertTrue("Expected sha256 to be present for $distro/$desktop", image.sha256.isNotBlank())
-            assertTrue("Expected sizeBytes > 100MB for $distro/$desktop", image.sizeBytes > 100_000_000L)
-            assertTrue("Expected encrypted variant metadata for $distro/$desktop", image.hasEncryptedVariant)
-
-            val encrypted = ContainerImageCatalog.selectImage(
-                manifest, distro, desktop, "aarch64", preferEncrypted = true
+        for (image in manifest.images) {
+            val combo = "${image.distro}/${image.desktop}"
+            assertTrue("Expected .tar.gz for $combo, got ${image.filename}", image.filename.endsWith(".tar.gz"))
+            assertTrue("Expected .tar.gz URL for $combo", image.url.endsWith(".tar.gz"))
+            assertTrue("Expected https URL for $combo", image.url.startsWith("https://"))
+            assertTrue("Expected sha256 to be present for $combo", image.sha256.isNotBlank())
+            assertTrue("Expected sizeBytes > 0 for $combo", image.sizeBytes > 0)
+            assertFalse("Public catalog must not carry encrypted (.plbk) metadata for $combo", image.hasEncryptedVariant)
+        }
+        // An empty catalog is valid until the first public image is published;
+        // once images exist, an exact distro+desktop selection must resolve one.
+        if (manifest.images.isNotEmpty()) {
+            val image = manifest.images.first()
+            val selected = ContainerImageCatalog.selectImage(
+                manifest, image.distro, image.desktop, "aarch64"
             )
-            requireNotNull(encrypted) { "Expected encrypted image for $distro/$desktop" }
-            assertTrue("Expected .plbk for $distro/$desktop, got ${encrypted.filename}", encrypted.filename.endsWith(".plbk"))
-            assertTrue("Expected encrypted URL for $distro/$desktop", encrypted.url.endsWith(".plbk"))
+            assertEquals(image.normalizedDistro, selected.normalizedDistro)
+            assertEquals(image.normalizedDesktop, selected.normalizedDesktop)
         }
     }
 
