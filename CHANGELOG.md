@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Releases
+
+- Release APKs now take their **version name from `v*` tags**: tagging `v1.1.0` produces
+  APKs named and versioned `1.1.0` (via the new `OPENVM_VERSION_NAME` build override).
+  Rolling builds keep the `1.0.<commit count>` scheme; `versionCode` stays the commit
+  count in both cases.
+- Releases are now **gated on the unit-test suite** — `:app:testDebugUnitTest` runs in
+  `android-release` before `assembleRelease`, so a red test fails the release before
+  the expensive R8 build starts.
+
+### CI/CD
+
+- **Android CI** hardening: `paths-ignore` on pushes for docs/license/turnip/manifest
+  churn (same list as the release workflow), per-job timeouts (20 min test and build,
+  10 min auto-fix), and a ktlint auto-fix job that now also formats `a11y-fix-plugin`,
+  stages only the formatted directories, fails on unfixable violations instead of
+  silently swallowing them, and retries pushes with a fetch + rebase (up to 3 attempts).
+
+### Cleanup
+
+- Removed the orphaned free-tier session-limit remnants: the countdown chip and its
+  threshold/format helpers had no production callers. The shared alert-phase ladder
+  (`SessionLimitPillPhase` + colour/width helpers + `SessionAwarePillHandle`) used by
+  the low-RAM pill stays, along with its width test.
+- Deleted the empty `MainActivityDailyLimit` placeholder and the stale
+  "resValue" comment on the app-name string; the container-catalog error text now
+  points at the **Build container images** workflow instead of the long-gone
+  "Releases dashboard".
+
 ## [1.0.0] — 2026-12-12
 
 First release under the OpenVM name.
