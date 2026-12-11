@@ -133,7 +133,7 @@ class TarHardlinkSafeExtractTest {
             sh.parentFile?.mkdirs()
             java.nio.file.Files.createSymbolicLink(
                 sh.toPath(),
-                java.nio.file.Paths.get("/bin/busybox")
+                java.nio.file.Paths.get("/bin/guest-busybox")
             )
             assertTrue(TarHardlinkSafeExtract.existsInRootfs(sh))
             assertTrue(!sh.exists()) // host cannot resolve
@@ -156,7 +156,7 @@ class TarHardlinkSafeExtractTest {
             File(root, "bin/busybox").writeText("bb")
             java.nio.file.Files.createSymbolicLink(
                 File(root, "bin/sh").toPath(),
-                java.nio.file.Paths.get("/bin/busybox")
+                java.nio.file.Paths.get("/bin/guest-busybox")
             )
             assertTrue(!File(root, "bin/sh").exists())
             assertTrue(TarHardlinkSafeExtract.hasGuestShell(root))
