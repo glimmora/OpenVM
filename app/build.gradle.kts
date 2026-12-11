@@ -32,7 +32,12 @@ android {
         versionName = "1.0.$versionCode"
         
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // arm64-v8a is the production ABI (all prebuilt runtime engines are arm64).
+            // Extra ABIs can be injected per-invocation, e.g. so the E2E workflow can
+            // build an emulator-installable debug APK: ./gradlew -Popenvm.extraAbis=x86_64 ...
+            val extra = (findProperty("openvm.extraAbis") as String?)
+                ?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+            abiFilters += listOf("arm64-v8a") + extra
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,230 +1,188 @@
-# PocketLinux
+# OpenVM
 
-**PocketLinux** is a rootless GNU/Linux environment runner for Android that lets you run full Linux distributions and desktop environments on your phone or tablet without requiring root privileges.
+[![Android CI](https://github.com/glimmora/OpenVM/actions/workflows/android-ci.yml/badge.svg)](https://github.com/glimmora/OpenVM/actions/workflows/android-ci.yml)
+[![Android E2E](https://github.com/glimmora/OpenVM/actions/workflows/android-e2e.yml/badge.svg)](https://github.com/glimmora/OpenVM/actions/workflows/android-e2e.yml)
+[![Android Release](https://github.com/glimmora/OpenVM/actions/workflows/android-release.yml/badge.svg)](https://github.com/glimmora/OpenVM/actions/workflows/android-release.yml)
 
----
+> **Run full GNU/Linux desktops on Android — 100% free, no root.**
 
-## PocketLinux Application
+OpenVM is a rootless GNU/Linux environment runner for Android phones and tablets.
+It installs complete Linux distributions with real desktop environments and runs them
+alongside Android — no rooting, no unlocking, no repartitioning. A Kotlin + Jetpack
+Compose app orchestrates rootless PRoot and tawcroot execution engines, an embedded
+X server (display module based on Termux:X11/Lorie), an experimental native Wayland
+compositor, native C shims, and PulseAudio audio bridging.
 
-PocketLinux is available on the Google Play Store:  
-**[Get PocketLinux on Google Play Store](https://play.google.com/store/apps/details?id=com.sg.linuxgo)**
+> ### Free & open-source
+> OpenVM is **100% free**: no ads, no tracking, no subscriptions, no in-app purchases.
+> Every distribution, desktop environment and feature is unlocked for everyone.
+> Diagnostics are computed and kept **on your device only** — nothing is sent to any server.
 
----
+## Features
 
-## Repository Structure
+- **No root required** — everything runs in userspace via PRoot (ptrace) or tawcroot (seccomp) engines.
+- **Full distributions** — Debian, Ubuntu, Fedora, Kali, Alpine, Arch Linux, Artix, Void, openSUSE and more.
+- **Real desktops** — XFCE, KDE Plasma, MATE, LXQt and other lightweight sessions, rendered on an Android surface.
+- **Embedded X server** — the `display/` module (based on Termux:X11/Lorie) draws the guest desktop directly in the app.
+- **Experimental Wayland path** — native compositor built with Rust + Smithay.
+- **GPU acceleration** — Mesa/Turnip driver overlays for Adreno, plus optional libhybris bridging to the host GPU stack.
+- **Audio in the guest** — PulseAudio is bridged from the host into the container.
+- **Multiple containers** — several distros side by side, each with its own settings, terminal sessions and stats.
+- **Backups** — save and restore containers as portable `.ovbk` archives (optionally password-protected with AES-256-GCM); older `.plbk` backups remain readable.
+
+## Repository structure
 
 ```
-├── app/                  # Android application module (Kotlin + Jetpack Compose)
-│   ├── src/main/kotlin/  # App orchestration, PRoot process management, X11/Wayland bridge, UI
-│   ├── src/main/jniLibs/ # Native Android libraries (arm64-v8a)
-│   ├── src/main/assets/  # Bundled runtime assets, shims, scripts
-│   └── src/test/         # JVM unit test suite
-├── display/              # Native Android Wayland & X server surface display module
-├── a11y-fix-plugin/      # Gradle bytecode transform plugin for Android accessibility fixes
-├── native/               # C sources for PRoot preload shims
-│   ├── link_shim.c
-│   ├── pocketlinux_uid_spoof.c
-│   └── xbps_extract_shim.c
-├── manifest.json         # Container image distribution catalog
+├── app/                  # Android app (Kotlin + Jetpack Compose, package com.openvm)
+│   ├── src/main/kotlin/  # App logic: containers, terminal emulator, GUI sessions, backup
+│   ├── src/main/cpp/     # terminal.cpp — built by Gradle via CMake/NDK
+│   ├── src/main/jniLibs/ # Prebuilt native engines (NOT committed — see below)
+│   └── src/main/assets/  # Shims, fonts, icons, libhybris tarball
+├── display/              # Embedded X server module (Termux:X11/Lorie-based, CMake)
+├── a11y-fix-plugin/      # Gradle bytecode-transform plugin for accessibility fixes
+├── native/               # C sources for the preload shims (buildable from this repo)
+├── turnip/               # Turnip (DRI3) patches for Adreno GPU driver rebuilds
+├── tools/                # catalog.py — manifest.json helper for the image pipeline
+├── manifest.json         # Container image catalog consumed by the app
 ├── build.gradle.kts      # Root build configuration
 └── settings.gradle.kts   # Module settings
 ```
 
----
+## Getting started
 
-## Native Binaries & Build Instructions
+### Requirements
 
-Compile the native binaries below before building or running the application:
+| Tool | Version |
+| --- | --- |
+| JDK | **21** (AGP 9.3 lint requires Java 21 APIs) |
+| Android SDK | API 36 + matching Build-Tools |
+| Android NDK | 28.2.13676358 |
+| CMake | 3.22+ |
 
-### 1. Custom Syscall Shims (C Sources)
+The Gradle wrapper (Gradle 9.5, AGP 9.3.0, Kotlin 2.3.21) is included.
 
-PocketLinux provides three custom C preload shims to overcome Android filesystem and rootless jail constraints:
+### Run the unit tests
 
-#### A. Hardlink & Symlink Shim (`liblink_shim.so` / `link_shim.so`)
-- **Source**: [`native/link_shim.c`](native/link_shim.c)
-- **Purpose**: Intercepts `link()`, `linkat()`, `symlink()`, and `symlinkat()` calls inside PRoot. Android filesystems often reject hardlinks and relative symlinks; this shim translates them into file copies or normalized paths to prevent guest package managers (`dpkg`, `xbps`) from failing.
-- **Build Command**:
-  ```bash
-  # $HOST_TAG is darwin-x86_64 on macOS or linux-x86_64 on Linux
-  $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android34-clang \
-      -shared -fPIC -O2 -nodefaultlibs \
-      -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
-      -o liblink_shim.so native/link_shim.c
-  ```
-- **Target Destinations**:
-  - `app/src/main/jniLibs/arm64-v8a/liblink_shim.so`
-  - `app/src/main/assets/link_shim.so`
-
-#### B. UID Spoof Shim (`libpocketlinux_uid_spoof.so` / `pocketlinux_uid_spoof.so`)
-- **Source**: [`native/pocketlinux_uid_spoof.c`](native/pocketlinux_uid_spoof.c)
-- **Purpose**: Spoofs non-root IDs (`getuid`, `geteuid`, `getgid`, `getegid` return 1000) for GUI applications like `pcmanfm-qt` to suppress misleading "Root Instance" warning banners while retaining rootless PRoot superuser capabilities.
-- **Build Command**:
-  ```bash
-  $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android34-clang \
-      -shared -fPIC -O2 -nodefaultlibs \
-      -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
-      -o libpocketlinux_uid_spoof.so native/pocketlinux_uid_spoof.c
-  ```
-- **Target Destinations**:
-  - `app/src/main/jniLibs/arm64-v8a/libpocketlinux_uid_spoof.so`
-  - `app/src/main/assets/pocketlinux_uid_spoof.so`
-
-#### C. XBPS Extract Shim (`xbps_extract_shim.so`)
-- **Source**: [`native/xbps_extract_shim.c`](native/xbps_extract_shim.c)
-- **Purpose**: Preloaded specifically into Void Linux `xbps-install`. Strips `ARCHIVE_EXTRACT_SECURE_SYMLINKS` flags in libarchive that cause relative symlink extraction failures under PRoot.
-- **Build Command**:
-  ```bash
-  $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android34-clang \
-      -shared -fPIC -O2 -nodefaultlibs \
-      -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
-      -o xbps_extract_shim.so native/xbps_extract_shim.c
-  ```
-- **Target Destination**:
-  - `app/src/main/assets/xbps_extract_shim.so`
-
-> **Note on 16 KB Page Size Alignment**: All native shared libraries must be compiled with `-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384` to ensure compatibility with modern 16 KB page kernels in Android 15+.
-
----
-
-### 2. Execution Engines
-
-#### A. PRoot & PRoot Loader (`libproot.so`, `libprootloader.so`)
-- **Upstream Source**: [Termux PRoot (GitHub)](https://github.com/termux/proot)
-- **License**: GPL-2.0
-- **Purpose**: Rootless execution engine implementing `chroot`, bind-mounting, and user-space syscall emulation via `ptrace`.
-- **How to Build**:
-  PRoot is built using the build recipes from [termux-packages](https://github.com/termux/termux-packages):
-  ```bash
-  # Inside a termux-packages build container:
-  ./build-package.sh -a aarch64 proot
-  ```
-  The generated `proot` executable and `loader` are packaged as shared libraries (`libproot.so` and `libprootloader.so`) with 16 KB ELF alignment and placed in:
-  - `app/src/main/jniLibs/arm64-v8a/libproot.so`
-  - `app/src/main/jniLibs/arm64-v8a/libprootloader.so`
-
-#### B. tawcroot (`libtawcroot.so`)
-- **Upstream Source**: [wmww/tawc (GitHub)](https://github.com/wmww/tawc)
-- **License**: GPL-3.0 / MIT
-- **Purpose**: High-performance rootless execution sandbox using SECCOMP filters to reduce `ptrace` context-switch overhead.
-- **How to Build**:
-  Compile with Cargo and Android NDK toolchain targeting `aarch64-linux-android`:
-  ```bash
-  cargo ndk --target aarch64-linux-android --platform 34 build --release
-  ```
-  Target destination:
-  - `app/src/main/jniLibs/arm64-v8a/libtawcroot.so`
-
----
-
-### 3. Display Servers & Compositors
-
-#### A. Wayland Compositor (`libwayland_compositor.so`)
-- **Component**: Embedded Rust Wayland compositor utilizing Smithay and Android native window bindings.
-- **How to Build**:
-  Cross-compiled via Cargo NDK targeting `aarch64-linux-android`:
-  ```bash
-  RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384" \
-  cargo ndk -t arm64-v8a -p 34 build --release
-  ```
-  Target destination:
-  - `app/src/main/jniLibs/arm64-v8a/libwayland_compositor.so`
-
-#### B. Embedded X Server
-- **Component**: Handled by the [`display/`](display/) module included directly in this repository.
-- Built automatically during the standard Gradle build (`./gradlew assembleDebug` or `assembleRelease`) using CMake.
-
----
-
-### 4. Audio & Background Daemons (Termux Packages)
-
-PocketLinux uses standalone native builds of standard Linux daemons adapted for Android:
-
-#### A. PulseAudio & Audio Modules
-- **Upstream Source**: [PulseAudio on Termux Packages](https://github.com/termux/termux-packages/tree/master/packages/pulseaudio)
-- **Binaries**:
-  - `libpulse.so`, `libpulsecore-17.0.so`, `libpulsecommon-17.0.so`, `libpulseaudio_exec.so`
-  - AAudio and TCP modules: `module-aaudio-sink.so`, `module-native-protocol-tcp.so`, `libprotocol-native.so`
-- **Audio Codecs**: `libFLAC.so`, `libogg.so`, `libopus.so`, `libvorbis.so`, `libvorbisenc.so`, `libsndfile.so`, `libsoxr.so`, `libspeexdsp.so`, `libmp3lame.so`.
-- **Target Destinations**:
-  - Core libraries and codecs: `app/src/main/jniLibs/arm64-v8a/`
-  - Audio sink modules: `app/src/main/assets/`
-
-#### B. System Utilities & Daemons
-- **D-Bus Daemon**: `libdbus-1.so` (from Termux `dbus` package)
-- **Toybox**: `libtoybox.so` (from Termux `toybox` package or AOSP toybox)
-- **Package Manager & Helper Libs**: `libapk.so`, `libxkbcommon.so`, `libandroid-execinfo.so`, `libtalloc.so`, `libiconv.so`, `libltdl.so`
-- **Target Destination**: `app/src/main/jniLibs/arm64-v8a/`
-
----
-
-### 5. Graphics Acceleration (Libhybris Drivers)
-
-- **Upstream Source**: [libhybris on GitHub](https://github.com/libhybris/libhybris)
-- **Purpose**: Connects guest Linux applications to host Android vendor GPU drivers (Bionic to glibc translation).
-- **Format**: Packaged as a `.tar` archive containing host EGL and GLES wrapper libraries.
-- **Target Destination**: `app/src/main/assets/libhybris/arm64-v8a.tar`
-
----
-
-## Building the Android Application
-
-### Prerequisites
-- **JDK 17** or newer
-- **Android SDK** (API level 34 or 35, Build Tools 35.0.0)
-- **Android NDK** (version 27+ recommended)
-- **CMake** (3.22+)
-
-### 1. Run the Unit Test Suite
 ```bash
-./gradlew :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest   # 596 JVM/Robolectric tests
 ```
 
-### 2. Build Debug APK
+### Build a debug APK
+
 ```bash
 ./gradlew assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk
 ```
-Output: `app/build/outputs/apk/debug/app-debug.apk`
 
-### 3. Build Release APK
+### Build a release APK
+
 ```bash
 ./gradlew assembleRelease
+# → app/build/outputs/apk/release/
 ```
-Output: `app/build/outputs/apk/release/app-release.apk`
 
----
+## Native runtime engines
 
-## Acknowledgements & Thanks
+**The prebuilt native engines are intentionally not committed to this repo** (see
+`.gitignore`). The app **builds fine without them**, but runtime features — distro
+install, GUI sessions, audio — require them to be built from source and placed in the
+locations below.
 
-PocketLinux builds upon and is inspired by several open-source projects:
+All native shared libraries must be built with **16 KB page alignment**
+(`-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384`) for Android 15+ kernels.
 
-- **[PRoot](https://github.com/termux/proot)** — User-space `chroot`, bind-mounting, and rootless execution sandbox (GPL-2.0).
-- **[proot-distro](https://github.com/termux/proot-distro)** — Linux distribution bootstrap and rootfs management.
-- **[Termux](https://github.com/termux/termux-packages)** — Android packaging infrastructure; PulseAudio, D-Bus, toybox, and related aarch64 builds.
-- **[Termux:X11 / Lorie](https://github.com/termux/termux-x11)** — Embedded X11 display server, input, and Android surface used by the `display/` module.
-- **[X.Org](https://www.x.org)** — X server, libX11, pixman, xkb, and related libraries vendored under `display/`.
-- **[tawc / tawcroot](https://github.com/wmww/tawc)** — High-performance rootless execution sandbox (Sophie Winter / wmww).
-- **[Smithay](https://github.com/Smithay/smithay)** — Wayland compositor toolkit used by the experimental Android Wayland path.
-- **[Mesa & Turnip](https://github.com/lfdevs/mesa-for-android-container)** — Guest GPU drivers and acceleration overlays.
-- **[Toybox](http://landley.net/toybox)** — Standard command-line utilities used for extract and guest setup.
-- **[PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/)** — Host audio daemon (Termux build) bridged into the guest.
-- **[D-Bus](https://www.freedesktop.org/wiki/Software/dbus/)** — Session/system bus used with desktop environments.
-- **[libhybris](https://github.com/wmww/libhybris)** — Stock-Android GPU translation (wmww fork of libhybris).
-- **[Nerd Fonts](https://github.com/ryanoasis/nerd-fonts)** — Patched terminal fonts and symbol fallback bundled in the app.
+### In-repo C shims — build with NDK clang
 
----
+```bash
+# $HOST_TAG is darwin-x86_64 on macOS or linux-x86_64 on Linux
+CC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin/aarch64-linux-android34-clang
+ALIGN="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 
-## Container Images & Catalog (Releases)
+# 1. link_shim — translates hardlink/symlink syscalls so dpkg/xbps succeed under PRoot
+$CC -shared -fPIC -O2 -nodefaultlibs $ALIGN -o liblink_shim.so native/link_shim.c
 
-Prebuilt Linux container images for PocketLinux are published as **GitHub Releases** on this repository.
+# 2. uid_spoof — reports non-root IDs to guest GUI apps to silence "Root Instance" banners
+$CC -shared -fPIC -O2 -nodefaultlibs $ALIGN -o libopenvm_uid_spoof.so native/openvm_uid_spoof.c
 
-- **Catalog (manifest):** [`manifest.json`](manifest.json)  
-  Raw URL: `https://raw.githubusercontent.com/sanketg2112/PocketLinux-OpenSource/main/manifest.json`
-- The app reads this manifest, selects the entry matching the requested distribution, desktop environment, and architecture (`aarch64`), verifies the archive `sha256`, and unpacks the guest rootfs into app storage.
-- Container image archives live under **Releases → Assets**.
+# 3. xbps_extract_shim — drops libarchive secure-symlink flags for Void Linux xbps-install
+$CC -shared -fPIC -O2 -nodefaultlibs $ALIGN -o xbps_extract_shim.so native/xbps_extract_shim.c
+```
 
----
+Copy the results into `app/src/main/assets/` as `link_shim.so`, `openvm_uid_spoof.so`
+and `xbps_extract_shim.so` — the app deploys them into the guest at `/usr/lib/`.
+
+### External components — build from their own sources
+
+| Component | Purpose | Build pointer |
+| --- | --- | --- |
+| PRoot + loader (`libproot.so`, `libprootloader.so`) | ptrace-based rootless engine | [termux-packages](https://github.com/termux/termux-packages): `./build-package.sh -a aarch64 proot` |
+| tawcroot (`libtawcroot.so`) | seccomp-based engine | [wmww/tawc](https://github.com/wmww/tawc): `cargo ndk --target aarch64-linux-android --platform 34 build --release` |
+| Wayland compositor (`libwayland_compositor.so`) | experimental native compositor (Rust + Smithay) | `RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384" cargo ndk -t arm64-v8a -p 34 build --release` |
+| PulseAudio (`libpulseaudio_exec.so` + libs) | host audio daemon | [termux-packages pulseaudio](https://github.com/termux/termux-packages/tree/master/packages/pulseaudio) build |
+| Toybox, D-Bus, apk-tools (`libtoybox.so`, `libapk.so`, `libdbus-1.so`, …) | guest utilities | termux-packages builds |
+| libhybris | bridges guest GL calls to host Android GPU drivers | [wmww libhybris fork](https://github.com/libhybris/libhybris) → package as `app/src/main/assets/libhybris/arm64-v8a.tar` |
+| Mesa / Turnip | guest GPU driver overlays | downloaded at runtime from [lfdevs/mesa-for-android-container](https://github.com/lfdevs/mesa-for-android-container) releases; DRI3 rebuilds come from this repo's Turnip workflow |
+
+### Placement summary
+
+| Artifact | Destination |
+| --- | --- |
+| `libproot.so`, `libprootloader.so`, `libtawcroot.so`, `libwayland_compositor.so` | `app/src/main/jniLibs/arm64-v8a/` |
+| PulseAudio daemon + codec libs | `app/src/main/jniLibs/arm64-v8a/` (sink modules → `app/src/main/assets/`) |
+| `libtoybox.so`, `libapk.so`, D-Bus and helper libs | `app/src/main/jniLibs/arm64-v8a/` |
+| Shim libraries (above) | `app/src/main/assets/` |
+| libhybris tarball | `app/src/main/assets/libhybris/arm64-v8a.tar` |
+
+## Container images & catalog
+
+- Prebuilt rootfs images are published as **GitHub Release assets**:
+  `openvm-<distro>-<desktop>-aarch64-<version>.tar.gz` — **unencrypted** public archives.
+- The catalog is [`manifest.json`](manifest.json) (schema 1), also available at
+  `https://raw.githubusercontent.com/glimmora/OpenVM/main/manifest.json`. The app
+  fetches it through the GitHub Contents API and verifies each image `sha256` before
+  unpacking into app storage.
+- **To add a distro/desktop combo:** run the **Build container images** workflow
+  (workflow_dispatch) with the desired distro(s) and desktop. It installs packages
+  in a native aarch64 chroot on a public arm64 runner, publishes the image and updates
+  `manifest.json` automatically. Debian and Ubuntu are maintained first-class; other
+  distros are best-effort.
+- GPU driver tarballs are rebuilt on demand by the **Build Turnip (DRI3)** workflow
+  (see [`turnip/README.md`](turnip/README.md)).
+- Container backups use the `.ovbk` format; legacy `.plbk` archives remain readable.
+
+## CI/CD
+
+All pipelines run on GitHub Actions' free public runners.
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| [Android CI](.github/workflows/android-ci.yml) | push + PR | 596 JVM/Robolectric unit tests, `lintDebug`, `assembleDebug` artifact; ktlint auto-format job commits style fixes on `main` |
+| [Android E2E](.github/workflows/android-e2e.yml) | push to `main` | Instrumented tests (`connectedDebugAndroidTest`) on an API 30 x86_64 emulator |
+| [Android Release](.github/workflows/android-release.yml) | push to `main`, `v*` tags | Signed release APKs split per ABI — `OpenVM-<version>-arm64-v8a-release.apk` + universal; rolling `latest` prerelease on `main`, official releases on `v*` tags; forks without signing secrets produce `-debugsigned` builds |
+| [Build container images](.github/workflows/build-images.yml) | manual | Chroot-built rootfs images published to Releases + `manifest.json` |
+| [Build Turnip (DRI3)](.github/workflows/build-turnip.yml) | manual | Rebuilds lfdevs Turnip with DRI3 enabled, per distro family |
+
+Dependabot opens weekly update PRs for Gradle dependencies and GitHub Actions.
+
+## Acknowledgements
+
+OpenVM stands on the shoulders of outstanding open-source projects:
+
+- **[PRoot](https://github.com/termux/proot)** — user-space `chroot` and syscall translation engine (GPL-2.0).
+- **[proot-distro](https://github.com/termux/proot-distro)** — rootfs bootstrap sources for many distributions.
+- **[Termux](https://github.com/termux/termux-packages)** — packaging infrastructure; PulseAudio, D-Bus, toybox and related aarch64 builds.
+- **[Termux:X11 / Lorie](https://github.com/termux/termux-x11)** — embedded X server, input handling and Android surface used by the `display/` module.
+- **[X.Org](https://www.x.org)** — X server, libX11, pixman, xkb and related libraries vendored under `display/`.
+- **[tawc / tawcroot](https://github.com/wmww/tawc)** — high-performance seccomp-based rootless execution engine.
+- **[Smithay](https://github.com/Smithay/smithay)** — Wayland compositor toolkit for the experimental native Wayland path.
+- **[Mesa & Turnip](https://github.com/lfdevs/mesa-for-android-container)** — guest GPU drivers and acceleration overlays for Adreno.
+- **[Toybox](http://landley.net/toybox)** — command-line utilities used for extraction and guest setup.
+- **[PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/)** — host audio daemon bridged into the guest.
+- **[D-Bus](https://www.freedesktop.org/wiki/Software/dbus/)** — session/system bus used by desktop environments.
+- **[libhybris](https://github.com/libhybris/libhybris)** — stock-Android GPU driver translation (wmww fork).
+- **[Nerd Fonts](https://github.com/ryanoasis/nerd-fonts)** — patched terminal fonts and symbol fallbacks bundled in the app.
 
 ## License
 
-This project is licensed under the **GNU General Public License v2.0 (GPL-2.0)**. See the [`LICENSE`](LICENSE) file for details.
-
+This project is licensed under the **GNU General Public License v2.0 (GPL-2.0)** — see
+[`LICENSE`](LICENSE).

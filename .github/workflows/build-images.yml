@@ -158,7 +158,7 @@ jobs:
             local base="" core=""
             case "$distro" in
               debian|ubuntu|kali)
-                base="dbus-x11 xterm fonts-dejavu fonts-noto-color x11-xserver-utils"
+                base="dbus-x11 xterm fonts-dejavu x11-xserver-utils"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
                   mate)     core="mate mate-terminal";;
