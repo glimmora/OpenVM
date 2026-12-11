@@ -62,18 +62,18 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: "Decode signing keystore"
         id: ks
@@ -261,7 +261,7 @@ jobs:
 
       - name: Upload renamed APKs as workflow artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openvm-release-apks
           path: ${{ runner.temp }}/release-artifacts/
