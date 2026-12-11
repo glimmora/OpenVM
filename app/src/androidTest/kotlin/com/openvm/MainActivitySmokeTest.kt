@@ -38,18 +38,24 @@ class MainActivitySmokeTest {
 
     @Test
     fun mainActivityLaunchesAndShowsHomeChrome() {
-        composeRule.waitForIdle()
-        val hasCreate = runCatching {
-            composeRule.onNodeWithText("Create environment", substring = true).assertIsDisplayed()
-        }.isSuccess
-        val hasAdd = runCatching {
-            composeRule.onNodeWithText("Add environment", substring = true).assertIsDisplayed()
-        }.isSuccess
-        val hasOpenVM = runCatching {
-            composeRule.onNodeWithText("OpenVM", substring = true).assertExists()
-        }.isSuccess
-        assert(hasCreate || hasAdd || hasOpenVM) {
+        // Poll instead of a single idle-wait: cold compose on an emulator's
+        // software renderer can still be mid-frame right after waitForIdle().
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            homeChromeVisible()
+        }
+        assert(homeChromeVisible()) {
             "Expected home CTA or OpenVM chrome after launch"
         }
     }
+
+    private fun homeChromeVisible(): Boolean =
+        runCatching {
+            composeRule.onNodeWithText("Create environment", substring = true).assertIsDisplayed()
+        }.isSuccess ||
+            runCatching {
+                composeRule.onNodeWithText("Add environment", substring = true).assertIsDisplayed()
+            }.isSuccess ||
+            runCatching {
+                composeRule.onNodeWithText("OpenVM", substring = true).assertExists()
+            }.isSuccess
 }
