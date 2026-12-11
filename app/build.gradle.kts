@@ -45,14 +45,63 @@ android {
         }
     }
 
+    // ABI splits (APK-level, AGP splits DSL — sibling of defaultConfig).
+    // OpenVM's prebuilt native engines (jniLibs) exist ONLY for arm64-v8a; the CMake-built parts
+    // (display module + terminal.cpp) also target arm64. Splitting per ABI therefore yields
+    // exactly two APKs: the arm64-v8a APK (recommended download) and the "universal" APK — the
+    // universal APK carries the SAME arm64-only lib set (abiFilters above still applies), it
+    // is kept for flexibility (renaming, re-packaging, stores that want one artifact).
+    // Deliberately NOT included: armeabi-v7a / x86 / x86_64 would produce broken APKs that
+    // install fine and then crash — fewer APKs is better than broken APKs.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = true
+        }
+    }
+
     signingConfigs {
         create("release") {
-            // Standard fallback to debug signing for open-source builds
-            val debugConfig = signingConfigs.getByName("debug")
-            storeFile = debugConfig.storeFile
-            storePassword = debugConfig.storePassword
-            keyAlias = debugConfig.keyAlias
-            keyPassword = debugConfig.keyPassword
+            // Release signing resolution order:
+            //   1. CI env-based signing (provided by GitHub Actions secrets — see
+            //      .github/workflows/android-release.yml): OPENVM_KEYSTORE_FILE points at the
+            //      decoded PKCS12 keystore, plus OPENVM_KEYSTORE_PASSWORD / OPENVM_KEY_ALIAS /
+            //      OPENVM_KEY_PASSWORD. A missing/unset file falls through.
+            //   2. Manual override in local.properties (all four keys required — ignored
+            //      otherwise): RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS /
+            //      RELEASE_KEY_PASSWORD.
+            //   3. Debug-key fallback: keeps local dev and fork builds working (open-source
+            //      fallback) — every release build stays installable, just debug-signed.
+            val envKeystoreFile = System.getenv("OPENVM_KEYSTORE_FILE")
+            val lpStoreFile = localProperties.getProperty("RELEASE_STORE_FILE")
+            val lpStorePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
+            val lpKeyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
+            val lpKeyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD")
+            when {
+                envKeystoreFile != null && File(envKeystoreFile).exists() -> {
+                    storeFile = File(envKeystoreFile)
+                    storePassword = System.getenv("OPENVM_KEYSTORE_PASSWORD")
+                    keyAlias = System.getenv("OPENVM_KEY_ALIAS")
+                    keyPassword = System.getenv("OPENVM_KEY_PASSWORD")
+                }
+                !lpStoreFile.isNullOrBlank() && !lpStorePassword.isNullOrBlank() &&
+                    !lpKeyAlias.isNullOrBlank() && !lpKeyPassword.isNullOrBlank() -> {
+                    storeFile = File(lpStoreFile)
+                    storePassword = lpStorePassword
+                    keyAlias = lpKeyAlias
+                    keyPassword = lpKeyPassword
+                }
+                else -> {
+                    // Standard fallback to debug signing for open-source builds
+                    val debugConfig = signingConfigs.getByName("debug")
+                    storeFile = debugConfig.storeFile
+                    storePassword = debugConfig.storePassword
+                    keyAlias = debugConfig.keyAlias
+                    keyPassword = debugConfig.keyPassword
+                }
+            }
         }
     }
 
