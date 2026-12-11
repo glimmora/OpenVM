@@ -67,7 +67,6 @@ jobs:
       FORCE_VERSION: ${{ inputs.version }}
       PUBLISH: ${{ inputs.publish }}
       GH_TOKEN: ${{ github.token }}
-      OUT: ${{ runner.temp }}/images
     steps:
       - uses: actions/checkout@v4
 
@@ -130,6 +129,7 @@ jobs:
           )
 
           WORK="$RUNNER_TEMP/work"
+          OUT="$RUNNER_TEMP/images"
           mkdir -p "$OUT" "$WORK"
 
           # Run a command as fake root inside the proot chroot. proot -R binds
