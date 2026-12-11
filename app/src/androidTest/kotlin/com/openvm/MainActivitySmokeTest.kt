@@ -8,7 +8,6 @@ import android.widget.TextView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.openvm.ui.onboarding.DistroPackageTips
@@ -49,11 +48,18 @@ class MainActivitySmokeTest {
             homeChromeVisible()
         }
         if (!homeChromeVisible()) {
-            // Diagnostics for CI: compose semantics tree + classic view hierarchy.
-            composeRule.onRoot().printToLog("OpenVMSmoke")
-            composeRule.runOnIdle {
-                dumpViews(composeRule.activity.window.decorView, 0)
+            // Diagnostics for CI: how many nodes contain each candidate string.
+            for (needle in listOf(
+                "Create environment", "Add environment", "OpenVM", "New environment",
+                "Linux on your phone", "Welcome", "Setup", "Continue"
+            )) {
+                val n = runCatching {
+                    composeRule.onAllNodesWithText(needle, substring = true)
+                        .fetchSemanticsNodes().size
+                }.getOrDefault(-1)
+                Log.d("OpenVMSmoke", "semantics nodes containing \"$needle\": $n")
             }
+            composeRule.runOnIdle { dumpViews(composeRule.activity.window.decorView, 0) }
         }
         assert(homeChromeVisible()) {
             "Expected home CTA or OpenVM chrome after launch"
