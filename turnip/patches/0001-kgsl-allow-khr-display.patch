@@ -10,7 +10,7 @@ index c261bf3..cb0aa21 100644
 -      return vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
 -                       "I can't KHR_display");
 -   }
-+   /* PocketLinux: a libdrm build advertises VK_KHR_display; KGSL has no display
++   /* OpenVM: a libdrm build advertises VK_KHR_display; KGSL has no display
 +    * (master_fd = -1 below), so report none instead of failing enumeration for
 +    * apps that enable every advertised surface extension. */
 +   if (instance->vk.enabled_extensions.KHR_display)

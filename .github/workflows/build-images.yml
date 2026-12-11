@@ -141,13 +141,17 @@ jobs:
             local rootfs="$1"
             mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys"
             sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
-            sudo mount --bind /dev  "$rootfs/dev"
-            sudo mount --bind /proc "$rootfs/proc"
-            sudo mount --bind /sys  "$rootfs/sys"
+            # --rbind (recursive bind) carries nested mounts (/dev/pts, /dev/shm,
+            # /proc/*) that a plain --bind drops — dpkg needs /dev/pts.
+            sudo mount --rbind /dev  "$rootfs/dev"
+            sudo mount --rbind /proc "$rootfs/proc"
+            sudo mount --rbind /sys  "$rootfs/sys"
           }
           leave_rootfs() {
             local rootfs="$1"
-            sudo umount "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" 2>/dev/null || true
+            sudo umount -R "$rootfs/dev" 2>/dev/null || true
+            sudo umount -R "$rootfs/proc" 2>/dev/null || true
+            sudo umount -R "$rootfs/sys" 2>/dev/null || true
           }
 
           # ---------- per-distro package maps ----------
@@ -264,39 +268,41 @@ jobs:
             esac
           }
 
+          # Cleanup runs host-side: the chroot created root-owned files, so
+          # every host-side rm/find on the rootfs must go through sudo.
           cleanup_rootfs() {
             local distro="$1" rootfs="$2"
             case "$distro" in
               debian|ubuntu|kali)
                 guest "$rootfs" "apt-get clean" || true
-                rm -rf "$rootfs/var/lib/apt/lists/"*
+                sudo rm -rf "$rootfs/var/lib/apt/lists/"*
                 ;;
-              alpine)      rm -rf "$rootfs/var/cache/apk/"* ;;
+              alpine)      sudo rm -rf "$rootfs/var/cache/apk/"* ;;
               archlinux|artix)
                 guest "$rootfs" "pacman -Scc --noconfirm" || true
-                rm -rf "$rootfs/var/cache/pacman/pkg/"*
+                sudo rm -rf "$rootfs/var/cache/pacman/pkg/"*
                 ;;
               fedora)
                 guest "$rootfs" "dnf clean all" || true
-                rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
+                sudo rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
                 ;;
               void)
                 guest "$rootfs" "xbps-remove -Oy" || true
-                rm -rf "$rootfs/var/cache/xbps/"*
+                sudo rm -rf "$rootfs/var/cache/xbps/"*
                 ;;
               opensuse)
                 guest "$rootfs" "zypper clean --all" || true
-                rm -rf "$rootfs/var/cache/zypp/"*
+                sudo rm -rf "$rootfs/var/cache/zypp/"*
                 ;;
             esac
-            rm -rf "$rootfs/var/cache/"* "$rootfs/var/tmp/"* "$rootfs/tmp/"* \
+            sudo rm -rf "$rootfs/var/cache/"* "$rootfs/var/tmp/"* "$rootfs/tmp/"* \
                    "$rootfs/root/.bash_history" "$rootfs/root/.cache"
             # pacman gpg-agent sockets + any stray sockets/FIFOs would make tar fail
-            rm -f "$rootfs/etc/pacman.d/gnupg/S."* 2>/dev/null || true
-            find "$rootfs" -xdev \( -type s -o -type p \) -delete 2>/dev/null || true
+            sudo rm -f "$rootfs/etc/pacman.d/gnupg/S."* 2>/dev/null || true
+            sudo find "$rootfs" -xdev \( -type s -o -type p \) -delete 2>/dev/null || true
             # never ship a machine identity or apt/pacman cache state
-            if [ -f "$rootfs/etc/machine-id" ]; then : > "$rootfs/etc/machine-id"; fi
-            if [ -f "$rootfs/var/lib/dbus/machine-id" ]; then : > "$rootfs/var/lib/dbus/machine-id"; fi
+            if [ -f "$rootfs/etc/machine-id" ]; then sudo : > "$rootfs/etc/machine-id"; fi
+            if [ -f "$rootfs/var/lib/dbus/machine-id" ]; then sudo : > "$rootfs/var/lib/dbus/machine-id"; fi
           }
 
           git config user.name "github-actions[bot]"
@@ -451,7 +457,7 @@ jobs:
 
             mb=$((size / 1024 / 1024))
             echo "| $distro | $ver | \`$file\` | ${mb} MB | \`${sha:0:12}\`… | /$bin |" >> "$SUMMARY"
-            rm -rf "$rootfs"   # free disk for the next distro
+            sudo rm -rf "$rootfs"   # free disk for the next distro
           done
 
           {
