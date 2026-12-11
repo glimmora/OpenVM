@@ -82,12 +82,12 @@ object ContainerImageCatalog {
         val images: List<Image>,
         val manifestUrl: String?,
         /**
-         * Distro ids operators hid in the Releases dashboard App tab.
+         * Distro ids deliberately excluded from the catalogs served to the app.
          * Production catalogs may already omit those images; this is defense in depth.
          */
         val hiddenDistros: Set<String> = emptySet(),
         /**
-         * Distro+desktop combos hidden in the dashboard (e.g. "debian/mate").
+         * Distro+desktop combos deliberately excluded (e.g. "debian/mate").
          * Desktop segment uses catalog form (xfce, mate, lxqt) — not app xfce4.
          * Public catalogs may already omit those images; this is defense in depth.
          */
@@ -467,7 +467,8 @@ object ContainerImageCatalog {
             }
             throw Exception(
                 "No published image for $wantDistro + $wantDesktop. " +
-                    "Publish that combo from the Releases dashboard first."
+                    "Publish that combo by dispatching the \"Build container images\" " +
+                    "GitHub Actions workflow (manual run) first."
             )
         }
 

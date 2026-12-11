@@ -1,26 +1,14 @@
 package com.openvm
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -30,46 +18,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.openvm.ui.theme.Cyan
 import com.openvm.ui.theme.Red
 import com.openvm.ui.theme.Yellow
-import com.openvm.ui.utils.performLightHaptic
 import com.openvm.ui.utils.performWarningShakeHaptic
 import kotlin.math.roundToInt
 
-/** Session warning thresholds. */
-const val SESSION_WARN_REMAINING_MS = 5L * 60 * 1000
-const val SESSION_CRITICAL_REMAINING_MS = 1L * 60 * 1000
-
+/**
+ * Shared alert-phase ladder for the edge pill (handle colour, accent strip,
+ * width). Low-RAM alerts map onto it via [lowRamAsSessionPhase].
+ */
 enum class SessionLimitPillPhase {
-    /** More than 5 minutes left, or unlimited. */
+    /** No alert active. */
     None,
 
-    /** ≤5 min and >1 min — warning colour, dismissible countdown. */
+    /** Warning colour — dismissible alert chip. */
     Warning,
 
-    /** ≤1 min — stronger colour, non-dismissible countdown. */
+    /** Stronger colour — chip pinned, always visible. */
     Critical,
-}
-
-fun sessionLimitPhaseFor(remainingMs: Long): SessionLimitPillPhase {
-    if (remainingMs < 0L) return SessionLimitPillPhase.None
-    return when {
-        remainingMs <= SESSION_CRITICAL_REMAINING_MS -> SessionLimitPillPhase.Critical
-        remainingMs <= SESSION_WARN_REMAINING_MS -> SessionLimitPillPhase.Warning
-        else -> SessionLimitPillPhase.None
-    }
-}
-
-fun formatSessionCountdown(remainingMs: Long): String {
-    val totalSecs = (remainingMs.coerceAtLeast(0L) / 1000L).toInt()
-    val mins = totalSecs / 60
-    val secs = totalSecs % 60
-    return "%d:%02d".format(mins, secs)
 }
 
 /** Handle / accent colour for the edge pill at the current phase. */
@@ -91,22 +60,7 @@ fun sessionLimitAccentColor(phase: SessionLimitPillPhase): Color {
 }
 
 /**
- * Whether the expanded countdown chip should be visible on the pill.
- * Critical is always visible; Warning respects dismiss.
- */
-fun sessionLimitShowsCountdown(
-    phase: SessionLimitPillPhase,
-    dismissedWarning: Boolean,
-): Boolean {
-    return when (phase) {
-        SessionLimitPillPhase.None -> false
-        SessionLimitPillPhase.Warning -> !dismissedWarning
-        SessionLimitPillPhase.Critical -> true
-    }
-}
-
-/**
- * Popup width in dp for the edge pill, including optional session countdown chip.
+ * Popup width in dp for the edge pill (wider when an alert chip is shown).
  */
 fun sessionLimitPillWidthDp(
     menuExpanded: Boolean,
@@ -119,99 +73,9 @@ fun sessionLimitPillWidthDp(
 }
 
 /**
- * Edge-pill countdown chip: time remaining, optional dismiss.
- * Plays a short horizontal shake when [shakeNonce] changes to a positive value.
- */
-@Composable
-fun SessionLimitCountdownChip(
-    phase: SessionLimitPillPhase,
-    remainingMs: Long,
-    shakeNonce: Int,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (phase == SessionLimitPillPhase.None) return
-
-    val view = LocalView.current
-    val shakeX = remember { Animatable(0f) }
-    LaunchedEffect(shakeNonce) {
-        if (shakeNonce <= 0) return@LaunchedEffect
-        view.performWarningShakeHaptic()
-        // Short left-right shake (~500ms)
-        val peaks = floatArrayOf(10f, -10f, 8f, -6f, 4f, -2f, 0f)
-        for (peak in peaks) {
-            shakeX.animateTo(
-                peak,
-                animationSpec = tween(
-                    durationMillis = 45,
-                    easing = if (peak >= 0f) FastOutLinearInEasing else LinearOutSlowInEasing,
-                ),
-            )
-        }
-    }
-
-    val isCritical = phase == SessionLimitPillPhase.Critical
-    val chipBg = if (isCritical) {
-        Color(0xFF3A1212).copy(alpha = 0.95f)
-    } else {
-        Color(0xFF3A3010).copy(alpha = 0.95f)
-    }
-    val accent = sessionLimitAccentColor(phase)
-    val timeText = formatSessionCountdown(remainingMs)
-
-    Row(
-        modifier = modifier
-            .offset { IntOffset(shakeX.value.roundToInt(), 0) }
-            .height(44.dp)
-            .widthIn(min = 88.dp)
-            .shadow(6.dp, RoundedCornerShape(22.dp))
-            .clip(RoundedCornerShape(22.dp))
-            .background(chipBg)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // Accent bar
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight(0.55f)
-                .clip(RoundedCornerShape(1.5.dp))
-                .background(accent),
-        )
-        Text(
-            text = timeText,
-            color = accent,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-        if (!isCritical) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .clickable {
-                        view.performLightHaptic()
-                        onDismiss()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Dismiss",
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-    }
-}
-
-/**
  * Thin edge handle with optional warning/critical colour and shake.
- * Used when countdown is dismissed (warning) or as the grip next to the chip.
+ * Used as the pill grip next to an alert chip or on its own.
+ * Plays a short horizontal shake when [shakeNonce] changes to a positive value.
  */
 @Composable
 fun SessionAwarePillHandle(
