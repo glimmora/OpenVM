@@ -222,7 +222,11 @@ jobs:
             echo "Publishing official release for tag $TAG"
             if gh release view "$TAG" >/dev/null 2>&1; then
               echo "Release for $TAG already exists (workflow re-run) — replacing assets and notes."
-              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[].id' || true)"
+              # Scoped asset replacement: delete ONLY this workflow's own OpenVM-*.apk and
+              # checksums.txt assets. Container-image and turnip-rootfs assets (published by
+              # other pipelines) must NEVER be touched by the APK publisher — a re-publish
+              # must not destroy them.
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
               for id in $asset_ids; do
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
               done
@@ -246,7 +250,10 @@ jobs:
             if gh release view "$TAG" >/dev/null 2>&1; then
               # The release object survived (protected tag ref) — remove its old assets one by
               # one via the REST API, then refresh notes and upload the new APKs.
-              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[].id' || true)"
+              # Scoped purge: only the APK publisher's own OpenVM-*.apk and checksums.txt assets
+              # are removed; container-image and turnip-rootfs assets from other pipelines must
+              # NEVER be touched by this path either.
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
               for id in $asset_ids; do
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
               done
