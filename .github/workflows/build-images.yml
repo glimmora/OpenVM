@@ -143,15 +143,22 @@ jobs:
             sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
             # --rbind (recursive bind) carries nested mounts (/dev/pts, /dev/shm,
             # /proc/*) that a plain --bind drops — dpkg needs /dev/pts.
+            # --make-rslave keeps unmount propagation well-behaved.
             sudo mount --rbind /dev  "$rootfs/dev"
             sudo mount --rbind /proc "$rootfs/proc"
             sudo mount --rbind /sys  "$rootfs/sys"
+            sudo mount --make-rslave "$rootfs/dev"
+            sudo mount --make-rslave "$rootfs/proc"
+            sudo mount --make-rslave "$rootfs/sys"
           }
           leave_rootfs() {
-            local rootfs="$1"
-            sudo umount -R "$rootfs/dev" 2>/dev/null || true
-            sudo umount -R "$rootfs/proc" 2>/dev/null || true
-            sudo umount -R "$rootfs/sys" 2>/dev/null || true
+            local rootfs="$1" m
+            for m in dev proc sys; do
+              sudo umount -R "$rootfs/$m" 2>/dev/null || sudo umount -l "$rootfs/$m" 2>/dev/null || true
+            done
+            # drop the empty mount-point placeholders; the app binds live /dev /proc
+            # /sys at runtime via PRoot, so images never carry them.
+            sudo rmdir "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" 2>/dev/null || true
           }
 
           # ---------- per-distro package maps ----------
@@ -388,7 +395,9 @@ jobs:
             out="$OUT/$file"
             tar --create --gzip --file "$out" --directory "$rootfs" \
                 --hard-dereference --owner=0 --group=0 --numeric-owner --sort=name \
-                --exclude='./dev' --exclude='./dev/*' .
+                --exclude='./dev' --exclude='./dev/*' \
+                --exclude='./proc' --exclude='./proc/*' \
+                --exclude='./sys' --exclude='./sys/*' .
             # GNU tar -t verbose lists hardlink entries with a leading 'h' in the
             # mode field (symlinks are 'l' and stay — the app needs them).
             hardlinks="$(tar -tvzf "$out" | grep -c '^h' || true)"
