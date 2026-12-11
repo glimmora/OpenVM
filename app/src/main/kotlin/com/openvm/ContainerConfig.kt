@@ -19,7 +19,8 @@ data class ContainerConfig(
     val createdAt: Long, // Epoch millis
     val isInstalled: Boolean, // true when setup is complete
     val installRecommends: Boolean = false, // true to install recommended packages
-    val guiMode: String = "x11" // "x11" or "wayland"
+    // "x11" or "wayland"
+    val guiMode: String = "x11"
 ) {
     fun toJson(): JSONObject {
         return JSONObject().apply {

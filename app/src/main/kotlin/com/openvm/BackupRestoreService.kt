@@ -100,7 +100,8 @@ class BackupRestoreService : Service() {
         try {
             val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG::BackupRestoreLock").apply {
-                acquire(60 * 60 * 1000L /* 1 hour max */)
+                // 1 hour max
+                acquire(60 * 60 * 1000L)
             }
         } catch (e: Exception) {
             Log.w(TAG, "WakeLock after FGS promote: ${e.message}")
