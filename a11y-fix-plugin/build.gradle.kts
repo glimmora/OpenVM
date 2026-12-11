@@ -13,6 +13,6 @@ gradlePlugin {
 
 dependencies {
     compileOnly("com.android.tools.build:gradle:9.3.0")
-    implementation("org.ow2.asm:asm:9.7.1")
-    implementation("org.ow2.asm:asm-commons:9.7.1")
+    implementation("org.ow2.asm:asm:9.11.1")
+    implementation("org.ow2.asm:asm-commons:9.11.1")
 }
