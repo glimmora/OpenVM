@@ -7,6 +7,14 @@ name: "Android CI"
 on:
   push:
     branches: [main]
+    # Code-only trigger, same ignore list as android-release.yml: doc edits, license,
+    # turnip rootfs bundles and the image-catalog manifest churn should not re-run CI.
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'turnip/**'
+      - 'manifest.json'
+      - '.github/dependabot.yml'
   pull_request:
     branches: [main]
 
@@ -21,6 +29,7 @@ jobs:
   test:
     name: "Unit tests + lint"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
         uses: actions/checkout@v4
@@ -61,6 +70,7 @@ jobs:
     name: "Debug build (:app + :display)"
     runs-on: ubuntu-latest
     needs: [test]
+    timeout-minutes: 20
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
         uses: actions/checkout@v4
@@ -90,6 +100,7 @@ jobs:
   auto-fix:
     name: "ktlint auto-format (push to main only)"
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
@@ -114,16 +125,36 @@ jobs:
             | sha256sum -c -
 
       - name: Apply ktlint auto-format (rules relaxed via root .editorconfig)
-        run: java -jar "$RUNNER_TEMP/ktlint" 'app/src/main/kotlin/**/*.kt' 'app/src/test/kotlin/**/*.kt' 'app/src/androidTest/kotlin/**/*.kt' 'display/src/main/**/*.kt' --format --relative 2>/dev/null || true
+        # No '|| true': unfixable violations must fail the job instead of being
+        # silently swallowed. Everything ktlint CAN fix is fixed by --format.
+        run: >-
+          java -jar "$RUNNER_TEMP/ktlint" 'app/src/main/kotlin/**/*.kt' 'app/src/test/kotlin/**/*.kt'
+          'app/src/androidTest/kotlin/**/*.kt' 'display/src/main/**/*.kt'
+          'a11y-fix-plugin/src/main/kotlin/**/*.kt' --format --relative
 
       - name: Commit and push style fixes (if any)
         run: |
           git config user.name "openvm-ci"
           git config user.email "actions@github.com"
-          git add -A
+          # Stage only the directories ktlint was allowed to touch (nothing else
+          # can have changed, but the scope keeps the commit strictly stylistic).
+          git add app/src display/src/main/java a11y-fix-plugin/src
           if git diff --cached --quiet; then
             echo "No fixes needed"
           else
             git commit -m "style: apply ktlint auto-fix [skip ci]"
-            git push
+            for attempt in 1 2 3; do
+              if git push; then
+                echo "Pushed style fixes on attempt $attempt."
+                exit 0
+              fi
+              echo "::warning::Push attempt $attempt failed — rebasing onto origin/main and retrying."
+              if ! git fetch origin || ! git rebase origin/main; then
+                echo "::error::Could not sync with origin/main (rebase conflict?) — giving up."
+                git rebase --abort 2>/dev/null || true
+                exit 1
+              fi
+            done
+            echo "::error::git push failed after 3 attempts."
+            exit 1
           fi
