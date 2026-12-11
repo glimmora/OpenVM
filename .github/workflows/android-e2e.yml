@@ -78,12 +78,7 @@ jobs:
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
-            ./gradlew -Popenvm.extraAbis=x86_64 :app:connectedDebugAndroidTest --stacktrace || {
-              adb logcat -d > "$GITHUB_WORKSPACE/logcat.txt"
-              adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
-              adb pull /sdcard/window_dump.xml "$GITHUB_WORKSPACE/ui-dump.xml" >/dev/null 2>&1 || true
-              exit 1
-            }
+            ./gradlew -Popenvm.extraAbis=x86_64 :app:connectedDebugAndroidTest --stacktrace || { adb logcat -d > "$GITHUB_WORKSPACE/logcat.txt"; adb shell uiautomator dump /sdcard/window_dump.xml; adb pull /sdcard/window_dump.xml "$GITHUB_WORKSPACE/ui-dump.xml"; exit 1; }
 
       - name: Upload instrumentation reports + logcat on failure
         if: failure()
