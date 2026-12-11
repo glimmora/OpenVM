@@ -17,6 +17,11 @@
 #   - push of a v* tag -> official release for that tag;
 #   - workflow_dispatch -> same logic, based on the ref it is dispatched for.
 #
+# Versioning: versionCode is always the git commit count; versionName is the v* tag
+# name (minus the leading "v", e.g. tag v1.1.0 -> 1.1.0) for tag builds and
+# "1.0.<commit count>" otherwise. The release is gated on the unit-test suite
+# (:app:testDebugUnitTest) before the expensive R8 build starts.
+#
 # Signing: GitHub secrets OPENVM_KEYSTORE_BASE64 (PKCS12, base64) + OPENVM_KEYSTORE_PASSWORD +
 # OPENVM_KEY_ALIAS + OPENVM_KEY_PASSWORD. The keystore is decoded to $RUNNER_TEMP and exported
 # as env for Gradle; app/build.gradle.kts resolves env signing first (OPENVM_KEYSTORE_FILE),
@@ -89,23 +94,43 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: "Compute version (v* tag → tag name; otherwise 1.0.<commit count>)"
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$(git rev-list --count HEAD)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.0.$VERSION_CODE"
+          fi
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "ref=$GITHUB_REF versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+
+      - name: "Unit-test gate (fail the release before wasting an R8 build)"
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
       - name: "Build release APKs (:app:assembleRelease, R8 + native display module)"
         # OPENVM_KEYSTORE_FILE is always exported: when the decoded file is absent (no signing
         # secrets configured), app/build.gradle.kts falls back through local.properties keys to
         # the debug keystore, so this step works for forks too.
+        # OPENVM_VERSION_NAME overrides versionName in app/build.gradle.kts (v* tag name),
+        # so the APK's embedded version matches the release asset names below.
         env:
           OPENVM_KEYSTORE_FILE: ${{ runner.temp }}/openvm-release.p12
           OPENVM_KEYSTORE_PASSWORD: ${{ secrets.OPENVM_KEYSTORE_PASSWORD }}
           OPENVM_KEY_ALIAS: ${{ secrets.OPENVM_KEY_ALIAS }}
           OPENVM_KEY_PASSWORD: ${{ secrets.OPENVM_KEY_PASSWORD }}
+          OPENVM_VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
-      - name: "Collect + rename APKs (versionName = 1.0.<git commit count>)"
+      - name: "Collect + rename APKs (versionName = v* tag or 1.0.<commit count>)"
         id: apks
         run: |
           set -euo pipefail
-          VERSION_CODE=$(git rev-list --count HEAD)
-          VERSION_NAME="1.0.$VERSION_CODE"
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          VERSION_NAME="${{ steps.version.outputs.version_name }}"
           STAGE="$RUNNER_TEMP/release-artifacts"
           mkdir -p "$STAGE"
           # ABI splits land in app/build/outputs/apk/release/ as app-arm64-v8a-release.apk and
