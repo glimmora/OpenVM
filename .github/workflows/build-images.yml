@@ -7,7 +7,7 @@ name: Build container images
 #      legacy package install uses (termux/proot-distro releases + Kali
 #      NetHunter minimal rootfs; see app/src/main/kotlin/com/openvm/Bootstrap.kt
 #      ROOTFS_URLS)
-#   2. install base + desktop packages inside a native proot chroot on a free
+#   2. install base + desktop packages inside a native aarch64 chroot on a free
 #      GitHub arm64 runner (ubuntu-24.04-arm — no qemu, no emulation)
 #   3. gate: the desktop session binary must exist in the rootfs (hard fail)
 #   4. tar -C rootfs . → entries ./usr, ./bin, ./etc — exactly the layout the
@@ -70,11 +70,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install proot
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends proot
-          proot --version | head -1
 
       - name: Build, gate, publish
         run: |
@@ -132,17 +127,27 @@ jobs:
           OUT="$RUNNER_TEMP/images"
           mkdir -p "$OUT" "$WORK"
 
-          # Run a command as fake root inside the proot chroot. proot -R binds
-          # /dev /proc /sys /tmp and /etc/resolv.conf for us; env -i keeps host
-          # environment out of the guest. PROOT_NO_SECCOMP avoids kernel/seccomp
-          # regressions on hosted runners (pure ptrace is slower but reliable).
-          export PROOT_NO_SECCOMP=1
+          # Run a command as real root inside a plain chroot. The runner is
+          # native aarch64 and has passwordless sudo, so no ptrace translation
+          # is needed — faster and more reliable than proot (which segfaults on
+          # these runners). env -i keeps the host environment out of the guest.
           guest() {
             local rootfs="$1"; shift
-            proot -R "$rootfs" -0 -w / -b /etc/resolv.conf:/etc/resolv.conf \
-              /usr/bin/env -i HOME=/root USER=root LOGNAME=root TERM=dumb \
+            sudo env -i HOME=/root USER=root LOGNAME=root TERM=dumb \
               PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-              /bin/sh -c "$*"
+              chroot "$rootfs" /bin/sh -c "$*"
+          }
+          enter_rootfs() {
+            local rootfs="$1"
+            mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys"
+            sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
+            sudo mount --bind /dev  "$rootfs/dev"
+            sudo mount --bind /proc "$rootfs/proc"
+            sudo mount --bind /sys  "$rootfs/sys"
+          }
+          leave_rootfs() {
+            local rootfs="$1"
+            sudo umount "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" 2>/dev/null || true
           }
 
           # ---------- per-distro package maps ----------
@@ -348,7 +353,8 @@ jobs:
               echo "::error::$distro: no etc/ after extract — unexpected rootfs layout"; exit 1
             fi
 
-            # ---- (c) install the desktop inside the proot chroot ----
+            # ---- (c) install the desktop inside the chroot ----
+            enter_rootfs "$rootfs"
             if [ "$distro" = "kali" ] && [ ! -s "$rootfs/etc/apt/sources.list" ]; then
               printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
                 > "$rootfs/etc/apt/sources.list"
@@ -372,6 +378,7 @@ jobs:
             # ---- (f) tar: entries ./usr, ./bin, ./etc — the layout the app
             # extracts at the container root (no --strip-components).
             # --hard-dereference: Android toybox tar cannot link() hardlinks. ----
+            leave_rootfs "$rootfs"
             out="$OUT/$file"
             tar --create --gzip --file "$out" --directory "$rootfs" \
                 --hard-dereference --owner=0 --group=0 --numeric-owner --sort=name \
