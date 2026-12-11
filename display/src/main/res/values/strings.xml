@@ -1,6 +1,6 @@
 <!DOCTYPE resources [
     <!ENTITY OPENVM_PACKAGE_NAME "com.openvm">
-    <!ENTITY OPENVM_APP_NAME "LinuxMobile">
+    <!ENTITY OPENVM_APP_NAME "OpenVM">
     <!ENTITY OPENVM_X11_APP_NAME "OpenVM X11">
     ]>
 <resources>

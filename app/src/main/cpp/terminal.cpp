@@ -52,7 +52,7 @@ static void close_inherited_fds(int keep_fd) {
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sg_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring shell_path,
+Java_com_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring shell_path,
                                               jstring cwd, jobjectArray args, jobjectArray envp,
                                               jintArray pid_out, jint rows, jint cols,
                                               jint xpixel, jint ypixel) {
@@ -167,7 +167,7 @@ Java_com_sg_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring 
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sg_openvm_TerminalBridge_waitProcess(JNIEnv *env, jobject thiz, jint pid) {
+Java_com_openvm_TerminalBridge_waitProcess(JNIEnv *env, jobject thiz, jint pid) {
     int status;
     if (waitpid(pid, &status, 0) < 0) return 1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);
@@ -177,7 +177,7 @@ Java_com_sg_openvm_TerminalBridge_waitProcess(JNIEnv *env, jobject thiz, jint pi
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_sg_openvm_TerminalBridge_setWindowSize(JNIEnv *env, jobject thiz, jint fd, jint rows,
+Java_com_openvm_TerminalBridge_setWindowSize(JNIEnv *env, jobject thiz, jint fd, jint rows,
                                                  jint cols, jint xpixel, jint ypixel) {
     struct winsize ws;
     ws.ws_row = (unsigned short) rows;
@@ -189,7 +189,7 @@ Java_com_sg_openvm_TerminalBridge_setWindowSize(JNIEnv *env, jobject thiz, jint 
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_sg_openvm_TerminalBridge_setPtyUtf8Mode(JNIEnv *env, jobject thiz, jint fd) {
+Java_com_openvm_TerminalBridge_setPtyUtf8Mode(JNIEnv *env, jobject thiz, jint fd) {
     struct termios tios;
     if (tcgetattr(fd, &tios) != 0) return;
     if ((tios.c_iflag & IUTF8) == 0) {
@@ -201,13 +201,13 @@ Java_com_sg_openvm_TerminalBridge_setPtyUtf8Mode(JNIEnv *env, jobject thiz, jint
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_sg_openvm_TerminalBridge_killProcess(JNIEnv *env, jobject thiz, jint pid, jint signal) {
+Java_com_openvm_TerminalBridge_killProcess(JNIEnv *env, jobject thiz, jint pid, jint signal) {
     if (pid <= 0) return -1;
     return kill((pid_t) pid, signal);
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_sg_openvm_TerminalBridge_closeFd(JNIEnv *env, jobject thiz, jint fd) {
+Java_com_openvm_TerminalBridge_closeFd(JNIEnv *env, jobject thiz, jint fd) {
     if (fd >= 0) close(fd);
 }

@@ -17,7 +17,7 @@
             android:launchMode="singleInstance"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:taskAffinity=".sgx11"
+            android:taskAffinity=".ovmx11"
             android:theme="@style/AppTheme"
             android:windowSoftInputMode="stateHidden" />
 
@@ -27,7 +27,7 @@
             android:exported="false"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="false"
-            android:taskAffinity=".sgx11.preferences"
+            android:taskAffinity=".ovmx11.preferences"
             android:theme="@style/Theme.AppCompat.DayNight" />
 
         <meta-data

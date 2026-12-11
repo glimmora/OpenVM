@@ -1,4 +1,4 @@
-# ProGuard rules for LinuxMobile app
+# ProGuard rules for OpenVM app
 
 # Keep native methods and classes containing them to prevent JNI UnsatisfiedLinkError
 -keepclasseswithmembernames class * {
