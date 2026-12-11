@@ -135,7 +135,7 @@ fun CrashRecoveryDialog(
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
-                        text = "Send report",
+                        text = "Save report",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Default,

@@ -16,7 +16,8 @@ import org.json.JSONObject
  * User-prompted crash reports.
  *
  * When a desktop/app crash is detected we queue a pending report and ask the user
- * whether to send it. Nothing is uploaded unless they tap Send.
+ * whether to save it locally. Nothing is ever uploaded — saved reports stay on
+ * this device.
  *
  * For distro deaths the dialog leads with **what Android did** and optional
  * suggestions (free RAM, child-process setting) — not “OpenVM killed it”.
@@ -204,9 +205,9 @@ object CrashReportCoordinator {
         AlertDialog.Builder(activity)
             .setTitle(title)
             .setView(scroll)
-            .setPositiveButton("Send report") { _, _ ->
+            .setPositiveButton("Save report") { _, _ ->
                 submit(activity, pending, note.text?.toString())
-                Toast.makeText(activity, "Thanks — crash report sent", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Thanks — crash report saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("OK") { _, _ ->
                 // User saw the explanation; clear so we don't re-prompt every resume.
@@ -237,7 +238,7 @@ object CrashReportCoordinator {
             pending.kind == "distro_crash" ->
                 "Linux desktop stopped"
             else ->
-                "Send crash report?"
+                "Save crash report?"
         }
     }
 
@@ -248,9 +249,9 @@ object CrashReportCoordinator {
                 append(explanation)
                 append("\n\n")
                 append(
-                    "Optional: send an anonymous report (app version, device model, Android version, " +
-                        "RAM, storage, CPU/GPU, and recent session text) to help improve stability. " +
-                        "No personal files."
+                    "Optional: save a local diagnostic (app version, device model, Android version, " +
+                        "RAM, storage, CPU/GPU, and recent session text) to help debug issues later. " +
+                        "It stays on this device. No personal files."
                 )
             }
         } else {
@@ -261,8 +262,8 @@ object CrashReportCoordinator {
                 append(pending.summary)
                 append("\n\n")
                 append(
-                    "Sending a report helps fix this for everyone. The optional report includes " +
-                        "app version, device model, Android version, RAM, storage, CPU/GPU, " +
+                    "Saving a local diagnostic helps debug issues later. It stays on this device and " +
+                        "includes app version, device model, Android version, RAM, storage, CPU/GPU, " +
                         "and recent session text. No personal files."
                 )
             }

@@ -17,6 +17,10 @@ local.properties
 *.aab
 app-metadata.properties
 
+# Profiling / heap dumps
+*.hprof
+captures/
+
 # OS files
 .DS_Store
 Thumbs.db

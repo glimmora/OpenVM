@@ -235,7 +235,7 @@ object LegalDocuments {
         Section(
             "3. Crash reports and feedback",
             "The app does not send automatic usage analytics or automatic crash pings. " +
-                "Nothing leaves the device unless you tap Send, and in this open-source " +
+                "Nothing leaves the device unless you tap Save, and in this open-source " +
                 "build even those submissions are not uploaded to a remote server.\n\n" +
                 "In-app crash and feedback prompts may still collect, on the device only:\n\n" +
                 "• A crash report (optional note, short stack, recent session log)\n" +

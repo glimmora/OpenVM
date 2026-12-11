@@ -109,7 +109,7 @@ class LegalDocumentsTest {
         val text = LegalDocuments.markdown(LegalDocuments.Kind.PRIVACY)
         listOf(
             "does not send automatic usage analytics",
-            "Nothing leaves the device unless you tap Send",
+            "Nothing leaves the device unless you tap Save",
             "not uploaded to a remote server",
             "random install id",
             "Device maker and model",

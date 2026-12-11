@@ -1,5 +1,5 @@
 package com.openvm.x11;
 
-interface IRemoteCmdImterface {
+interface IRemoteCmdInterface {
     void exit(int code, String output);
 }

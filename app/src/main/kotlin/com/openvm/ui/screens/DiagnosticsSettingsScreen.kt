@@ -161,7 +161,7 @@ fun DiagnosticsSettingsScreen(
                     SettingsGroupCard {
                         SettingsNavRow(
                             title = PrivacyDisclosures.DETAILS_TITLE,
-                            subtitle = "Only crash reports and feedback you send",
+                            subtitle = "Only crash reports and feedback you save",
                             onClick = { showDiagnosticsDetails = true },
                             isDarkTheme = isDarkTheme
                         )
