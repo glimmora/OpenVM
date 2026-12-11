@@ -327,11 +327,13 @@ jobs:
             echo "Downloading $url"
             curl -fsSL --retry 3 -o "$tarball" "$url"
             if [ "$distro" = "kali" ]; then
-              # NetHunter tarball wraps everything in a single kali-arm64/ dir
-              tar -xf "$tarball" -C "$rootfs" --strip-components=1
+              # NetHunter tarball wraps everything in a single kali-arm64/ dir.
+              # dev/ is excluded: hosted runners cannot mknod device nodes
+              # (tar would exit 2), and proot binds the real /dev at runtime.
+              tar -xf "$tarball" -C "$rootfs" --strip-components=1 --exclude='dev' --exclude='dev/*'
             else
               # proot-distro tarballs extract at the archive root (./usr, ./bin, ...)
-              tar -xf "$tarball" -C "$rootfs"
+              tar -xf "$tarball" -C "$rootfs" --exclude='dev' --exclude='dev/*'
             fi
             # Generic safety net: lift a single wrapping directory (kali-arm64/, etc.)
             if [ ! -e "$rootfs/etc" ]; then
