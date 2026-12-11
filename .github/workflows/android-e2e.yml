@@ -51,7 +51,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
         uses: actions/setup-java@v4
         with:
           distribution: temurin

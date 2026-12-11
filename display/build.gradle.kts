@@ -9,7 +9,12 @@ android {
     defaultConfig {
         minSdk = 26
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // arm64-v8a is the production ABI; extra ABIs come from the same
+            // -Popenvm.extraAbis=... property the app module uses (CI E2E builds
+            // an x86_64 debug APK so libXlorie etc. load on the emulator).
+            val extra = (findProperty("openvm.extraAbis") as String?)
+                ?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+            abiFilters += listOf("arm64-v8a") + extra
         }
         buildConfigField("String", "APPLICATION_ID", "\"com.openvm\"")
         buildConfigField("String", "COMMIT", "\"embedded\"")

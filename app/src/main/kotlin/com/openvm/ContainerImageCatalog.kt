@@ -10,7 +10,7 @@ import java.net.URL
  * the repo-root manifest.json plus the GitHub Releases assets it links to.
  *
  * The app only offers distro/desktop pairs that appear in this catalog
- * (unless legacy package install is unlocked).
+ * (the legacy package-install fallback is disabled in this source tree).
  */
 object ContainerImageCatalog {
 
