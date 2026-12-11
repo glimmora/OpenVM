@@ -192,7 +192,7 @@ internal fun MainActivity.toggleSoftKeyboard() {
         } else {
             showGuiKeyboardAndKeybar()
         }
-        return  // Skip setFullscreen() at the bottom — handled inline above
+        return // Skip setFullscreen() at the bottom — handled inline above
     } else if (isTerminalVisible) {
         if (isImeVisible) {
             imm.hideSoftInputFromWindow(mainRoot.windowToken, 0)

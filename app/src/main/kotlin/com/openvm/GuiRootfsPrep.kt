@@ -1,31 +1,7 @@
 package com.openvm
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.ParcelFileDescriptor
-import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.PointerIcon
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
-import android.widget.Toast
-import com.openvm.x11.ICmdEntryInterface
-import com.openvm.x11.LorieView
-import com.openvm.x11.Prefs
-import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
-import com.openvm.util.getSafeString
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 
 /** Arch host X11 deps and GUI rootfs preparation. */
 
@@ -743,4 +719,3 @@ fun GuiSessionManager.prepareGuiRootfs(rootFsDir: File) {
 /** Peek small scripts only — never load multi‑MB ELF into a String. */
 internal fun GuiSessionManager.fileLooksLikeOldBrowserBlock(file: File): Boolean =
     com.openvm.gui.fileLooksLikeOldBrowserBlock(file)
-

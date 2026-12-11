@@ -43,7 +43,7 @@ internal fun Step2Content(
             letterSpacing = 0.05.sp,
             modifier = Modifier.padding(bottom = 16.dp)
         )
-        
+
         // Username Input
         OutlinedTextField(
             value = username,
@@ -59,7 +59,7 @@ internal fun Step2Content(
             ),
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
         )
-        
+
         // Container Name Input
         OutlinedTextField(
             value = containerName,
@@ -75,7 +75,7 @@ internal fun Step2Content(
             ),
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
         )
-        
+
         Text(
             text = "Running as a non-root user is safer and recommended for GUI applications like Chromium.",
             color = TextSecondary,
@@ -83,7 +83,7 @@ internal fun Step2Content(
             fontFamily = FontFamily.Default,
             modifier = Modifier.padding(bottom = 20.dp)
         )
-        
+
         Text(
             text = "PACKAGE PROFILE",
             color = TextSecondary,
@@ -93,7 +93,7 @@ internal fun Step2Content(
             letterSpacing = 0.05.sp,
             modifier = Modifier.padding(bottom = 8.dp)
         )
-        
+
         // Minimal Card
         Card(
             modifier = Modifier
@@ -124,7 +124,7 @@ internal fun Step2Content(
                 )
             }
         }
-        
+
         // Full Card
         Card(
             modifier = Modifier

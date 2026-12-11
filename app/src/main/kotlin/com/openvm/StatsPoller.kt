@@ -22,10 +22,13 @@ class StatsPoller(
     private val runOnUiThreadCall: (Runnable) -> Unit
 ) {
     private var statsThread: Thread? = null
+
     @Volatile var isPollingStats = false
         private set
+
     /** When true, next poll remeasures storage for all installed containers. */
     @Volatile private var forceStorageRefresh = false
+
     /** Optional container id to prioritize on next storage pass. */
     @Volatile private var forceRefreshContainerId: String? = null
 

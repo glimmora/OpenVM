@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import java.io.File
-import java.io.FileOutputStream
-import java.net.URL
 import java.util.concurrent.Executors
 import com.openvm.util.ExtractionUtils
 
@@ -25,6 +23,7 @@ class Bootstrap(internal val context: Context) {
     internal fun downloadFile(urlString: String, outputFile: File, callback: BootstrapCallback? = null) =
         downloadOps.downloadFile(urlString, outputFile, callback)
     internal val executor = Executors.newSingleThreadExecutor()
+
     @Volatile internal var activeRunner: ProotRunner? = null
 
     enum class SetupStep {
@@ -52,7 +51,7 @@ class Bootstrap(internal val context: Context) {
 
     data class Choice(val id: String, val label: String, val description: String = "")
 
-    var installMode: String = "advanced"  // "lightweight" | "heavy" | "advanced"
+    var installMode: String = "advanced" // "lightweight" | "heavy" | "advanced"
 
     var selectedDistro: String = "debian"
         internal set
@@ -76,7 +75,7 @@ class Bootstrap(internal val context: Context) {
                 }
                 return isHardwareAccelSupported()
             }
-            
+
             val prefs = context.getSharedPreferences("openvm_settings", Context.MODE_PRIVATE)
             return if (prefs.contains("hw_accel")) {
                 prefs.getBoolean("hw_accel", false)
@@ -253,6 +252,7 @@ class Bootstrap(internal val context: Context) {
         fun onInputRequired(step: SetupStep, title: String, hint: String)
         fun onSuccess()
         fun onError(error: String)
+
         /** Raw line from a running PRoot/shell command — streamed to the command output log.
          *  Does NOT update the notification or top-level progress status. */
         fun onLogLine(line: String) = onProgress(line) // default: fall back to onProgress
@@ -286,8 +286,8 @@ class Bootstrap(internal val context: Context) {
     fun handleChoice(choiceId: String) {
         when (currentStep) {
             SetupStep.SELECT_INSTALL_MODE -> installMode = choiceId
-            SetupStep.SELECT_DISTRO      -> selectedDistro = choiceId
-            SetupStep.SELECT_DE          -> {
+            SetupStep.SELECT_DISTRO -> selectedDistro = choiceId
+            SetupStep.SELECT_DE -> {
                 selectedDE = choiceId
                 when (selectedDE) {
                     "lxqt" -> selectedWM = "openbox"
@@ -297,17 +297,17 @@ class Bootstrap(internal val context: Context) {
                     else -> selectedWM = "none"
                 }
             }
-            SetupStep.SELECT_STYLE       -> selectedStyle = choiceId
-            SetupStep.SELECT_WM         -> selectedWM = choiceId
-            SetupStep.HARDWARE_ACCEL    -> hardwareAccel = choiceId == "yes"
+            SetupStep.SELECT_STYLE -> selectedStyle = choiceId
+            SetupStep.SELECT_WM -> selectedWM = choiceId
+            SetupStep.HARDWARE_ACCEL -> hardwareAccel = choiceId == "yes"
             SetupStep.SELECT_GPU_DRIVER -> selectedGpuDriver = choiceId
             SetupStep.SELECT_OPENGL_BACKEND -> selectedOpenglBackend = choiceId
-            SetupStep.SELECT_SHELL      -> selectedShell = choiceId
-            SetupStep.SELECT_ZSH_THEME  -> selectedZshTheme = choiceId
-            SetupStep.SELECT_FONT       -> selectedFont = choiceId
-            SetupStep.SELECT_REGION     -> selectedRegion = choiceId
-            SetupStep.SELECT_MIRROR     -> selectedMirror = choiceId
-            SetupStep.SELECT_SOFTWARE   -> {
+            SetupStep.SELECT_SHELL -> selectedShell = choiceId
+            SetupStep.SELECT_ZSH_THEME -> selectedZshTheme = choiceId
+            SetupStep.SELECT_FONT -> selectedFont = choiceId
+            SetupStep.SELECT_REGION -> selectedRegion = choiceId
+            SetupStep.SELECT_MIRROR -> selectedMirror = choiceId
+            SetupStep.SELECT_SOFTWARE -> {
                 if (choiceId == "done") {
                     synchronized(this) { (this as java.lang.Object).notifyAll() }
                     return
@@ -323,7 +323,7 @@ class Bootstrap(internal val context: Context) {
         }
         synchronized(this) { (this as java.lang.Object).notifyAll() }
     }
-    
+
     fun finalizeSoftware() {
         synchronized(this) { (this as java.lang.Object).notifyAll() }
     }
@@ -343,41 +343,41 @@ class Bootstrap(internal val context: Context) {
 
     /** Lightweight: minimal Debian + XFCE, bash, no extras, no GPU accel */
     internal fun applyLightweightPreset(callback: BootstrapCallback) {
-        selectedDistro       = "debian"
-        selectedDE           = "xfce4"
-        selectedStyle        = "0"
-        selectedWM           = "none"
-        username             = "OpenVM"
-        hardwareAccel        = false
-        selectedGpuDriver    = "freedreno"
-        selectedOpenglBackend= "native"
-        selectedShell        = "bash"
-        selectedZshTheme     = "p10k"
-        selectedFont         = "default"
-        selectedGuiMode      = "x11"
-        selectedSoftware     = emptyList()
-        selectedRegion       = "Global"
-        selectedMirror       = "http://deb.debian.org/debian"
+        selectedDistro = "debian"
+        selectedDE = "xfce4"
+        selectedStyle = "0"
+        selectedWM = "none"
+        username = "OpenVM"
+        hardwareAccel = false
+        selectedGpuDriver = "freedreno"
+        selectedOpenglBackend = "native"
+        selectedShell = "bash"
+        selectedZshTheme = "p10k"
+        selectedFont = "default"
+        selectedGuiMode = "x11"
+        selectedSoftware = emptyList()
+        selectedRegion = "Global"
+        selectedMirror = "http://deb.debian.org/debian"
         callback.onProgress("All defaults applied — proceeding to install...")
     }
 
     /** Heavy/Full: Debian + XFCE style 1, zsh+p10k, Meslo Nerd Font, GPU accel, common apps */
     internal fun applyHeavyPreset(callback: BootstrapCallback) {
-        selectedDistro       = "debian"
-        selectedDE           = "xfce4"
-        selectedStyle        = "1"
-        selectedWM           = "none"
-        username             = "OpenVM"
-        hardwareAccel        = true
-        selectedGpuDriver    = "freedreno"
-        selectedOpenglBackend= "native"
-        selectedShell        = "zsh"
-        selectedZshTheme     = "p10k"
-        selectedFont         = "meslo"
-        selectedGuiMode      = "x11"
-        selectedSoftware     = listOf("chromium", "vlc", "geany", "neovim")
-        selectedRegion       = "Global"
-        selectedMirror       = "http://deb.debian.org/debian"
+        selectedDistro = "debian"
+        selectedDE = "xfce4"
+        selectedStyle = "1"
+        selectedWM = "none"
+        username = "OpenVM"
+        hardwareAccel = true
+        selectedGpuDriver = "freedreno"
+        selectedOpenglBackend = "native"
+        selectedShell = "zsh"
+        selectedZshTheme = "p10k"
+        selectedFont = "meslo"
+        selectedGuiMode = "x11"
+        selectedSoftware = listOf("chromium", "vlc", "geany", "neovim")
+        selectedRegion = "Global"
+        selectedMirror = "http://deb.debian.org/debian"
         callback.onProgress("[Heavy] Full preset applied — proceeding to install...")
     }
 
@@ -391,28 +391,28 @@ class Bootstrap(internal val context: Context) {
         internal set
 
     fun applyContainerPreset(config: ContainerConfig) {
-        containerPreset     = config
-        selectedDistro      = config.distro
-        selectedDE          = config.de
-        selectedWM          = config.wm
-        selectedSoftware    = config.software
+        containerPreset = config
+        selectedDistro = config.distro
+        selectedDE = config.de
+        selectedWM = config.wm
+        selectedSoftware = config.software
         // Install/bind HW drivers when user picked a HW backend, or Auto on Vulkan devices.
         // "auto" alone used to force software and left glmark2 stuck on llvmpipe/zink.
         hardwareAccel = wantsHardwareGpuDrivers(getConfiguredGpuDriverMode())
         // Sensible defaults for the remaining settings
-        installMode         = "lightweight"   // skip advanced wizard
-        selectedStyle       = "0"
+        installMode = "lightweight" // skip advanced wizard
+        selectedStyle = "0"
         // Keep non-root identities; empty/"root" from old defaults becomes OpenVM
         // until setupDisplayConfig re-resolves from the real rootfs.
-        username            = config.username.trim().takeIf { it.isNotEmpty() && it != "root" }
+        username = config.username.trim().takeIf { it.isNotEmpty() && it != "root" }
             ?: "OpenVM"
-        selectedShell       = "bash"
-        selectedZshTheme    = "p10k"
-        selectedFont        = "default"
+        selectedShell = "bash"
+        selectedZshTheme = "p10k"
+        selectedFont = "default"
         // Release never runs Wayland even if container prefs still say wayland.
-        selectedGuiMode     = FeatureGates.effectiveGuiMode(context, config.guiMode)
-        selectedRegion      = "Global"
-        selectedMirror      = when (selectedDistro) {
+        selectedGuiMode = FeatureGates.effectiveGuiMode(context, config.guiMode)
+        selectedRegion = "Global"
+        selectedMirror = when (selectedDistro) {
             "debian" -> "http://deb.debian.org/debian"
             "ubuntu" -> "http://ports.ubuntu.com/ubuntu-ports"
             "kali" -> "http://http.kali.org/kali"
@@ -500,17 +500,17 @@ class Bootstrap(internal val context: Context) {
     internal fun checkDeviceRequirements(): String {
         val usableSpace = context.filesDir.usableSpace / (1024 * 1024 * 1024)
         val totalSpace = context.filesDir.totalSpace / (1024 * 1024 * 1024)
-        
+
         val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memInfo = android.app.ActivityManager.MemoryInfo()
         actManager.getMemoryInfo(memInfo)
         val availRam = memInfo.availMem / (1024 * 1024)
         val totalRam = memInfo.totalMem / (1024 * 1024)
-        
+
         val kernel = System.getProperty("os.version") ?: "Unknown"
         val arch = android.os.Build.SUPPORTED_ABIS[0]
         val androidVer = android.os.Build.VERSION.RELEASE
-        
+
         val status = StringBuilder()
         status.append("\n--------------------------------\n")
         status.append("OpenVM System Info\n")
@@ -522,11 +522,11 @@ class Bootstrap(internal val context: Context) {
         status.append("RAM: ${availRam}MB / ${totalRam}MB\n")
         status.append("Disk: ${usableSpace}GB / ${totalSpace}GB\n")
         status.append("--------------------------------")
-        
+
         if (usableSpace < 2) {
             throw Exception("Low Storage: You need at least 2GB free. (Current: ${usableSpace}GB)")
         }
-        
+
         return status.toString()
     }
 
@@ -585,7 +585,9 @@ class Bootstrap(internal val context: Context) {
             selectedTimezone = try {
                 val p = Runtime.getRuntime().exec(arrayOf("getprop", "persist.sys.timezone"))
                 p.inputStream.bufferedReader().readText().trim()
-            } catch (e: Exception) { "UTC" }
+            } catch (e: Exception) {
+                "UTC"
+            }
             callback.onProgress("System context: Timezone set to $selectedTimezone")
             Log.d(TAG, "PRoot integrated via: ${bundledProot.absolutePath}")
 
@@ -616,11 +618,11 @@ class Bootstrap(internal val context: Context) {
     fun setupDNS(rootfs: File) {
         val etc = File(rootfs, "etc")
         if (!etc.exists()) etc.mkdirs()
-        
+
         // 1. resolv.conf for internet access
         val resolvConf = File(etc, "resolv.conf")
         resolvConf.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n")
-        
+
         // 2. hosts for localhost resolution (CRITICAL for websockify on Ubuntu/Debian)
         val hosts = File(etc, "hosts")
         hosts.writeText("127.0.0.1   localhost\n::1         localhost\n")

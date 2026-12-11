@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import androidx.preference.PreferenceManager
 import android.view.GestureDetector
-import android.view.KeyEvent
 import android.view.MotionEvent
 import com.openvm.x11.input.InputStub
 import com.openvm.x11.LorieView
@@ -179,14 +178,14 @@ class GuiInputHandler(
                 } else if (touchMode == "1" && e.pointerCount == 1) {
                     var dx = (e.x - lastTouchX)
                     var dy = (e.y - lastTouchY)
-                    
+
                     if (scaleTouchpad) {
                         dx *= guiScaleXProvider()
                         dy *= guiScaleYProvider()
                     }
                     dx *= speedFactor
                     dy *= speedFactor
-                    
+
                     if (isLongPressPending && (dx != 0f || dy != 0f)) {
                         isLongPressPending = false
                         isLongPressDragging = true
@@ -196,21 +195,21 @@ class GuiInputHandler(
                     if (dx != 0f || dy != 0f) {
                         lorieView.sendMouseEvent(dx, dy, InputStub.BUTTON_UNDEFINED, isLongPressDragging, true)
                     }
-                    
+
                     lastTouchX = e.x
                     lastTouchY = e.y
                 } else if (touchMode == "2" && e.pointerCount == 1) {
                     val dx = (e.x - lastTouchX)
                     val dy = (e.y - lastTouchY)
-                    
+
                     if (isLongPressPending && (dx != 0f || dy != 0f)) {
                         isLongPressPending = false
                         isLongPressDragging = true
                         lorieView.sendMouseEvent(x, y, InputStub.BUTTON_LEFT, true, false)
                     }
-                    
+
                     lorieView.sendMouseEvent(x, y, InputStub.BUTTON_UNDEFINED, isLongPressDragging, false)
-                    
+
                     lastTouchX = e.x
                     lastTouchY = e.y
                 } else if (e.pointerCount == 2 && touchMode != "3") {

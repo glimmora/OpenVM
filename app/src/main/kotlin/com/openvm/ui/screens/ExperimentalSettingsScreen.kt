@@ -48,7 +48,6 @@ import com.openvm.ui.sheets.PillSelectionGroup
 import com.openvm.ui.sheets.SwitchSettingRow
 import com.openvm.ui.theme.BackgroundDark
 import com.openvm.ui.theme.BackgroundLight
-import com.openvm.ui.theme.DividerDark
 import com.openvm.ui.theme.DividerLight
 import com.openvm.ui.theme.Magenta
 import com.openvm.ui.theme.TextLightPrimary

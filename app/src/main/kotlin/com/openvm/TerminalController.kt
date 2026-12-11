@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
-import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.util.Log
 import android.view.View
@@ -25,8 +24,9 @@ class TerminalController(
 ) {
     val terminalSessions get() = terminalSessionManager.sessions
     val activeSessionIndex get() = terminalSessionManager.activeSessionIndex
-    
+
     private var lastRenderedSession: TerminalSession? = null
+
     /** Identity of last RenderedState applied to the TextView — avoids full-buffer toString() compares. */
     private var lastAppliedRendered: TerminalSession.RenderedState? = null
     private val resizeScheduler = TerminalResizeScheduler()
@@ -82,7 +82,7 @@ class TerminalController(
         val sourceTheme = viewDelegate.getSessionThemes()[sourceSession.id]
 
         addNewTerminalSessionAt(sourceDir)
-        
+
         val newSession = terminalSessions.lastOrNull()
         if (newSession != null && sourceTheme != null) {
             viewDelegate.getSessionThemes()[newSession.id] = sourceTheme
@@ -228,18 +228,21 @@ class TerminalController(
                 "-b", "${hostTmpDir.absolutePath}:/tmp"
             )
             LinuxIsolation.phoneStorageBindSpec(context)?.let { spec ->
-                a.add("-b"); a.add(spec)
+                a.add("-b")
+                a.add(spec)
             }
             // tawcroot only supports directory binds (open O_DIRECTORY). libapk.so
             // is a file — skip file binds. Alpine: host apk is staged into rootfs as
             // /sbin/apk.static via TawcrootAlpineSupport (see prepare above).
             if (isHardwareAccel && File("/dev/dri").exists()) {
-                a.add("-b"); a.add(b("/dev/dri"))
+                a.add("-b")
+                a.add(b("/dev/dri"))
             }
             if (useHybris) {
                 for ((host, guest) in LibhybrisRuntime.directoryBinds(context)) {
                     if (File(host).isDirectory) {
-                        a.add("-b"); a.add("$host:$guest:ro")
+                        a.add("-b")
+                        a.add("$host:$guest:ro")
                     }
                 }
             }
@@ -262,19 +265,23 @@ class TerminalController(
                 "-b", "${hostShmDir.absolutePath}:/dev/shm"
             )
             LinuxIsolation.phoneStorageBindSpec(context)?.let { spec ->
-                a.add("-b"); a.add(spec)
+                a.add("-b")
+                a.add(spec)
             }
             // Classic proot accepts file binds; host apk helper for Alpine installs.
             if (File(apkPath).isFile) {
-                a.add("-b"); a.add("$apkPath:/sbin/apk")
+                a.add("-b")
+                a.add("$apkPath:/sbin/apk")
             }
             if (isHardwareAccel && File("/dev/dri").exists()) {
-                a.add("-b"); a.add(b("/dev/dri"))
+                a.add("-b")
+                a.add(b("/dev/dri"))
             }
             if (useHybris) {
                 for ((host, guest) in LibhybrisRuntime.directoryBinds(context)) {
                     if (File(host).isDirectory) {
-                        a.add("-b"); a.add("$host:$guest")
+                        a.add("-b")
+                        a.add("$host:$guest")
                     }
                 }
             }
@@ -332,7 +339,7 @@ class TerminalController(
         terminalSessionManager.addSession(session)
         session.start()
         containerId?.let { viewDelegate.updateSessionNotification(it, 0) }
-        
+
         if (terminalSessions.size == 1) {
             viewDelegate.acquireWakeLock()
         }
@@ -424,7 +431,7 @@ class TerminalController(
             val currentScrollbackSize = if (isAlt) 0 else em.getScrollbackSize()
             val (renderedText, absoluteCursorLine) = em.render()
             session.linesInScrollbackInUi = currentScrollbackSize
-            
+
             if (isAlt) {
                 session.scrollbackTextLength = 0
             } else {
@@ -434,7 +441,7 @@ class TerminalController(
                 }
                 session.scrollbackTextLength = sbTemp.length
             }
-            
+
             // SPANNABLE keeps ANSI colors; EDITABLE makes the TextView a real editor
             // (grey Material field + steals soft-keyboard after first key).
             tvTerminalOutput.setText(renderedText, TextView.BufferType.SPANNABLE)
@@ -445,13 +452,13 @@ class TerminalController(
         val isAlt = rendered.isAlternateBuffer
         val currentScrollbackSize = if (isAlt) 0 else rendered.scrollbackSize
         session.linesInScrollbackInUi = currentScrollbackSize
-        
+
         if (isAlt) {
             session.scrollbackTextLength = 0
         } else {
             session.scrollbackTextLength = rendered.content.length
         }
-        
+
         tvTerminalOutput.setText(rendered.content, TextView.BufferType.SPANNABLE)
         lastAppliedRendered = rendered
         positionCursor(rendered.cursorLine, session)
@@ -596,21 +603,21 @@ class TerminalController(
         if (activeSessionIndex < 0 || activeSessionIndex >= terminalSessions.size) return
         val session = terminalSessions[activeSessionIndex]
         if (!session.isRunning) return
-        
+
         try {
             val paint = tvTerminalOutput.paint
             val charWidth = paint.measureText("M")
             val charHeight = tvTerminalOutput.lineHeight
             session.charWidthPx = charWidth.toInt()
             session.charHeightPx = charHeight
-            
+
             val width = terminalScroll.width - tvTerminalOutput.paddingLeft - tvTerminalOutput.paddingRight
             val height = terminalScroll.height - tvTerminalOutput.paddingTop - tvTerminalOutput.paddingBottom
-            
+
             if (width > 0 && height > 0 && charWidth > 0 && charHeight > 0) {
                 val cols = (width / charWidth).toInt().coerceAtLeast(20)
                 val rows = (height / charHeight).toInt().coerceAtLeast(10)
-                
+
                 if (session.emulator.cols != cols || session.emulator.rows != rows) {
                     session.resize(rows, cols)
                     session.linesInScrollbackInUi = 0

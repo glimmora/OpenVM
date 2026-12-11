@@ -1,11 +1,9 @@
 package com.openvm
 
 import android.util.Log
-import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
-import java.util.ArrayDeque
 
 /** File manager / dpkg / sudo wrappers. */
 
@@ -88,7 +86,13 @@ internal fun ContainerRestoreEngine.installFileManagerUidWrappers(rootfs: File) 
         // Resolve which binary to exec (handle capital-T Arch packaging)
         val execCandidates = listOf(
             real + ".real",
-            if (name == "thunar") "/usr/bin/Thunar.real" else if (name == "Thunar") "/usr/bin/thunar.real" else null,
+            if (name == "thunar") {
+                "/usr/bin/Thunar.real"
+            } else if (name == "Thunar") {
+                "/usr/bin/thunar.real"
+            } else {
+                null
+            },
             if (name.equals("thunar", ignoreCase = true)) "/usr/bin/Thunar" else null,
             if (name.equals("thunar", ignoreCase = true)) "/usr/bin/thunar" else null,
             real

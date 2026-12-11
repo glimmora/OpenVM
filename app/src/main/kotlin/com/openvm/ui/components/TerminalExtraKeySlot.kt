@@ -52,11 +52,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shared slot size so top bar and expanded panel feel like one grid. */
 internal val KeySlotWidth = 48.dp
+
 /** Bar/slot height at 0.8× the previous 40.dp — font sizes in [KeyGlyph] are unchanged. */
 internal val KeySlotHeight = 32.dp
 internal val KeyRowPaddingH = 4.dp
+
 /** Minimal vertical chrome so the bar sits tight under the terminal. */
 internal val KeyRowPaddingV = 0.dp
+
 /** Vertical gap between panel rows (each row holds [KEYS_PER_PANEL_ROW] keys). */
 internal val PanelRowGap = 4.dp
 

@@ -288,5 +288,3 @@ private fun EmptyStep(number: String, title: String, detail: String) {
         }
     }
 }
-
-

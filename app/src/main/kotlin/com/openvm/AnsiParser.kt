@@ -17,11 +17,11 @@ object AnsiParser {
         var lastMatchEnd = 0
         var fgColor = Color.WHITE
         var bgColor = Color.TRANSPARENT
-        
+
         // Extended pattern to match ANSI sequences
         val ansiPattern = Regex("\u001B\\[([\\d;]*)m")
         val matches = ansiPattern.findAll(text)
-        
+
         for (match in matches) {
             // Text before the escape sequence
             val before = text.substring(lastMatchEnd, match.range.first)
@@ -33,14 +33,17 @@ object AnsiParser {
                     sb.setSpan(BackgroundColorSpan(bgColor), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            
+
             // Parse ANSI parameters
             val params = match.groupValues[1].split(";")
             var i = 0
             while (i < params.size) {
                 val p = params[i]
                 when (p) {
-                    "", "0" -> { fgColor = Color.WHITE; bgColor = Color.TRANSPARENT }
+                    "", "0" -> {
+                        fgColor = Color.WHITE
+                        bgColor = Color.TRANSPARENT
+                    }
                     "30" -> fgColor = Color.BLACK
                     "31" -> fgColor = Color.RED
                     "32" -> fgColor = Color.GREEN
@@ -50,15 +53,15 @@ object AnsiParser {
                     "36" -> fgColor = Color.CYAN
                     "37" -> fgColor = Color.WHITE
                     "38" -> { // Foreground Extended
-                        if (i + 2 < params.size && params[i+1] == "5") {
-                            fgColor = get256Color(params[i+2].toIntOrNull() ?: 7)
+                        if (i + 2 < params.size && params[i + 1] == "5") {
+                            fgColor = get256Color(params[i + 2].toIntOrNull() ?: 7)
                             i += 2
-                        } else if (i + 4 < params.size && params[i+1] == "2") {
+                        } else if (i + 4 < params.size && params[i + 1] == "2") {
                             // RGB support: 38;2;R;G;B
                             fgColor = Color.rgb(
-                                params[i+2].toIntOrNull() ?: 255,
-                                params[i+3].toIntOrNull() ?: 255,
-                                params[i+4].toIntOrNull() ?: 255
+                                params[i + 2].toIntOrNull() ?: 255,
+                                params[i + 3].toIntOrNull() ?: 255,
+                                params[i + 4].toIntOrNull() ?: 255
                             )
                             i += 4
                         }
@@ -72,14 +75,14 @@ object AnsiParser {
                     "46" -> bgColor = Color.CYAN
                     "47" -> bgColor = Color.WHITE
                     "48" -> { // Background Extended
-                        if (i + 2 < params.size && params[i+1] == "5") {
-                            bgColor = get256Color(params[i+2].toIntOrNull() ?: 0)
+                        if (i + 2 < params.size && params[i + 1] == "5") {
+                            bgColor = get256Color(params[i + 2].toIntOrNull() ?: 0)
                             i += 2
-                        } else if (i + 4 < params.size && params[i+1] == "2") {
+                        } else if (i + 4 < params.size && params[i + 1] == "2") {
                             bgColor = Color.rgb(
-                                params[i+2].toIntOrNull() ?: 0,
-                                params[i+3].toIntOrNull() ?: 0,
-                                params[i+4].toIntOrNull() ?: 0
+                                params[i + 2].toIntOrNull() ?: 0,
+                                params[i + 3].toIntOrNull() ?: 0,
+                                params[i + 4].toIntOrNull() ?: 0
                             )
                             i += 4
                         }
@@ -97,7 +100,7 @@ object AnsiParser {
             }
             lastMatchEnd = match.range.last + 1
         }
-        
+
         // Remaining text
         if (lastMatchEnd < text.length) {
             val remaining = text.substring(lastMatchEnd)
@@ -111,13 +114,13 @@ object AnsiParser {
                 sb.setSpan(BackgroundColorSpan(bgColor), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        
+
         return sb
     }
 
     private fun get256Color(index: Int): Int {
         if (index < 0 || index > 255) return Color.WHITE
-        
+
         // 0-15: Standard and high-intensity colors
         if (index < 16) {
             return when (index) {
@@ -140,7 +143,7 @@ object AnsiParser {
                 else -> Color.WHITE
             }
         }
-        
+
         // 16-231: 6x6x6 color cube
         if (index < 232) {
             val i = index - 16
@@ -149,7 +152,7 @@ object AnsiParser {
             val b = (i % 6) * 51
             return Color.rgb(r, g, b)
         }
-        
+
         // 232-255: Grayscale ramp
         val gray = (index - 232) * 10 + 8
         return Color.rgb(gray, gray, gray)

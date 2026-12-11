@@ -3,7 +3,6 @@ package com.openvm
 import android.content.Context
 import android.util.Log
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
@@ -199,9 +198,9 @@ class ContainerManager(private val context: Context) {
         // Check for both .tar.xz and .tar.gz
         val xz = File(cacheDir, "${distro}_rootfs.tar.xz")
         val gz = File(cacheDir, "${distro}_rootfs.tar.gz")
-        
+
         val extractionUtils = com.openvm.util.ExtractionUtils(context)
-        
+
         if (xz.exists()) {
             if (xz.length() > 0 && extractionUtils.isArchiveValid(xz)) {
                 return xz
@@ -210,7 +209,7 @@ class ContainerManager(private val context: Context) {
                 xz.delete()
             }
         }
-        
+
         if (gz.exists()) {
             if (gz.length() > 0 && extractionUtils.isArchiveValid(gz)) {
                 return gz
@@ -219,7 +218,7 @@ class ContainerManager(private val context: Context) {
                 gz.delete()
             }
         }
-        
+
         return null
     }
 
@@ -290,8 +289,8 @@ class ContainerManager(private val context: Context) {
 
                 val config = ContainerConfig(
                     id = id,
-                    distro = "alpine",   // Legacy was always Alpine
-                    de = "xfce4",        // Legacy was always XFCE
+                    distro = "alpine", // Legacy was always Alpine
+                    de = "xfce4", // Legacy was always XFCE
                     wm = "none",
                     name = customName.ifEmpty { "Alpine / XFCE" },
                     username = "OpenVM",

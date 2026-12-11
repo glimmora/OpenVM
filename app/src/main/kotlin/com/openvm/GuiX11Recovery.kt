@@ -1,31 +1,9 @@
 package com.openvm
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.ParcelFileDescriptor
-import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.PointerIcon
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
 import android.widget.Toast
-import com.openvm.x11.ICmdEntryInterface
 import com.openvm.x11.LorieView
-import com.openvm.x11.Prefs
-import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
-import com.openvm.util.getSafeString
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 
 /** How long to keep the boot overlay after the guest ready marker. */
 internal fun desktopReadySettleMs(markerContent: String): Long {
@@ -568,7 +546,11 @@ internal fun GuiSessionManager.startX11HeartbeatMonitor() {
                     break
                 }
 
-                val processAlive = try { x11SessionProcess?.isAlive == true } catch (_: Throwable) { false }
+                val processAlive = try {
+                    x11SessionProcess?.isAlive == true
+                } catch (_: Throwable) {
+                    false
+                }
 
                 // Guest proot gone: X may still paint the last wallpaper frame.
                 // Do not require Lorie disconnect — that left users stuck on wallpaper.
@@ -577,7 +559,11 @@ internal fun GuiSessionManager.startX11HeartbeatMonitor() {
                     Log.w(
                         "GuiSessionManager",
                         "Heartbeat: guest session process dead (exit=$lastSessionExitCode) " +
-                            "lorieConnected=${try { LorieView.connected() } catch (_: Exception) { false }}"
+                            "lorieConnected=${try {
+                                LorieView.connected()
+                            } catch (_: Exception) {
+                                false
+                            }}"
                     )
                     onLog("! Heartbeat: desktop session process ended")
                     activity.runOnUiThread {
@@ -649,4 +635,3 @@ internal fun GuiSessionManager.startLogoutMarkerPoller() {
         start()
     }
 }
-

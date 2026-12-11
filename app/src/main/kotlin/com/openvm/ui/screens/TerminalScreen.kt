@@ -85,6 +85,7 @@ enum class TerminalTheme(
 ) {
     // Brand default: classic black canvas + muted steel-teal accent (calm, readable, distinct from Nord).
     DEFAULT("default", "Terminon Night", Color(0xFF0A0C0F), Color(0xFF050608), Color(0xFFE5E9F0), Color(0xFF6EB0BA)),
+
     // Server-console palette — pure black surfaces + lime accent (#4ADE80).
     // Inspired by Podroid’s UI colors (https://github.com/ExTV/Podroid); display name is independent.
     PODROID("podroid", "Server Console", Color(0xFF0A0A0A), Color(0xFF141414), Color(0xFFEDEDED), Color(0xFF4ADE80)),

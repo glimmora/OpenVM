@@ -18,6 +18,7 @@ private const val PREF_TOP = "top_bar_keys_v2"
 private const val PREF_PANEL = "panel_keys_v2"
 private const val PREF_CUSTOM_LEGACY = "custom_keys"
 private const val PREF_REVISION = "keys_revision"
+
 /** One-time prepend of ^C/^Z/… combos for installs that saved the older panel layout. */
 private const val PREF_CTRL_COMBOS_MIGRATED = "ctrl_combos_migrated_v1"
 

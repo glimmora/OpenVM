@@ -17,7 +17,10 @@ class TypedLineTrackerTest {
         return TypedLineTracker(
             maxCommandHistory = 5,
             initialHistory = history.toList(),
-            saveHistory = { history.clear(); history.addAll(it) },
+            saveHistory = {
+                history.clear()
+                history.addAll(it)
+            },
             clearHistoryPrefs = { history.clear() },
             sendInputToSession = { _, input -> sent.add(input) },
             currentSessionId = { sessionId },

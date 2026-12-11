@@ -69,6 +69,7 @@ object ProotBinary {
         val purpose: Purpose = Purpose.GENERAL
     ) {
         val useTawcroot: Boolean get() = engine == Engine.TAWCROOT
+
         /** tawcroot requires `-b host:guest` (not short `-b /dev`). */
         val requiresHostGuestBinds: Boolean get() = useTawcroot
     }

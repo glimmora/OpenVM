@@ -101,22 +101,30 @@ object TerminalInputSupport {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                        writeToTerminal("\r"); resetBuffer(); true
+                        writeToTerminal("\r")
+                        resetBuffer()
+                        true
                     }
                     KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {
-                        writeToTerminal("\u007F"); resetBuffer(); true
+                        writeToTerminal("\u007F")
+                        resetBuffer()
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        writeToTerminal("\u001B[A"); true
+                        writeToTerminal("\u001B[A")
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        writeToTerminal("\u001B[B"); true
+                        writeToTerminal("\u001B[B")
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        writeToTerminal("\u001B[D"); true
+                        writeToTerminal("\u001B[D")
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        writeToTerminal("\u001B[C"); true
+                        writeToTerminal("\u001B[C")
+                        true
                     }
                     else -> false
                 }

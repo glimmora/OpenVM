@@ -58,8 +58,10 @@ const val SIMULATE_LOW_RAM_CRITICAL = "critical"
 
 enum class LowRamPillPhase {
     None,
+
     /** ≤500 MB free — dismissible chip. */
     Warning,
+
     /** ≤250 MB free — stronger chip, always visible. */
     Critical,
 }

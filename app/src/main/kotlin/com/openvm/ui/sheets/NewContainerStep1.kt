@@ -41,7 +41,7 @@ internal fun StepIndicator(
         for (i in 0 until stepsCount) {
             val isActive = i <= currentStep
             val isCurrent = i == currentStep
-            
+
             // Circle
             Box(
                 modifier = Modifier
@@ -63,7 +63,7 @@ internal fun StepIndicator(
                     fontFamily = FontFamily.Default
                 )
             }
-            
+
             // Connecting line
             if (i < stepsCount - 1) {
                 val isLineActive = i < currentStep
@@ -259,7 +259,7 @@ internal fun Step1Content(
                 }
             }
         }
-        
+
         // WM Section (advanced/legacy only; shown when selectedDE is lxqt or none)
         if (showWindowManagers && (selectedDE == "lxqt" || selectedDE == "none")) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -272,7 +272,7 @@ internal fun Step1Content(
                 letterSpacing = 0.05.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            
+
             Row(modifier = Modifier.fillMaxWidth()) {
                 filteredWMs.forEachIndexed { index, wm ->
                     val showLogo = selectedDE != "lxqt"
@@ -301,7 +301,7 @@ internal fun Step1Content(
                 }
             }
         }
-        
+
         val context = LocalContext.current
         val waylandEnabled = remember(context) {
             com.openvm.FeatureGates.isWaylandEnabled(context)
@@ -319,11 +319,11 @@ internal fun Step1Content(
                 letterSpacing = 0.05.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            
+
             Row(modifier = Modifier.fillMaxWidth()) {
                 val x11Option = DEOption("x11", "X11 Server", "Classic • Stable", 0, Color(0xFF9C27B0))
                 val waylandOption = DEOption("wayland", "Wayland Compositor", "Modern • Experimental", 0, Color(0xFF00BCD4))
-                
+
                 DECard(
                     de = x11Option,
                     isSelected = selectedGuiMode == "x11",
@@ -340,7 +340,7 @@ internal fun Step1Content(
                 )
             }
         }
-        
+
         // Info section — only when there is something useful to show (legacy / errors)
         if (infoTitle.isNotBlank()) {
             Card(
@@ -559,7 +559,7 @@ internal fun DECard(
     val strokeW = if (isSelected) 2.dp else 1.dp
     val strokeC = if (isSelected) de.color else MaterialTheme.colorScheme.outline
     val bgC = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-    
+
     val badgeText = when {
         de.id == "xfce4" -> "STABLE"
         de.id in listOf("mate", "lxqt", "kde", "ubuntu-de") -> "LEGACY"
@@ -629,13 +629,13 @@ internal fun DECard(
                 )
             }
         }
-        
+
         val badgeBg = when {
             de.id == "xfce4" -> Color(0xFF2E7D32)
             de.id in listOf("mate", "lxqt", "kde", "ubuntu-de") -> Color(0xFFE65100)
             else -> Color.Transparent
         }
-        
+
         if (badgeText != null) {
             Box(
                 modifier = Modifier

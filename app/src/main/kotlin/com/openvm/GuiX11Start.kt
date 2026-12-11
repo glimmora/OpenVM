@@ -1,31 +1,13 @@
 package com.openvm
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.os.Build
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import androidx.preference.PreferenceManager
 import android.util.Log
-import android.view.PointerIcon
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
-import android.widget.Toast
-import com.openvm.x11.ICmdEntryInterface
 import com.openvm.x11.LorieView
 import com.openvm.x11.Prefs
-import com.openvm.util.getSafeBoolean
-import com.openvm.util.getSafeFloat
-import com.openvm.util.getSafeString
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 
 /** Native X11 window start and tryX11Connect. */
 
@@ -43,8 +25,11 @@ fun GuiSessionManager.startNativeX11Window() {
     }
     if (isX11Started || displayStillUp || alreadyConnected) {
         onLog(
-            if (isX11Started) "X11 window already active — showing desktop"
-            else "X11 still running after display change — reattaching"
+            if (isX11Started) {
+                "X11 window already active — showing desktop"
+            } else {
+                "X11 still running after display change — reattaching"
+            }
         )
         markSessionLive()
         // Show desktop immediately — do not re-run cold start / kill the live session.
@@ -74,9 +59,9 @@ fun GuiSessionManager.startNativeX11Window() {
     resetBootingPhase()
     // Version tag so logs prove which APK recovery/PA/FF profile is active
     onLog("GUI engine: recovery-v5 · launch_script_v44 · intentional-logout · host-pulse · firefox_proot_v7 · mini_session_v9 · alpine-tawcroot · kgsl-overlay")
-    
+
     viewDelegate.setGuiLayoutVisible(true)
-    
+
     // Enter immersive fullscreen mode
     setFullscreen()
     loadingHandler.postDelayed(fullscreenRunnable, 500)
@@ -151,8 +136,11 @@ fun GuiSessionManager.startNativeX11Window() {
                 bootstrap.setupGpuEnvConfig(rootFsDir, configuredGpu, onGpuLog = { onLog(it) })
                 hasRealKgsl = com.openvm.bootstrap.rootfsHasKgslDri(rootFsDir)
                 onLog(
-                    if (hasRealKgsl) "GPU: real kgsl_dri.so present (native Freedreno path)"
-                    else "! GPU: real kgsl still MISSING after overlay attempt — software GL this session"
+                    if (hasRealKgsl) {
+                        "GPU: real kgsl_dri.so present (native Freedreno path)"
+                    } else {
+                        "! GPU: real kgsl still MISSING after overlay attempt — software GL this session"
+                    }
                 )
             } catch (e: Exception) {
                 onLog("! setupGpuEnvConfig: ${e.message}")
@@ -261,7 +249,7 @@ fun GuiSessionManager.startNativeX11Window() {
             // Start polling for connection
             tryX11Connect()
             viewDelegate.onSessionStarted()
-            
+
             // Poll X11 server logs
             Thread {
                 val logFile = File(activity.cacheDir, "x11_server.log")
@@ -287,7 +275,7 @@ fun GuiSessionManager.startNativeX11Window() {
             startX11HeartbeatMonitor()
             // Panel Log Out writes /tmp/openvm-session-ended (all distros)
             startLogoutMarkerPoller()
-            
+
             viewDelegate.startStatsPoller()
         } catch (e: Exception) {
             Log.e("GuiSessionManager", "Error in Native X11 startup", e)
@@ -312,7 +300,7 @@ fun GuiSessionManager.tryX11Connect() {
         }
         return
     }
-    
+
     if (x11Service == null) {
         LorieView.requestConnection()
         Handler(Looper.getMainLooper()).postDelayed({ tryX11Connect() }, 500)

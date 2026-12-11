@@ -69,9 +69,13 @@ fun NewContainerSheet(
     // Catalog-driven options for prebuilt install (what you published to GitHub)
     var catalogState by remember {
         mutableStateOf<CatalogUiState>(
-            if (showAdvancedWizard) CatalogUiState.Ready(
+            if (showAdvancedWizard) {
+                CatalogUiState.Ready(
                 ContainerImageCatalog.Manifest(1, null, emptyList(), null, emptySet())
-            ) else CatalogUiState.Loading
+            )
+            } else {
+                CatalogUiState.Loading
+            }
         )
     }
     var catalogReloadToken by remember { mutableIntStateOf(0) }
@@ -133,9 +137,12 @@ fun NewContainerSheet(
     }
 
     val filteredWMs = remember(selectedDistro, showAdvancedWizard) {
-        if (!showAdvancedWizard) emptyList()
-        else windowManagers.filter {
+        if (!showAdvancedWizard) {
+            emptyList()
+        } else {
+            windowManagers.filter {
             if (it.id == "ubuntu-wm") selectedDistro == "ubuntu" else true
+        }
         }
     }
 
@@ -468,4 +475,3 @@ fun NewContainerSheet(
         }
     }
 }
-

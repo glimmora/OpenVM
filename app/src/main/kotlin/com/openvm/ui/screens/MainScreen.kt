@@ -379,7 +379,9 @@ fun MainScreen(
                                                 viewModel = viewModel
                                             )
                                         }
-                                    } else null,
+                                    } else {
+                                        null
+                                    },
                                     onDismissTips = if (!packageTipsHintsDismissed) {
                                         {
                                             // Dismiss without opening — still never show again.
@@ -391,16 +393,22 @@ fun MainScreen(
                                                 .apply()
                                             packageTipsHintEpoch++
                                         }
-                                    } else null,
+                                    } else {
+                                        null
+                                    },
                                     onShowFeedback = if (showHomeFeedbackStrip) {
                                         { showHomeFeedbackSheet = true }
-                                    } else null,
+                                    } else {
+                                        null
+                                    },
                                     onDismissFeedback = if (showHomeFeedbackStrip) {
                                         {
                                             HomeFeedbackStripPrefs.markStripDismissed(sharedPrefs)
                                             viewModel.homeFeedbackStripEpoch++
                                         }
-                                    } else null,
+                                    } else {
+                                        null
+                                    },
                                     containerCards = {
                                         // While install-complete dialog is up, ignore card
                                         // Launch desktop / terminal — prevents a tap on the
@@ -616,14 +624,18 @@ fun MainScreen(
                                             com.openvm.GuestTerminalAppearance.SOURCE_MATCH_GUI
                                         ) {
                                             s.emulator.colorScheme.defaultFg
-                                        } else null
+                                        } else {
+                                            null
+                                        }
                                     },
                                     schemeCursorArgb = activeSession?.let { s ->
                                         if (terminalThemeSourceState ==
                                             com.openvm.GuestTerminalAppearance.SOURCE_MATCH_GUI
                                         ) {
                                             s.emulator.colorScheme.cursorColor
-                                        } else null
+                                        } else {
+                                            null
+                                        }
                                     },
                                     matchGuiActive = activeSession?.appearance?.matchedGui == true,
                                     guestFontPath = activeSession?.appearance?.fontFile?.absolutePath,

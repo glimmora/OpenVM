@@ -1,6 +1,5 @@
 package com.openvm
 
-import android.content.Context
 import android.content.SharedPreferences
 import android.content.ContextWrapper
 import android.widget.ScrollView

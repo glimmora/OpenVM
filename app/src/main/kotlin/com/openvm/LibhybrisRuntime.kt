@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.content.Context
-import androidx.preference.PreferenceManager
 import java.io.File
 
 /**

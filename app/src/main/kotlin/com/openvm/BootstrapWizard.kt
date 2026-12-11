@@ -1,6 +1,5 @@
 package com.openvm
 
-import android.content.Context
 import android.util.Log
 import java.net.URL
 import java.util.concurrent.Executors
@@ -26,7 +25,7 @@ internal fun Bootstrap.executeStartInstallation(callback: Bootstrap.BootstrapCal
             // ── Step 0: Install mode picker ──────────────────────────────────
             currentStep = Bootstrap.SetupStep.SELECT_INSTALL_MODE
             callback.onChoiceRequired(currentStep, listOf(
-                Bootstrap.Choice("lightweight", "Start Installation",  "Proceed with OpenVM installation")
+                Bootstrap.Choice("lightweight", "Start Installation", "Proceed with OpenVM installation")
             ))
             waitForInput()
 
@@ -147,8 +146,6 @@ internal fun Bootstrap.executeStartInstallation(callback: Bootstrap.BootstrapCal
             callback.onChoiceRequired(currentStep, fontChoices)
             waitForInput()
 
-
-
             // 7. Additional Software (Skipped - Barebones GUI)
 
             // 8. Check Storage & Compatibility
@@ -180,7 +177,6 @@ internal fun Bootstrap.executeStartInstallation(callback: Bootstrap.BootstrapCal
             // 11. Installer Phase
             currentStep = Bootstrap.SetupStep.INSTALLING
             performInstall(callback)
-
         } catch (e: Exception) {
             Log.e(TAG, "Process failed", e)
             callback.onError(e.message ?: "Unknown error")
@@ -233,14 +229,18 @@ internal fun Bootstrap.benchmarkMirrors(region: String): List<Bootstrap.Choice> 
             }
         }
     }
-    
+
     // Wait up to 5 seconds for all tests to finish
     try {
-        futures.forEach { try { it.get(5, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {} }
+        futures.forEach {
+            try {
+            it.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: Exception) {}
+        }
     } finally {
         benchmarkExecutor.shutdownNow()
     }
-    
+
     val sorted = results.sortedBy { it.second }
     val defaultMirror = when (selectedDistro) {
         "ubuntu" -> "http://ports.ubuntu.com/ubuntu-ports"
@@ -257,7 +257,7 @@ internal fun Bootstrap.benchmarkMirrors(region: String): List<Bootstrap.Choice> 
         else -> "Default (Global CDN)"
     }
 
-    return sorted.map { (url, duration) -> 
+    return sorted.map { (url, duration) ->
         val label = url.removePrefix("https://").removePrefix("http://").split("/")[0]
         Bootstrap.Choice(url, label, "Response time: ${duration}ms")
     } + Bootstrap.Choice(defaultMirror, defaultLabel, "Fallback if tests fail")

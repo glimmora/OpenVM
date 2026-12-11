@@ -33,47 +33,50 @@ class SetupForegroundService : Service() {
         const val TAG = "SetupForegroundService"
 
         // ── Notification channel & IDs ──────────────────────────────────────────
-        const val CHANNEL_SETUP    = "openvm_setup"
-        const val NOTIF_PROGRESS   = 1001
-        const val NOTIF_INPUT      = 1002
+        const val CHANNEL_SETUP = "openvm_setup"
+        const val NOTIF_PROGRESS = 1001
+        const val NOTIF_INPUT = 1002
+
         /** Auto-cancel completion notification (shown after FGS progress is removed). */
-        const val NOTIF_COMPLETE   = 1003
+        const val NOTIF_COMPLETE = 1003
 
         // ── Intent actions ──────────────────────────────────────────────────────
-        const val ACTION_START     = "com.openvm.action.START_SETUP"
-        const val ACTION_STOP      = "com.openvm.action.STOP_SETUP"
+        const val ACTION_START = "com.openvm.action.START_SETUP"
+        const val ACTION_STOP = "com.openvm.action.STOP_SETUP"
 
         // ── LocalBroadcast: service → activity ──────────────────────────────────
-        const val BROADCAST_PROGRESS          = "lm.broadcast.PROGRESS"
+        const val BROADCAST_PROGRESS = "lm.broadcast.PROGRESS"
         const val BROADCAST_DOWNLOAD_PROGRESS = "lm.broadcast.DOWNLOAD_PROGRESS"
-        const val BROADCAST_CHOICE_REQUIRED   = "lm.broadcast.CHOICE_REQUIRED"
-        const val BROADCAST_INPUT_REQUIRED    = "lm.broadcast.INPUT_REQUIRED"
-        const val BROADCAST_SUCCESS           = "lm.broadcast.SUCCESS"
-        const val BROADCAST_ERROR             = "lm.broadcast.ERROR"
+        const val BROADCAST_CHOICE_REQUIRED = "lm.broadcast.CHOICE_REQUIRED"
+        const val BROADCAST_INPUT_REQUIRED = "lm.broadcast.INPUT_REQUIRED"
+        const val BROADCAST_SUCCESS = "lm.broadcast.SUCCESS"
+        const val BROADCAST_ERROR = "lm.broadcast.ERROR"
+
         /** Raw script output lines — streamed into the command output log verbatim */
-        const val BROADCAST_LOG_LINE          = "lm.broadcast.LOG_LINE"
+        const val BROADCAST_LOG_LINE = "lm.broadcast.LOG_LINE"
 
         // ── LocalBroadcast: activity → service ──────────────────────────────────
-        const val BROADCAST_HANDLE_CHOICE     = "lm.broadcast.HANDLE_CHOICE"
-        const val BROADCAST_HANDLE_INPUT      = "lm.broadcast.HANDLE_INPUT"
+        const val BROADCAST_HANDLE_CHOICE = "lm.broadcast.HANDLE_CHOICE"
+        const val BROADCAST_HANDLE_INPUT = "lm.broadcast.HANDLE_INPUT"
 
         // ── Intent extras ───────────────────────────────────────────────────────
-        const val EXTRA_MESSAGE      = "message"
-        const val EXTRA_STEP         = "step"
-        const val EXTRA_CHOICES      = "choices"    // ArrayList<String> of "id|label"
-        const val EXTRA_CHOICE_ID    = "choice_id"
-        const val EXTRA_INPUT_TITLE  = "input_title"
-        const val EXTRA_INPUT_HINT   = "input_hint"
-        const val EXTRA_INPUT_VALUE  = "input_value"
-        const val EXTRA_FILE_NAME    = "file_name"
-        const val EXTRA_PROGRESS     = "progress"
-        const val EXTRA_CURRENT      = "current"
-        const val EXTRA_TOTAL        = "total"
-        const val EXTRA_ERROR        = "error"
+        const val EXTRA_MESSAGE = "message"
+        const val EXTRA_STEP = "step"
+        const val EXTRA_CHOICES = "choices" // ArrayList<String> of "id|label"
+        const val EXTRA_CHOICE_ID = "choice_id"
+        const val EXTRA_INPUT_TITLE = "input_title"
+        const val EXTRA_INPUT_HINT = "input_hint"
+        const val EXTRA_INPUT_VALUE = "input_value"
+        const val EXTRA_FILE_NAME = "file_name"
+        const val EXTRA_PROGRESS = "progress"
+        const val EXTRA_CURRENT = "current"
+        const val EXTRA_TOTAL = "total"
+        const val EXTRA_ERROR = "error"
         const val EXTRA_CONTAINER_ID = "container_id"
 
         // Container config JSON passed from the wizard for preset-based installs
         const val EXTRA_CONTAINER_CONFIG = "container_config"
+
         @Volatile var pendingContainerConfigJson: String? = null
 
         // ── Static pending-state snapshot (survives receiver-registration races) ──
@@ -82,28 +85,42 @@ class SetupForegroundService : Service() {
         // finishes registering its LocalBroadcast receiver, causing the prompt to
         // be silently dropped. Storing the state here lets MainActivity hydrate the
         // UI whenever it (re-)registers the receiver.
-        @Volatile var pendingStep    : String?                  = null
-        @Volatile var pendingChoices : ArrayList<String>?       = null   // "id|label" pairs
-        @Volatile var pendingInputTitle: String?                = null
-        @Volatile var pendingInputHint : String?                = null
-        @Volatile var isRunningStatic  : Boolean                = false
-        @Volatile var lastMessage      : String                 = "Starting setup…"
+        @Volatile var pendingStep: String? = null
+
+        @Volatile var pendingChoices: ArrayList<String>? = null
+
+        // "id|label" pairs
+        @Volatile var pendingInputTitle: String? = null
+
+        @Volatile var pendingInputHint: String? = null
+
+        @Volatile var isRunningStatic: Boolean = false
+
+        @Volatile var lastMessage: String = "Starting setup…"
+
         /** Last overall install percent (0–100), for UI reconnect when app was closed. */
-        @Volatile var lastProgressPercent: Int                  = -1
+        @Volatile var lastProgressPercent: Int = -1
+
         /** Last download byte counts for card reconnect (image/rootfs). */
-        @Volatile var lastDownloadCurrent: Long                 = -1L
-        @Volatile var lastDownloadTotal: Long                   = -1L
+        @Volatile var lastDownloadCurrent: Long = -1L
+
+        @Volatile var lastDownloadTotal: Long = -1L
+
         /** Set by MainActivity.onResume / onPause to suppress notifications while app is visible */
-        @Volatile var isActivityVisible: Boolean                = false
-        @Volatile var activeInstallingContainerId: String?      = null
+        @Volatile var isActivityVisible: Boolean = false
+
+        @Volatile var activeInstallingContainerId: String? = null
+
         /**
          * Completion snapshot for UI reconnect when SUCCESS/ERROR LocalBroadcast was
          * missed (receiver unregistered in onPause). Survives service onDestroy;
          * consumed by MainActivity on resume.
          */
-        @Volatile var lastCompleteSuccess: Boolean?             = null
-        @Volatile var lastCompleteContainerId: String?          = null
-        @Volatile var lastCompleteMessage: String               = ""
+        @Volatile var lastCompleteSuccess: Boolean? = null
+
+        @Volatile var lastCompleteContainerId: String? = null
+
+        @Volatile var lastCompleteMessage: String = ""
 
         // ── Install log buffer (survives app close / receiver unregister) ────────
         // LocalBroadcast is dropped while MainActivity is paused/destroyed. All
@@ -150,10 +167,10 @@ class SetupForegroundService : Service() {
 
         /** Clear all pending-state. Call after the user satisfies a prompt. */
         fun clearPending() {
-            pendingStep     = null
-            pendingChoices  = null
+            pendingStep = null
+            pendingChoices = null
             pendingInputTitle = null
-            pendingInputHint  = null
+            pendingInputHint = null
         }
 
         // Helper: start the service from an Activity
@@ -204,8 +221,10 @@ class SetupForegroundService : Service() {
     private var lastProgressMessage = "Initializing…"
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+
     /** Last start intent (holds EXTRA_CONTAINER_CONFIG across redelivery). */
     private var lastStartIntent: Intent? = null
+
     /** Periodically re-acquires the WakeLock to prevent Android from releasing it */
     private val wakeLockRenewalHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val wakeLockRenewalInterval = 30L * 60 * 1000 // 30 minutes
@@ -223,8 +242,7 @@ class SetupForegroundService : Service() {
     }
 
     /** Caps LocalBroadcast download ticks so the container card stays smooth without flooding UI. */
-    private val cardProgressBroadcaster = ThrottledProgressBroadcaster(minIntervalMs = 120L) {
-            fileName, progress, current, total ->
+    private val cardProgressBroadcaster = ThrottledProgressBroadcaster(minIntervalMs = 120L) { fileName, progress, current, total ->
         broadcast(Intent(BROADCAST_DOWNLOAD_PROGRESS).apply {
             putExtra(EXTRA_FILE_NAME, fileName)
             putExtra(EXTRA_PROGRESS, progress)
@@ -599,10 +617,10 @@ class SetupForegroundService : Service() {
                 val choiceStrings = ArrayList(choices.map { "${it.id}|${it.label}" })
 
                 // Cache state so MainActivity can hydrate even if broadcast was missed
-                pendingStep     = stepName
-                pendingChoices  = choiceStrings
+                pendingStep = stepName
+                pendingChoices = choiceStrings
                 pendingInputTitle = null
-                pendingInputHint  = null
+                pendingInputHint = null
 
                 // Only show notification when app is NOT visible
                 if (!isActivityVisible) {
@@ -617,10 +635,10 @@ class SetupForegroundService : Service() {
 
             override fun onInputRequired(step: Bootstrap.SetupStep, title: String, hint: String) {
                 // Cache state
-                pendingStep      = step.name
-                pendingChoices   = null
+                pendingStep = step.name
+                pendingChoices = null
                 pendingInputTitle = title
-                pendingInputHint  = hint
+                pendingInputHint = hint
 
                 // Only show notification when app is NOT visible
                 if (!isActivityVisible) {
@@ -628,9 +646,9 @@ class SetupForegroundService : Service() {
                 }
 
                 broadcast(Intent(BROADCAST_INPUT_REQUIRED).apply {
-                    putExtra(EXTRA_STEP,        step.name)
+                    putExtra(EXTRA_STEP, step.name)
                     putExtra(EXTRA_INPUT_TITLE, title)
-                    putExtra(EXTRA_INPUT_HINT,  hint)
+                    putExtra(EXTRA_INPUT_HINT, hint)
                 })
             }
 
@@ -685,7 +703,8 @@ class SetupForegroundService : Service() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                     } else {
-                        @Suppress("DEPRECATION") stopForeground(true)
+                        @Suppress("DEPRECATION")
+                        stopForeground(true)
                     }
                     getSystemService(NotificationManager::class.java)?.cancel(NOTIF_PROGRESS)
                     getSystemService(NotificationManager::class.java)?.cancel(NOTIF_INPUT)
@@ -756,7 +775,8 @@ class SetupForegroundService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
-                @Suppress("DEPRECATION") stopForeground(true)
+                @Suppress("DEPRECATION")
+                stopForeground(true)
             }
         } catch (_: Exception) {
         }
@@ -844,10 +864,11 @@ class SetupForegroundService : Service() {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        else
+        } else {
             PendingIntent.FLAG_UPDATE_CURRENT
+        }
         return PendingIntent.getActivity(this, 0, openIntent, flags)
     }
 

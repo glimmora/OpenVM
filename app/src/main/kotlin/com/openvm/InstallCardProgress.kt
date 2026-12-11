@@ -9,8 +9,10 @@ class InstallCardProgress {
     var percent: Int = -1
     var downloading: String = ""
     var dots: String = ""
+
     /** Bytes downloaded (image/rootfs). -1 = unknown / not a file download. */
     var downloadCurrentBytes: Long = -1L
+
     /** Total bytes of the file being downloaded. -1 = unknown. */
     var downloadTotalBytes: Long = -1L
 

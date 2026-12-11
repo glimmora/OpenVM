@@ -1,6 +1,5 @@
 package com.openvm.ui.sheets
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -304,8 +303,20 @@ private fun CategoryChip(
     onClick: () -> Unit
 ) {
     val bg = if (selected) accent.copy(alpha = 0.18f) else Color.Transparent
-    val border = if (selected) accent else if (isDarkTheme) StrokeDark else DividerLight
-    val text = if (selected) accent else if (isDarkTheme) TextSecondary else TextLightSecondary
+    val border = if (selected) {
+        accent
+    } else if (isDarkTheme) {
+        StrokeDark
+    } else {
+        DividerLight
+    }
+    val text = if (selected) {
+        accent
+    } else if (isDarkTheme) {
+        TextSecondary
+    } else {
+        TextLightSecondary
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))

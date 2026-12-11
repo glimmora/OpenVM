@@ -3,13 +3,11 @@ package com.openvm
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.preference.PreferenceManager
 import android.util.Log
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -30,14 +28,14 @@ import com.openvm.ui.screens.MainScreenActions
  */
 internal fun MainActivity.performOnCreateSetup() {
     val activity = this
-        
+
         if (BackupRestoreService.isRunning) {
             isTaskInProgress = true
             backupRestoreRunningState = true
             backupRestoreMessageState = "An operation is currently running..."
             backupRestoreProgressState = 0f
         }
-        
+
         migrateLegacyPreferencesIfNeeded()
         FeatureGates.applyDefaultWaylandGuiToContainers(this)
 
@@ -55,7 +53,7 @@ internal fun MainActivity.performOnCreateSetup() {
         findViewById<View>(android.R.id.content)?.viewTreeObserver?.addOnGlobalLayoutListener {
             possiblyResizeChildOfContent()
         }
-        
+
         // Keep screen active during usage of app (default: true)
         applyKeepScreenOnPreference()
 
@@ -107,7 +105,7 @@ internal fun MainActivity.performOnCreateSetup() {
             // Close GUI mode and go home
             tabLayout.getTabAt(0)?.select()
             switchToHomeTab()
-            
+
             // Ensure keyboard and bar are hidden
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             if (isLateInit_mainRoot()) {
@@ -120,7 +118,7 @@ internal fun MainActivity.performOnCreateSetup() {
             }
             guiKeyBar.visibility = View.GONE
         }
-        
+
         GuiLorieWiring.wireTouchAndPointer(lorieView, guiInputHandler)
         GuiLorieWiring.wireHoverScrollAndKeys(
             context = this,
@@ -330,10 +328,10 @@ internal fun MainActivity.performOnCreateSetup() {
                     var newSize = currentSize * scaleFactor
                     newSize = newSize.coerceIn(4f, 30f)
                     tvTerminalOutput.textSize = newSize
-                    
+
                     val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this@performOnCreateSetup)
                     sharedPrefs.edit().putFloat("terminal_font_size", newSize).apply()
-                    
+
                     recalculateActiveSessionSize()
                 } catch (e: Exception) {
                     // Prevent crash during rapid zoom gestures
@@ -388,7 +386,7 @@ internal fun MainActivity.performOnCreateSetup() {
         }
 
         // Native text selection is enabled; standard long-press handles text selection natively.
-        
+
         miniLogScroll.setOnTouchListener { _, event ->
             when (event.action) {
                 android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
@@ -417,7 +415,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 }
             }
         }
-        
+
         btnFullscreenLog.setOnClickListener {
             isMiniLogFullscreen = !isMiniLogFullscreen
             val lp = miniLogScroll.layoutParams
@@ -474,7 +472,7 @@ internal fun MainActivity.performOnCreateSetup() {
         }
 
         // GUI/Shell launch is handled by Compose card callbacks.
-        
+
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val onTerminal = terminalView.visibility == View.VISIBLE ||
@@ -496,7 +494,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 }
             }
         })
-        
+
         btnToggleLogs.setOnClickListener {
             if (logCardView.visibility == View.VISIBLE) {
                 logCardView.visibility = View.GONE
@@ -507,7 +505,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 miniLogScroll.post { miniLogScroll.fullScroll(View.FOCUS_DOWN) }
             }
         }
-        
+
         loadSettings()
 
         bootstrap.overrideGuiMode(selectedGuiMode)
@@ -530,7 +528,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 // If containers are installed, initialize home/dashboard directly
                 isSetupComplete = true
                 isTaskInProgress = false
-                
+
                 welcomeContainer.visibility = View.GONE
                 tvStepDescription.visibility = View.GONE
                 tvProgressStatus.visibility = View.GONE
@@ -542,7 +540,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 metricsCard.visibility = View.VISIBLE
                 footerAction.visibility = View.GONE
                 tabLayout.visibility = View.VISIBLE
-                
+
                 containerAdapter.updateContainers(containerManager.getContainers())
                 // ViewModel may still hold a pre-destroy installing id; clear so cards
                 // show Launch / Terminal instead of a frozen progress bar.
@@ -555,7 +553,7 @@ internal fun MainActivity.performOnCreateSetup() {
                 welcomeContainer.visibility = View.GONE
                 tabLayout.visibility = View.VISIBLE
                 switchToHomeTab()
-                
+
                 // Hide other setup-related elements
                 btnPrimaryAction.visibility = View.GONE
                 progressBar.visibility = View.GONE
@@ -568,7 +566,7 @@ internal fun MainActivity.performOnCreateSetup() {
             welcomeContainer.visibility = View.GONE
             showNewContainerWizard(autoInstall = true)
         }
-        
+
         setupTerminalInput()
         startStatsPoller()
         setContent {

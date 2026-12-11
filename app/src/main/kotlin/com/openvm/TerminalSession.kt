@@ -262,8 +262,11 @@ class TerminalSession(
 
     fun writeMouseEvent(col: Int, row: Int, button: Int = 0, isRelease: Boolean = false, isMotion: Boolean = false) {
         val payload = synchronized(emulator) {
-            if (!emulator.isMouseReportingEnabled) null
-            else emulator.buildMouseEvent(col, row, button, isRelease, isMotion)
+            if (!emulator.isMouseReportingEnabled) {
+                null
+            } else {
+                emulator.buildMouseEvent(col, row, button, isRelease, isMotion)
+            }
         } ?: return
         write(payload)
     }
@@ -271,8 +274,11 @@ class TerminalSession(
     fun writeScrollSteps(steps: Int, col: Int = 1, row: Int = 1) {
         if (steps == 0) return
         val payload = synchronized(emulator) {
-            if (!emulator.shouldForwardScrollToApp) null
-            else emulator.buildScrollSequences(steps, col, row)
+            if (!emulator.shouldForwardScrollToApp) {
+                null
+            } else {
+                emulator.buildScrollSequences(steps, col, row)
+            }
         } ?: return
         if (payload.isNotEmpty()) write(payload)
     }
