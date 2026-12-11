@@ -1,7 +1,7 @@
 name: Build Turnip (DRI3)
 
 # Rebuilds lfdevs's Turnip with DRI3 kept on (see turnip/README.md) for each distro
-# family OpenVM installs, and uploads the tarballs to a turnip-<version>-pl<n> release.
+# family OpenVM installs, and uploads the tarballs to a turnip-<version>-ovm<n> release.
 
 on:
   workflow_dispatch:
@@ -14,8 +14,8 @@ on:
         description: Version part of asset names
         type: string
         default: 26.2.0-devel-20260709
-      pl_rev:
-        description: OpenVM build revision (pl<n>)
+      ovm_rev:
+        description: OpenVM build revision (ovm<n>)
         type: string
         default: "1"
       families:
@@ -71,7 +71,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     container: ${{ matrix.image }}
     env:
-      NAME: turnip_${{ inputs.mesa_version }}-pl${{ inputs.pl_rev }}_${{ matrix.family }}_arm64
+      NAME: turnip_${{ inputs.mesa_version }}-ovm${{ inputs.ovm_rev }}_${{ matrix.family }}_arm64
     steps:
       - name: Build dependencies (apt)
         if: matrix.pm == 'apt'
@@ -165,7 +165,7 @@ jobs:
       - name: Upload to release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: turnip-${{ inputs.mesa_version }}-pl${{ inputs.pl_rev }}
+          TAG: turnip-${{ inputs.mesa_version }}-ovm${{ inputs.ovm_rev }}
           SRC: ${{ inputs.lfdevs_tag }}
         run: |
           ls -la dl

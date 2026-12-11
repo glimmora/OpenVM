@@ -18,7 +18,7 @@ X socket. This directory rebuilds the same source with DRI3 kept on.
 Built by `.github/workflows/build-turnip.yml` on arm64 runners inside each distro's container
 (Debian trixie, Ubuntu noble / questing / resolute, Fedora 43 / 44, Void glibc). A run only adds
 assets: one already published is never replaced, since OpenVM pins each checksum.
-Releases are tagged `turnip-<mesa version>-pl<n>`; assets keep lfdevs's tarball layout
+Releases are tagged `turnip-<mesa version>-ovm<n>`; assets keep lfdevs's tarball layout
 (extract to `/`). License: MIT (Mesa).
 
 Measured on a OnePlus OPD2403 (Adreno 750), glmark2 with Zink, windowed / fullscreen:
