@@ -16,9 +16,6 @@ object FeatureGates {
     /** Full Experimental settings page and entry in global settings. */
     fun experimentalSettingsVisible(): Boolean = true
 
-    /** Experimental page is always accessible in this source tree. */
-    fun experimentalSettingsAccessible(isPremiumUser: Boolean): Boolean = true
-
     /**
      * Whether Wayland may be offered or launched.
      * Honors the Experimental toggle on debug and release.

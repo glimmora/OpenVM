@@ -35,7 +35,6 @@ class TelemetryConsentTest {
             "app_crash",
             "distro_crash",
             "permission_decision",
-            "premium_purchase",
             "diagnostics_opt_in",
             "diagnostics_opt_out",
             "dev_override_unlock"
@@ -77,7 +76,6 @@ class TelemetryConsentTest {
         assertTrue(TelemetryManager.lastPayloadKeys.contains("storage_free_mb"))
         assertTrue(TelemetryManager.lastPayloadKeys.contains("cpu_abi"))
         assertTrue(TelemetryManager.lastPayloadKeys.contains("cpu_cores"))
-        assertFalse(TelemetryManager.lastPayloadKeys.contains("is_premium"))
         assertFalse(TelemetryManager.lastPayloadKeys.contains("notification_permission"))
     }
 
@@ -92,7 +90,6 @@ class TelemetryConsentTest {
         assertEquals(TelemetryManager.EVENT_USER_FEEDBACK, TelemetryManager.lastTrackedEventType)
         assertTrue(TelemetryManager.lastPayloadKeys.contains("rating"))
         assertTrue(TelemetryManager.lastPayloadKeys.contains("message"))
-        assertFalse(TelemetryManager.lastPayloadKeys.contains("is_premium"))
         assertFalse(TelemetryManager.lastPayloadKeys.contains("total_ram_mb"))
         assertFalse(TelemetryManager.lastPayloadKeys.contains("cpu_abi"))
         assertFalse(TelemetryManager.lastPayloadKeys.contains("gles_version"))
@@ -111,7 +108,6 @@ class TelemetryConsentTest {
         assertTrue(diag.has("cpu_cores"))
         assertTrue(diag.has("os_build"))
         assertEquals("llvmpipe", diag.optString("gpu_driver_mode"))
-        assertFalse(diag.has("is_premium"))
         assertFalse(diag.has("notification_permission"))
     }
 

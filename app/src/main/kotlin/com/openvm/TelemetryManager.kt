@@ -15,25 +15,24 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Off-device reporting for OpenVM.
+ * On-device diagnostics bookkeeping for OpenVM.
  *
- * The app does **not** send automatic usage, session, purchase, or crash pings.
- * The only events posted to remote reporting are user-submitted [EVENT_CRASH_REPORT]
- * and [EVENT_USER_FEEDBACK]. Both include a small device envelope
- * (install id, app version, Android version, device model, distro if known).
- * Crash reports also attach RAM, storage, CPU, and GPU/SoC fields.
+ * By design OpenVM performs no remote reporting: no usage, session, or crash
+ * pings are sent, and no network connection is opened here. The only events
+ * handled are user-submitted [EVENT_CRASH_REPORT] and [EVENT_USER_FEEDBACK];
+ * their payloads are assembled on-device and stay on the device. Both
+ * include a small device envelope (install id, app version, Android version,
+ * device model, distro if known). Crash reports also attach RAM, storage,
+ * CPU, and GPU/SoC fields.
  *
  * Uncaught exceptions still queue a local pending report so the user can
- * choose Send on the next launch. Desktop deaths use [classifyDistroCrash]
- * only to decide whether to prompt — nothing is uploaded unless they send.
+ * review it on the next launch. Desktop deaths use [classifyDistroCrash]
+ * only to decide whether to prompt. Nothing ever leaves the device.
  */
 object TelemetryManager {
     private const val TAG = "TelemetryManager"
@@ -54,7 +53,6 @@ object TelemetryManager {
     const val DISTRO_REASON_BACKGROUND_NO_NOTIFICATION = "background_no_notification"
     const val DISTRO_REASON_BACKGROUND_WITH_NOTIFICATION = "background_with_notification"
 
-    private val executor = Executors.newSingleThreadExecutor()
     private var isCrashHandlerRegistered = false
     private val lifecycleRegistered = AtomicBoolean(false)
     /** Started activities in this process (UI in foreground when > 0). */
@@ -82,7 +80,9 @@ object TelemetryManager {
     }
 
     /**
-     * Only crash reports and feedback leave the device.
+     * True only for the two user-submitted event types ([EVENT_CRASH_REPORT],
+     * [EVENT_USER_FEEDBACK]); every other event type is dropped. Payloads for
+     * accepted events are still kept on-device only.
      * [context] is unused; kept so call sites can pass it uniformly.
      */
     internal fun shouldSendEvent(
@@ -104,8 +104,9 @@ object TelemetryManager {
     }
 
     /**
-     * Drops the local install id so the next report uses a new id.
-     * Does not delete rows already stored on the server.
+     * Drops the local install id so the next locally stored report uses a new
+     * id. The id never leaves the device, so there is nothing to remove
+     * anywhere else.
      */
     fun resetInstallIdentity(context: Context) {
         PreferenceManager.getDefaultSharedPreferences(context).edit()
@@ -367,8 +368,9 @@ object TelemetryManager {
     }
 
     /**
-     * POST a user-submitted event. Anything other than [EVENT_CRASH_REPORT]
-     * or [EVENT_USER_FEEDBACK] is dropped.
+     * Assemble a user-submitted event payload on the device. Anything other
+     * than [EVENT_CRASH_REPORT] or [EVENT_USER_FEEDBACK] is dropped. The
+     * built payload stays on-device; it is never transmitted.
      */
     fun trackEvent(
         context: Context,
@@ -427,6 +429,6 @@ object TelemetryManager {
         metaObj.keys().forEach { keys.add(it) }
         lastPayloadKeys = keys
 
-        Log.d(TAG, "Telemetry event ($eventType) skipped (remote reporting disabled in open-source)")
+        Log.d(TAG, "Telemetry event ($eventType) kept on-device (remote reporting disabled by design)")
     }
 }

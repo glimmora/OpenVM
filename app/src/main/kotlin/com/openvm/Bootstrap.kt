@@ -220,12 +220,6 @@ class Bootstrap(internal val context: Context) {
     // Detect architecture for correct downloads
     private val ABI = android.os.Build.SUPPORTED_ABIS[0]
 
-    private val REPO_OWNER = "sabamdarif"
-    private val REPO_NAME = "termux-desktop"
-    private val REPO_BRANCH_MAIN = "main"
-    private val REPO_SETUP_FILE_BRANCH = "setup-files"
-    private val REPO_SETUP_FILES_FOLDER = "setup-files"
-    private val REPO_RAW_URL = "https://raw.githubusercontent.com/sabamdarif/termux-desktop"
     private val MAX_DOWNLOAD_RETRIES = 5
     private val MAX_INSTALL_RETRIES = 5
     private val DOWNLOAD_TIMEOUT = 15

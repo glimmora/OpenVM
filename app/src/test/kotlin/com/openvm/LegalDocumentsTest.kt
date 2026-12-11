@@ -129,9 +129,7 @@ class LegalDocumentsTest {
             assertTrue("privacy policy should mention: $needle", text.contains(needle))
         }
         assertFalse(text.contains("opt-out ping"))
-        assertFalse(text.contains("Whether Premium is currently active"))
         assertFalse(text.contains("Google Play"))
-        assertFalse(text.contains("Play Billing"))
         assertFalse(text.contains("Supabase"))
         assertFalse(text.contains("Help improve OpenVM"))
         assertFalse(text.contains("Anonymous diagnostics"))
@@ -143,7 +141,7 @@ class LegalDocumentsTest {
         listOf(
             "rootless",
             "GPL-2.0",
-            "does not sell subscriptions or in-app purchases",
+            "OpenVM is free software: no ads, no tracking",
             "does not send automatic usage or crash analytics",
             "OpenVM Backup",
             LegalDocuments.CONTACT_URL,
@@ -156,7 +154,6 @@ class LegalDocumentsTest {
         }
         assertFalse(text.contains("Anonymous diagnostics turn on"))
         assertFalse(text.contains("Google Play"))
-        assertFalse(text.contains("Play Billing"))
         assertTrue(text.contains("• "))
     }
 
