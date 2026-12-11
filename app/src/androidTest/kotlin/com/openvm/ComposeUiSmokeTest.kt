@@ -115,7 +115,7 @@ class ComposeUiSmokeTest {
         }
         composeRule.onNodeWithText("Experimental settings").assertIsDisplayed()
         composeRule.onNodeWithText("THANKS").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("tawc (Wayland)").assertIsDisplayed()
-        composeRule.onNodeWithText("tawc / tawcroot (Systrap Runtime)").assertIsDisplayed()
+        composeRule.onNodeWithText("tawc (Wayland)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("tawc / tawcroot (Systrap Runtime)").performScrollTo().assertIsDisplayed()
     }
 }

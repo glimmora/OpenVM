@@ -1,5 +1,5 @@
 # Android CI — fast path: preinstalled runner SDK + gradle/actions caching, zero local builds required.
-# Pipeline: test (604 JVM/Robolectric unit tests + Android lint) -> build (:app & :display assembleDebug,
+# Pipeline: test (596 JVM/Robolectric unit tests + Android lint) -> build (:app & :display assembleDebug,
 # incl. CMake for display and app terminal.cpp) -> auto-fix (ktlint --format commit to main only).
 # The auto-fix commit uses [skip ci] and is pushed with GITHUB_TOKEN, so it can never re-trigger CI (no loops).
 name: "Android CI"
@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,7 +67,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -100,7 +100,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
