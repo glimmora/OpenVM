@@ -1,6 +1,10 @@
 package com.openvm
 
 import android.preference.PreferenceManager
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -44,8 +48,11 @@ class MainActivitySmokeTest {
             homeChromeVisible()
         }
         if (!homeChromeVisible()) {
-            // Diagnostics for CI: full compose semantics tree in logcat.
-            runCatching { composeRule.onRoot().printToLog("OpenVMSmoke", maxDepth = 60) }
+            // Diagnostics for CI: compose semantics tree + classic view hierarchy.
+            composeRule.onRoot().printToLog("OpenVMSmoke")
+            composeRule.runOnIdle {
+                dumpViews(composeRule.activity.window.decorView, 0)
+            }
         }
         assert(homeChromeVisible()) {
             "Expected home CTA or OpenVM chrome after launch"
@@ -62,4 +69,18 @@ class MainActivitySmokeTest {
             runCatching {
                 composeRule.onNodeWithText("OpenVM", substring = true).assertExists()
             }.isSuccess
+
+    private fun dumpViews(view: View, depth: Int) {
+        val text = (view as? TextView)?.text?.toString().orEmpty()
+        Log.d("OpenVMSmokeViews", buildString {
+            repeat(depth) { append("  ") }
+            append(view.javaClass.simpleName)
+            if (text.isNotBlank()) append(" [").append(text.take(60)).append(']')
+        })
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                dumpViews(view.getChildAt(i), depth + 1)
+            }
+        }
+    }
 }
