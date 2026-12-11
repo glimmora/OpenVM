@@ -29,7 +29,11 @@ android {
         
         val overrideVersionCode = localProperties.getProperty("VERSION_CODE")?.toIntOrNull()
         versionCode = overrideVersionCode ?: gitCommitCount
-        versionName = "1.0.$versionCode"
+        // CI release builds export OPENVM_VERSION_NAME (the v* tag name) so the APK's
+        // embedded version matches the tagged release; other builds keep the rolling
+        // 1.0.<commit count>. versionCode always stays commit-count-based.
+        val envVersionName = System.getenv("OPENVM_VERSION_NAME")?.takeIf { it.isNotBlank() }
+        versionName = envVersionName ?: "1.0.$versionCode"
         
         ndk {
             // arm64-v8a is the production ABI (all prebuilt runtime engines are arm64).
