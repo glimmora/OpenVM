@@ -298,7 +298,23 @@ jobs:
           refresh_rootfs() {
             local distro="$1" rootfs="$2" ver_id
             case "$distro" in
-              debian|ubuntu|kali|parrot)
+              parrot)
+                # The parrotsec/core:5-arm64 docker image ships a 2023 keyring that
+                # lacks the current signing key (NO_PUBKEY 7A8286AF0E81EE4A) —
+                # install the current parrot-archive-keyring from the repo first.
+                sudo mkdir -p "$rootfs/var/cache/apt/archives/partial" "$rootfs/tmp"
+                curl -fsSL --retry 3 -o "$WORK/parrot-keyring.deb" \
+                  "https://deb.parrot.sh/parrot/pool/main/p/parrot-archive-keyring/parrot-archive-keyring_2024.12_all.deb"
+                sudo cp "$WORK/parrot-keyring.deb" "$rootfs/tmp/parrot-keyring.deb"
+                guest "$rootfs" "dpkg -i /tmp/parrot-keyring.deb" || true
+                guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
+                  || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
+                guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends" \
+                  || guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends"
+                ;;
+              debian|ubuntu|kali)
                 sudo mkdir -p "$rootfs/var/cache/apt/archives/partial"
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
@@ -310,11 +326,12 @@ jobs:
               alpine)
                 # Enable main+community for this Alpine release (xfce4 & friends live
                 # in community). v<MAJOR.MINOR> for the whole series.
+                # sudo tee: the rootfs is root-owned (extracted as root).
                 sudo mkdir -p "$rootfs/var/cache/apk"
                 ver_id="$( ( . "$rootfs/etc/os-release" >/dev/null 2>&1; echo "${VERSION_ID:-}" ) | cut -d. -f1,2 )"
                 [ -n "$ver_id" ] || { echo "::error::cannot detect Alpine version from $rootfs/etc/os-release"; return 1; }
                 printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
-                  "$ver_id" "$ver_id" > "$rootfs/etc/apk/repositories"
+                  "$ver_id" "$ver_id" | sudo tee "$rootfs/etc/apk/repositories" >/dev/null
                 guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
                 guest "$rootfs" "apk upgrade --no-interactive" \
                   || guest "$rootfs" "apk upgrade --no-interactive"
@@ -337,7 +354,11 @@ jobs:
               manjaro)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
-                guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman -Su --noconfirm" \
+                # refresh the keyring AND locally re-sign the packager keys:
+                # the tarball's trustdb marks ARM packager signatures
+                # (e.g. mesa) as "marginal trust" otherwise.
+                guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman-key --populate manjaro" || true
+                guest "$rootfs" "pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               void)
@@ -467,8 +488,27 @@ jobs:
                 esac
                 guest "$rootfs" "xbps-install -Sy $base $core"
                 ;;
-              opensuse|opensuse-tumbleweed)
+              opensuse)
                 base="dbus-1-x11 glibc-locale dejavu-fonts"
+                case "$desktop" in
+                  xfce)     core="xfce4-session xfconf xfwm4 xfce4-panel xfce4-terminal";;
+                  mate)     core="mate-session-manager mate-terminal";;
+                  lxqt)     core="lxqt-desktop";;
+                  kde)      core="plasma-workspace konsole";;
+                  cinnamon) core="cinnamon cinnamon-session";;
+                  icewm)    core="icewm";;
+                  i3)       core="i3 i3status i3lock";;
+                  openbox)  core="openbox";;
+                  lxde)     core="patterns-openSUSE-lxde";;
+                esac
+                guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
+                guest "$rootfs" "zypper --non-interactive install --no-recommends $base $core"
+                ;;
+              opensuse-tumbleweed)
+                # TW dropped the dbus-1-x11 subpackage (dbus-launch moved into
+                # the base/broker packages) — install dbus-1 and let zypper
+                # resolve the right X11 dbus provider for the session.
+                base="dbus-1 glibc-locale dejavu-fonts"
                 case "$desktop" in
                   xfce)     core="xfce4-session xfconf xfwm4 xfce4-panel xfce4-terminal";;
                   mate)     core="mate-session-manager mate-terminal";;
@@ -574,7 +614,7 @@ jobs:
             if [ "$distro" = "kali" ] && [ ! -s "$rootfs/etc/apt/sources.list" ] \
                && [ ! -e "$rootfs/etc/apt/sources.list.d/kali.sources" ]; then
               printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
-                > "$rootfs/etc/apt/sources.list"
+                | sudo tee "$rootfs/etc/apt/sources.list" >/dev/null
             fi
             refresh_rootfs "$distro" "$rootfs"
 
