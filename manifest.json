@@ -138,16 +138,16 @@
     },
     {
       "id": "alpine-xfce",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-alpine-xfce-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-alpine-xfce-aarch64-1.0.0.tar.gz",
-      "sha256": "8050e09142ce98c8c5de8cfdd535011892271bf3a2ab332cc212170fabc20f23",
-      "size_bytes": 242669522,
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-alpine-xfce-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-alpine-xfce-aarch64-1.0.1.tar.gz",
+      "sha256": "cce5b24bfbb3179cbc7aaeaa6345a6ef48100b4d2f7756bd5fdeb6788cd5b41b",
+      "size_bytes": 243073656,
       "arch": "aarch64",
       "distro": "alpine",
       "desktop": "xfce",
-      "notes": "alpine xfce (automated public build)"
+      "notes": "alpine xfce \u2014 Alpine Linux v3.25 (automated public build)"
     },
     {
       "id": "archlinux-minimal",
@@ -293,5 +293,5 @@
       "notes": "void xfce \u2014 Void Linux (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:40:59Z"
+  "updated_at": "2026-12-12T03:45:29Z"
 }
