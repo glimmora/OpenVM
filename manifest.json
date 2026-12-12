@@ -7,6 +7,19 @@
   "hidden_combos": [],
   "images": [
     {
+      "id": "debian-mate",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-debian-mate-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-mate-aarch64-1.0.0.tar.gz",
+      "sha256": "ea5c5ae763e13b72c3933d7d5d046d9af956fbb5e4dfd95f54f8254fc489779f",
+      "size_bytes": 368602409,
+      "arch": "aarch64",
+      "distro": "debian",
+      "desktop": "mate",
+      "notes": "debian mate (automated public build)"
+    },
+    {
       "id": "debian-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -59,5 +72,5 @@
       "notes": "alpine xfce (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T02:05:01Z"
+  "updated_at": "2026-12-12T02:05:47Z"
 }
