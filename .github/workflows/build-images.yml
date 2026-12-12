@@ -225,8 +225,10 @@ jobs:
             local distro="$1" rootfs="$2" url tarball rel cid
             rm -rf "$rootfs"; mkdir -p "$rootfs"
             if [ "$distro" = "gentoo" ]; then
+              # The pointer file is PGP-clearsigned; only the stage3 path line
+              # matches ^<timestamp>/ (the armored block does not).
               rel="$(curl -fsSL --retry 3 "$GENTOO_AUTOBUILDS/latest-stage3-arm64-openrc.txt" \
-                     | grep -v '^#' | awk 'NF{print $1; exit}')" \
+                     | grep -E '^[0-9]{8}T[0-9]{6}Z/' | awk 'NF{print $1; exit}')" \
                 || rel=""
               if [ -z "$rel" ]; then echo "::error::gentoo: cannot resolve latest stage3 pointer"; return 1; fi
               url="$GENTOO_AUTOBUILDS/$rel"
@@ -313,14 +315,16 @@ jobs:
                 # current Parrot mirrors fail TLS verification. Refresh
                 # ca-certificates ONCE with peer verification off (packages are
                 # still GPG + hash verified), everything after runs verified.
+                # --force-confdef/confold: the huge distro jump triggers dpkg
+                # conffile prompts (bash.bashrc) that die on EOF stdin.
                 guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false install -y --no-install-recommends ca-certificates" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y --no-install-recommends ca-certificates" \
                   || guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false install -y --no-install-recommends ca-certificates"
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y --no-install-recommends ca-certificates"
                 guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade -y --no-install-recommends" \
                   || guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends"
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade -y --no-install-recommends"
                 ;;
               debian|ubuntu|kali)
                 sudo mkdir -p "$rootfs/var/cache/apt/archives/partial"
@@ -362,13 +366,14 @@ jobs:
               manjaro)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
-                # Manjaro ARM packages are signed by ARM packager keys that live
-                # in the manjaro-ARM keyring (the mesa packager key is not in
-                # the x86 manjaro keyring) — refresh BOTH keyrings and locally
-                # re-sign their trusted keys, else signatures show up as
-                # "marginal trust" and the transaction aborts.
+                # The pd tarball predates the Manjaro Build Server key
+                # (1F358118A07ACF57, added 2024-03) that signs the ARM repo
+                # packages (e.g. mesa). pacman auto-imports it from the repo
+                # DB with --noconfirm, but imported keys are only marginal
+                # trust — locally sign it, then everything verifies.
                 guest "$rootfs" "pacman -Sy --noconfirm manjaro-arm-keyring manjaro-keyring && pacman-key --populate manjaro-arm manjaro" \
                   || guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman-key --populate manjaro" || true
+                guest "$rootfs" "pacman-key --lsign-key 1F358118A07ACF57" || true
                 guest "$rootfs" "pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
