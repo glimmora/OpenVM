@@ -44,7 +44,20 @@
       "distro": "kali",
       "desktop": "xfce",
       "notes": "kali xfce (automated public build)"
+    },
+    {
+      "id": "alpine-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-alpine-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-alpine-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "8050e09142ce98c8c5de8cfdd535011892271bf3a2ab332cc212170fabc20f23",
+      "size_bytes": 242669522,
+      "arch": "aarch64",
+      "distro": "alpine",
+      "desktop": "xfce",
+      "notes": "alpine xfce (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T02:01:24Z"
+  "updated_at": "2026-12-12T02:05:01Z"
 }
