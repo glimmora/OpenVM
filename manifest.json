@@ -345,6 +345,19 @@
       "notes": "openeuler minimal \u2014 openEuler 24.03 (LTS-SP4) (automated public build)"
     },
     {
+      "id": "trisquel-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-trisquel-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-trisquel-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "151e061bb8b97b6b05cf6305a876449e18dd79432e0959c3db2de973e4c9d56c",
+      "size_bytes": 95057060,
+      "arch": "aarch64",
+      "distro": "trisquel",
+      "desktop": "minimal",
+      "notes": "trisquel minimal \u2014 Trisquel GNU/Linux Aramo (11.0.1) (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -436,5 +449,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T05:17:56Z"
+  "updated_at": "2026-12-12T05:17:58Z"
 }
