@@ -304,7 +304,20 @@
       "distro": "void",
       "desktop": "xfce",
       "notes": "void xfce \u2014 Void Linux (automated public build)"
+    },
+    {
+      "id": "opensuse-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-opensuse-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-opensuse-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "f0b0140ba98b609ccf24d9bf6aa31d12fbdf4e8efc11f13e7acf9b4a6250d557",
+      "size_bytes": 490747465,
+      "arch": "aarch64",
+      "distro": "opensuse",
+      "desktop": "xfce",
+      "notes": "opensuse xfce \u2014 openSUSE Leap 16.1 (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:47:04Z"
+  "updated_at": "2026-12-12T03:48:28Z"
 }
