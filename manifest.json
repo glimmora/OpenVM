@@ -462,6 +462,19 @@
       "notes": "devuan minimal \u2014 Devuan GNU/Linux 6 (excalibur) (automated public build)"
     },
     {
+      "id": "photon-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-photon-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-photon-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "7de142b9af69672316e34d1bb35fd96d0e657cf28b9ead8785747d234743a795",
+      "size_bytes": 18691629,
+      "arch": "aarch64",
+      "distro": "photon",
+      "desktop": "minimal",
+      "notes": "photon minimal \u2014 VMware Photon OS/Linux (automated public build)"
+    },
+    {
       "id": "trisquel-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -618,5 +631,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T08:46:15Z"
+  "updated_at": "2026-12-12T08:46:17Z"
 }
