@@ -28,6 +28,7 @@ val DistroFedora = Color(0xFF3C6EB4)
 val DistroOpenSuse = Color(0xFF73BA25)
 val DistroVoid = Color(0xFF478061)
 val DistroArtix = Color(0xFF10A0CC)
+
 // v2 catalog expansion (2026-12): brand accents for the added distros.
 val DistroManjaro = Color(0xFF35BF5C)
 val DistroTumbleweed = Color(0xFF73BA25)
