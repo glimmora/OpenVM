@@ -455,6 +455,23 @@ jobs:
                 || { echo "::error::nixos-full: downloaded file is not xz (magic '$magic' — decoy/blocked?)"; return 1; }
               sudo tar -xf "$tarball" -C "$rootfs" \
                 --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
+              # /sbin/init in this tarball is the ACTIVATION SCRIPT (not a
+              # store symlink); its `systemConfig=` line names the system
+              # closure. Wire the boot-time profile symlinks HERE, in fetch —
+              # enter_rootfs() mounts a tmpfs on /run, so anything created
+              # there during refresh_rootfs() is discarded at umount time.
+              topinit="$(sudo grep -aoE '/nix/store/[a-z0-9]+-nixos-system-[^[:space:]]*' \
+                "$rootfs/sbin/init" | head -1 || true)"
+              case "$topinit" in
+                /nix/store/*nixos-system*)
+                  sudo mkdir -p "$rootfs/run" "$rootfs/nix/var/nix/profiles"
+                  sudo ln -sfn "$topinit" "$rootfs/run/current-system"
+                  sudo ln -sfn "$topinit" "$rootfs/nix/var/nix/profiles/system"
+                  ;;
+                *)
+                  echo "::warning::nixos-full: no systemConfig= found in /sbin/init — current-system/profiles stay unset"
+                  ;;
+              esac
             elif [ -n "${OCI_IMAGE[$distro]:-}" ]; then
               local img="${OCI_IMAGE[$distro]}" pulled
               command -v docker >/dev/null 2>&1 \
@@ -642,20 +659,19 @@ jobs:
                 ;;
               nixos-full)
                 # The LXC container tarball is built for an init-managed boot:
-                # /bin/sh, /run/current-system and the system profile link are
-                # created by the init/activate machinery at BOOT, the store DB
-                # is registered by the register-nix-paths service and
-                # /etc/os-release ships EMPTY (activation writes it) — recreate
-                # all of that statically here, mirroring the nixos handling.
+                # /bin/sh and /etc/os-release need static reconstruction (the
+                # activation machinery that would create them only runs on a
+                # real systemd boot), the store DB is registered by the
+                # register-nix-paths service, and the toplevel profile symlinks
+                # are wired in fetch_rootfs (before the /run tmpfs mounts).
                 bashguest=""
                 for b in "$rootfs"/nix/store/*-bash-*/bin/bash; do
                   [ -e "$b" ] && { bashguest="${b#"$rootfs"}"; break; }
                 done
                 [ -n "$bashguest" ] \
                   || { echo "::error::nixos-full: no bash found under /nix/store"; return 1; }
-                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/run" \
-                  "$rootfs/nix/var/nix/profiles" "$rootfs/etc/profile.d" \
-                  "$rootfs/root/.config/nixpkgs" "$rootfs/tmp"
+                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" \
+                  "$rootfs/etc/profile.d" "$rootfs/root/.config/nixpkgs" "$rootfs/tmp"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
                 envguest=""
@@ -663,20 +679,6 @@ jobs:
                   [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
                 done
                 [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
-                # /sbin/init in this tarball is the ACTIVATION SCRIPT (not a
-                # store symlink); its `systemConfig=` line names the system
-                # closure — use it for the boot-time profile symlinks.
-                toplevel="$(sudo grep -aoE '/nix/store/[a-z0-9]+-nixos-system-[^[:space:]]*' \
-                  "$rootfs/sbin/init" | head -1 || true)"
-                case "$toplevel" in
-                  /nix/store/*nixos-system*)
-                    sudo ln -sfn "$toplevel" "$rootfs/run/current-system"
-                    sudo ln -sfn "$toplevel" "$rootfs/nix/var/nix/profiles/system"
-                    ;;
-                  *)
-                    echo "::warning::nixos-full: no systemConfig= found in /sbin/init — leaving current-system unset"
-                    ;;
-                esac
                 # /etc/os-release ships as a symlink to a dedicated *-etc-os-release
                 # store path — resolvable inside the container, but NOT for
                 # host-side readers (the runner's os-pretty step, and the app's
@@ -694,13 +696,16 @@ jobs:
                   echo "::warning::nixos-full: no *-etc-os-release store path — leaving the stub"
                 fi
                 # login-shell skeleton (the tarball ships no /etc/profile): PATH
-                # over the system sw, the root profile and nix-env profiles.
+                # over the system sw through /nix/var/nix/profiles/system (the
+                # symlink fetch_rootfs() wired BEFORE the /run tmpfs mounted —
+                # /run/current-system also resolves, this is just the durable
+                # canonical path), plus the root and nix-env profiles.
                 printf '%s\n' \
                   '# /etc/profile: synthesized by the OpenVM image builder' \
                   'for s in /etc/profile.d/*.sh; do [ -r "$s" ] && . "$s"; done' \
                   | sudo tee "$rootfs/etc/profile" >/dev/null
                 printf '%s\n' \
-                  'export PATH="/run/current-system/sw/bin:/nix/var/nix/profiles/per-user/root/profile/bin:/root/.nix-profile/bin:$PATH"' \
+                  'export PATH="/nix/var/nix/profiles/system/sw/bin:/nix/var/nix/profiles/per-user/root/profile/bin:/root/.nix-profile/bin:$PATH"' \
                   'export NIX_PATH="/nix/var/nix/profiles/per-user/root/channels"' \
                   'export NIX_SSL_CERT_FILE="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
                   'export HOME="/root"' \
