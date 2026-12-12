@@ -213,7 +213,20 @@
       "distro": "opensuse",
       "desktop": "minimal",
       "notes": "opensuse minimal \u2014 openSUSE Leap 16.1 (automated public build)"
+    },
+    {
+      "id": "artix-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-artix-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-artix-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "088be93d880c52f142e3536d6978ed7ba1dd90836d233f76c934c8898a59d22c",
+      "size_bytes": 238473118,
+      "arch": "aarch64",
+      "distro": "artix",
+      "desktop": "minimal",
+      "notes": "artix minimal \u2014 Artix Linux (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:33:58Z"
+  "updated_at": "2026-12-12T03:35:47Z"
 }
