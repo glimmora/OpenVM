@@ -675,8 +675,13 @@ jobs:
                     # the shipped /etc/os-release is EMPTY (0 bytes) — the real
                     # one lives in the system closure; copy it so os-pretty,
                     # distro detection and guest tooling all read NixOS 26.11.
-                    if [ -s "$rootfs/run/current-system/etc/os-release" ]; then
-                      sudo cp -L "$rootfs/run/current-system/etc/os-release" "$rootfs/etc/os-release"
+                    # NOTE: access the closure through "$rootfs$toplevel" — the
+                    # run/current-system symlink targets /nix/store/... which
+                    # only resolves INSIDE the container, not on the runner.
+                    if [ -s "$rootfs$toplevel/etc/os-release" ]; then
+                      sudo cp "$rootfs$toplevel/etc/os-release" "$rootfs/etc/os-release"
+                    else
+                      echo "::warning::nixos-full: no os-release in the system closure — leaving the empty stub"
                     fi
                     ;;
                   *)
