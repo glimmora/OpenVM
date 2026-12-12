@@ -488,19 +488,6 @@
       "notes": "opensuse xfce \u2014 openSUSE Leap 16.1 (automated public build)"
     },
     {
-      "id": "trisquel-xfce",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-trisquel-xfce-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-trisquel-xfce-aarch64-1.0.0.tar.gz",
-      "sha256": "0b027b8d12a76081e52f35699e31707bd51917218acef0372179f5f404a59314",
-      "size_bytes": 147313611,
-      "arch": "aarch64",
-      "distro": "trisquel",
-      "desktop": "xfce",
-      "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Aramo (11.0.1) (automated public build)"
-    },
-    {
       "id": "deepin-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -512,6 +499,19 @@
       "distro": "deepin",
       "desktop": "xfce",
       "notes": "deepin xfce \u2014 Deepin 23.1 (automated public build)"
+    },
+    {
+      "id": "trisquel-xfce",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-trisquel-xfce-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-trisquel-xfce-aarch64-1.0.1.tar.gz",
+      "sha256": "31d75bfa095b0d6be92d7028011f30eae7972d8cf18b15e6805059b151648ef0",
+      "size_bytes": 808371591,
+      "arch": "aarch64",
+      "distro": "trisquel",
+      "desktop": "xfce",
+      "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     },
     {
       "id": "parrot-minimal",
@@ -553,5 +553,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:33:39Z"
+  "updated_at": "2026-12-12T07:34:47Z"
 }
