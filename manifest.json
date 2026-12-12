@@ -306,6 +306,19 @@
       "notes": "chimera minimal \u2014 Chimera Linux (automated public build)"
     },
     {
+      "id": "amazonlinux-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-amazonlinux-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-amazonlinux-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "aa915ec844ba89dcea5849e8e370fd633bfb2c03e2187c51079fecccfbbe3ecc",
+      "size_bytes": 52910554,
+      "arch": "aarch64",
+      "distro": "amazonlinux",
+      "desktop": "minimal",
+      "notes": "amazonlinux minimal \u2014 Amazon Linux 2023.12.20261209 (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -384,5 +397,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T05:16:18Z"
+  "updated_at": "2026-12-12T05:16:28Z"
 }
