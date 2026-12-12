@@ -31,7 +31,20 @@
       "distro": "ubuntu",
       "desktop": "xfce",
       "notes": "ubuntu xfce (automated public build)"
+    },
+    {
+      "id": "kali-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-kali-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-kali-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "a03c7f414b6535f1f7b50c299f48fb7d03ad7addfe8aeeb25d8623883850f109",
+      "size_bytes": 368427895,
+      "arch": "aarch64",
+      "distro": "kali",
+      "desktop": "xfce",
+      "notes": "kali xfce (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T02:00:49Z"
+  "updated_at": "2026-12-12T02:01:24Z"
 }
