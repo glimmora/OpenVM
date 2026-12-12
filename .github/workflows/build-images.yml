@@ -348,6 +348,12 @@ jobs:
                 ;;
               fedora|rocky|alma)
                 sudo mkdir -p "$rootfs/var/cache/dnf" "$rootfs/var/cache/libdnf5"
+                # proot-distro tarballs ship excludepkgs (e.g. "*selinux* filesystem")
+                # that break full upgrades in our chroot (libsemanage needs libselinux)
+                # — neutralize the exclusions for CI builds.
+                if [ -f "$rootfs/etc/dnf/dnf.conf" ]; then
+                  sudo sed -i -E 's/^[[:space:]]*excludepkgs[[:space:]]*=.*/#& (disabled for CI chroot builds)/' "$rootfs/etc/dnf/dnf.conf"
+                fi
                 # EL10 packages (e.g. pam) still ship legacy /var/run paths;
                 # rpm's cpio refuses to unpack THROUGH a symlink ("Unsafe
                 # symlink") — swap /var/run for a real dir while rpm runs,
