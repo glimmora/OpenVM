@@ -163,6 +163,19 @@
       "notes": "archlinux minimal \u2014 Arch Linux ARM (automated public build)"
     },
     {
+      "id": "archlinux-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-archlinux-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-archlinux-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "34a10d83d8d637574ce63fd23e60070cb10797b9297da50071c426d1ede35c75",
+      "size_bytes": 448537364,
+      "arch": "aarch64",
+      "distro": "archlinux",
+      "desktop": "xfce",
+      "notes": "archlinux xfce \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "manjaro-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -254,5 +267,5 @@
       "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:39:22Z"
+  "updated_at": "2026-12-12T03:39:34Z"
 }
