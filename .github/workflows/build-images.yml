@@ -643,10 +643,10 @@ jobs:
               nixos-full)
                 # The LXC container tarball is built for an init-managed boot:
                 # /bin/sh, /run/current-system and the system profile link are
-                # created by the init/activate machinery at BOOT, and the
-                # store DB is registered by the register-nix-paths service —
-                # recreate all of that statically here. /etc/os-release is a
-                # REAL NixOS 26.11 (Zokor) one: no synthesis needed.
+                # created by the init/activate machinery at BOOT, the store DB
+                # is registered by the register-nix-paths service and
+                # /etc/os-release ships EMPTY (activation writes it) — recreate
+                # all of that statically here, mirroring the nixos handling.
                 bashguest=""
                 for b in "$rootfs"/nix/store/*-bash-*/bin/bash; do
                   [ -e "$b" ] && { bashguest="${b#"$rootfs"}"; break; }
@@ -654,7 +654,8 @@ jobs:
                 [ -n "$bashguest" ] \
                   || { echo "::error::nixos-full: no bash found under /nix/store"; return 1; }
                 sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/run" \
-                  "$rootfs/nix/var/nix/profiles"
+                  "$rootfs/nix/var/nix/profiles" "$rootfs/etc/profile.d" \
+                  "$rootfs/root/.config/nixpkgs" "$rootfs/tmp"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
                 envguest=""
@@ -662,22 +663,50 @@ jobs:
                   [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
                 done
                 [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
-                inittgt="$(sudo readlink "$rootfs/sbin/init" || true)"
-                case "$inittgt" in
-                  /nix/store/*/init)
-                    toplevel="${inittgt%/init}"
+                # /sbin/init in this tarball is the ACTIVATION SCRIPT (not a
+                # store symlink); its `systemConfig=` line names the system
+                # closure — use it for the boot-time profile symlinks.
+                toplevel="$(sudo grep -aoE '/nix/store/[a-z0-9]+-nixos-system-[^[:space:]]*' \
+                  "$rootfs/sbin/init" | head -1 || true)"
+                case "$toplevel" in
+                  /nix/store/*nixos-system*)
                     sudo ln -sfn "$toplevel" "$rootfs/run/current-system"
                     sudo ln -sfn "$toplevel" "$rootfs/nix/var/nix/profiles/system"
+                    # the shipped /etc/os-release is EMPTY (0 bytes) — the real
+                    # one lives in the system closure; copy it so os-pretty,
+                    # distro detection and guest tooling all read NixOS 26.11.
+                    if [ -s "$rootfs/run/current-system/etc/os-release" ]; then
+                      sudo cp -L "$rootfs/run/current-system/etc/os-release" "$rootfs/etc/os-release"
+                    fi
                     ;;
                   *)
-                    echo "::warning::nixos-full: unexpected /sbin/init target '$inittgt' — leaving current-system unset"
+                    echo "::warning::nixos-full: no systemConfig= found in /sbin/init — leaving current-system unset"
                     ;;
                 esac
+                # login-shell skeleton (the tarball ships no /etc/profile): PATH
+                # over the system sw, the root profile and nix-env profiles.
+                printf '%s\n' \
+                  '# /etc/profile: synthesized by the OpenVM image builder' \
+                  'for s in /etc/profile.d/*.sh; do [ -r "$s" ] && . "$s"; done' \
+                  | sudo tee "$rootfs/etc/profile" >/dev/null
+                printf '%s\n' \
+                  'export PATH="/run/current-system/sw/bin:/nix/var/nix/profiles/per-user/root/profile/bin:/root/.nix-profile/bin:$PATH"' \
+                  'export NIX_PATH="/nix/var/nix/profiles/per-user/root/channels"' \
+                  'export NIX_SSL_CERT_FILE="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
+                  'export HOME="/root"' \
+                  | sudo tee "$rootfs/etc/profile.d/openvm-nixos-full.sh" >/dev/null
+                printf '%s\n' '[ -r /etc/profile.d/openvm-nixos-full.sh ] && . /etc/profile.d/openvm-nixos-full.sh' \
+                  | sudo tee "$rootfs/root/.bashrc" >/dev/null
                 # register the store DB the way the register-nix-paths boot
                 # service would (nix-env/nix-store need the DB at runtime).
-                nixstore="$(echo "$rootfs"/nix/store/*-nix-2.*/bin/nix-store | head -1)"
-                if [ -e "$nixstore" ] && [ -f "$rootfs/nix-path-registration" ]; then
-                  guest "$rootfs" "${nixstore#"$rootfs"} --load-db < /nix-path-registration" \
+                # NOTE: the closure carries SEVERAL nix-2.* store paths —
+                # take the first EXISTING one, never a multi-path glob string.
+                nixguest=""
+                for n in "$rootfs"/nix/store/*-nix-2.*/bin/nix-store; do
+                  [ -e "$n" ] && { nixguest="${n#"$rootfs"}"; break; }
+                done
+                if [ -n "$nixguest" ] && [ -f "$rootfs/nix-path-registration" ]; then
+                  guest "$rootfs" "$nixguest --load-db < /nix-path-registration" \
                     || echo "::warning::nixos-full: nix-store --load-db failed — the DB rebuilds lazily"
                 else
                   echo "::warning::nixos-full: nix-store or nix-path-registration missing — skipping store DB registration"
