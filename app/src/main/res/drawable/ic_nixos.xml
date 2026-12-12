@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NixOS: stylized six-arm lambda snowflake in two-tone Nix blue -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#5277C3"
+        android:pathData="M 8.1,12.22 L 12.97,20.66 L 10.74,20.68 L 9.43,18.41 L 8.12,20.67 L 7.01,20.67 L 6.44,19.68 L 8.31,16.47 L 6.98,14.17 Z M 13.76,8.52 L 4.01,8.52 L 5.12,6.57 L 7.73,6.57 L 6.43,4.31 L 6.99,3.35 L 8.13,3.35 L 9.97,6.57 L 12.63,6.57 Z M 14.14,15.27 L 19.01,6.83 L 20.15,8.76 L 18.84,11.02 L 21.44,11.02 L 22,11.99 L 21.43,12.97 L 17.72,12.96 L 16.38,15.26 Z" />
+    <path
+        android:fillColor="#7EBAE4"
+        android:pathData="M 9.86,8.73 L 4.99,17.17 L 3.85,15.24 L 5.16,12.98 L 2.56,12.98 L 2,12.01 L 2.57,11.03 L 6.28,11.04 L 7.62,8.74 Z M 15.9,11.78 L 11.03,3.34 L 13.26,3.32 L 14.57,5.59 L 15.88,3.33 L 16.99,3.33 L 17.56,4.32 L 15.69,7.53 L 17.02,9.83 Z M 10.24,15.48 L 19.99,15.48 L 18.88,17.43 L 16.27,17.43 L 17.57,19.69 L 17.01,20.65 L 15.87,20.65 L 14.03,17.43 L 11.37,17.43 Z" />
+</vector>

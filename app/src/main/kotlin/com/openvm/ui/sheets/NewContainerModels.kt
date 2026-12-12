@@ -26,9 +26,12 @@ internal data class DEOption(
 /**
  * Canonical distro order for the new-environment picker:
  * Alpine | Debian first, then other published distros.
- * The v2 catalog expansion (2026-12) adds manjaro, openSUSE Tumbleweed,
- * Rocky, Alma, Parrot and Gentoo; they surface in the catalog picker as
- * soon as their images appear in manifest.json.
+ * The v2 catalog expansion (2026-12) added manjaro, openSUSE Tumbleweed,
+ * Rocky, Alma, Parrot and Gentoo.
+ * The v6 picker expansion (2026-12) completes the catalog grid: every distro
+ * with a published golden image in manifest.json now has a picker card —
+ * opensuse/void/artix were promoted from the coming-soon preview row, and 21
+ * new cards (v3–v5 image waves) were added below with per-brand vector icons.
  */
 internal val distros = listOf(
     DistroOption("alpine", "Alpine", "Lightweight", R.drawable.ic_alpine, DistroAlpine),
@@ -43,6 +46,32 @@ internal val distros = listOf(
     DistroOption("alma", "AlmaLinux", "RHEL • Stable", R.drawable.ic_alma, DistroAlma),
     DistroOption("parrot", "Parrot Security", "Debian • Pentest", R.drawable.ic_parrot, DistroParrot),
     DistroOption("gentoo", "Gentoo", "Source-based", R.drawable.ic_gentoo, DistroGentoo),
+    // promoted from the coming-soon preview row (images published in v1.0.0)
+    DistroOption("opensuse", "openSUSE", "zypper • Leap", R.drawable.ic_opensuse, DistroOpenSuse),
+    DistroOption("void", "Void Linux", "xbps • Light", R.drawable.ic_void, DistroVoid),
+    DistroOption("artix", "Artix", "Arch • no systemd", R.drawable.ic_artix, DistroArtix),
+    // v3–v5 image waves: new cards (2026-12)
+    DistroOption("centos", "CentOS Stream", "RHEL • Upstream", R.drawable.ic_centos, DistroCentos),
+    DistroOption("oracle", "Oracle Linux", "RHEL • Free", R.drawable.ic_oracle, DistroOracle),
+    DistroOption("ubi", "Red Hat UBI", "RHEL • Universal", R.drawable.ic_ubi, DistroUbi),
+    DistroOption("devuan", "Devuan", "Debian • No systemd", R.drawable.ic_devuan, DistroDevuan),
+    DistroOption("mageia", "Mageia", "RPM • Community", R.drawable.ic_mageia, DistroMageia),
+    DistroOption("alt", "ALT Linux", "RPM • Independent", R.drawable.ic_alt, DistroAlt),
+    DistroOption("pardus", "Pardus", "TR • Debian", R.drawable.ic_pardus, DistroPardus),
+    DistroOption("trisquel", "Trisquel", "FSF • Ubuntu", R.drawable.ic_trisquel, DistroTrisquel),
+    DistroOption("deepin", "deepin", "DDE • Elegant", R.drawable.ic_deepin, DistroDeepin),
+    DistroOption("openkylin", "openKylin", "UKUI • Desktop", R.drawable.ic_openkylin, DistroOpenKylin),
+    DistroOption("openeuler", "openEuler", "RPM • Huawei", R.drawable.ic_openeuler, DistroOpenEuler),
+    DistroOption("anolis", "Anolis OS", "RHEL • CN", R.drawable.ic_anolis, DistroAnolis),
+    DistroOption("tencentos", "TencentOS", "Tencent • Server", R.drawable.ic_tencentos, DistroTencentos),
+    DistroOption("aosc", "AOSC OS", "oma • Rolling", R.drawable.ic_aosc, DistroAosc),
+    DistroOption("amazonlinux", "Amazon Linux", "AWS • AL2023", R.drawable.ic_amazonlinux, DistroAmazonLinux),
+    DistroOption("azurelinux", "Azure Linux", "Microsoft • dnf5", R.drawable.ic_azurelinux, DistroAzureLinux),
+    DistroOption("photon", "Photon OS", "VMware • tdnf", R.drawable.ic_photon, DistroPhoton),
+    DistroOption("nixos", "NixOS", "Declarative • Nix", R.drawable.ic_nixos, DistroNixos),
+    DistroOption("chimera", "Chimera", "BSD • Light", R.drawable.ic_chimera, DistroChimera),
+    DistroOption("adelie", "Adélie", "Light • POSIX", R.drawable.ic_adelie, DistroAdelie),
+    DistroOption("wolfi", "Wolfi", "Apk • Tiny", R.drawable.ic_wolfi, DistroWolfi),
 )
 
 /**
@@ -66,12 +95,12 @@ internal val knownPickerDistros: List<DistroOption>
  * Coming-soon row for the catalog/prebuilt picker (not selectable there)
  * until a golden image for that id appears in the GitHub catalog.
  * Legacy package install uses [legacyPackageInstallDistros] so these become selectable.
+ *
+ * Empty since the v6 picker expansion: every distro with a published golden
+ * image (36 ids) now has a regular card in [distros], so there is nothing
+ * left to preview. Future distros can be listed here again pre-release.
  */
-internal val comingSoonDistros = listOf(
-    DistroOption("opensuse", "openSUSE", "zypper • Leap", R.drawable.ic_opensuse, DistroOpenSuse),
-    DistroOption("void", "Void Linux", "xbps • Light", R.drawable.ic_void, DistroVoid),
-    DistroOption("artix", "Artix", "Arch • no systemd", R.drawable.ic_artix, DistroArtix),
-)
+internal val comingSoonDistros: List<DistroOption> = emptyList()
 
 /**
  * Catalog / prebuilt picker: cards for distros that have a published image.
@@ -232,6 +261,10 @@ internal fun distroCardBadgeLabel(
         "alpine", "void" -> "LIGHT"
         "debian", "ubuntu", "fedora", "opensuse", "rocky", "alma" -> "STABLE"
         "archlinux", "arch", "kali", "artix", "manjaro", "opensuse-tumbleweed", "parrot", "gentoo" -> "HEAVY"
+        // v6: tiny minimal images (<= ~30 MB tar.gz) are LIGHT
+        "wolfi", "chimera", "adelie", "photon", "azurelinux" -> "LIGHT"
+        // v6: big minimal images (>= ~160 MB tar.gz) are HEAVY
+        "nixos", "trisquel", "aosc" -> "HEAVY"
         else -> "STABLE"
     }
 }

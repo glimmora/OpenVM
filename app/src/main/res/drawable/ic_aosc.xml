@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSC OS: mark huruf "A" membulat bergaya gunungan/crest, kaki melengkung tanpa garis lurus -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#3A6188"
+        android:pathData="M3.2,18.6C3.7,13.2 5.6,7.2 10.2,4.6C10.9,4.15 11.45,4 12,4C12.55,4 13.1,4.15 13.8,4.6C18.4,7.2 20.3,13.2 20.8,18.6C20.7,19.7 19.9,20.3 18.8,20.3C17.6,20.4 16.4,20.4 15.6,20.3C14.5,19.9 14,18.7 13.9,17C13.8,15.5 13.2,13.8 12,13.8C10.8,13.8 10.2,15.5 10.1,17C10,18.7 9.5,19.9 8.4,20.3C7.6,20.4 6.4,20.4 5.2,20.3C4.1,20.3 3.3,19.7 3.2,18.6Z" />
+</vector>

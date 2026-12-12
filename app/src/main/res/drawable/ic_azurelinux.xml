@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Azure Linux: huruf A abstrak dua pita biru gaya logomark Azure -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#0078D4"
+        android:pathData="M8.6,3.2 L14.6,3.2 L8.3,21.7 L2,21.7 Z M9.6,15 L17.6,15 L22.4,21.7 L13.2,21.7 Z" />
+    <path
+        android:fillColor="#50E6FF"
+        android:pathData="M9.6,3.2 L15.2,3.2 L22.5,21.7 L16.2,21.7 Z" />
+</vector>

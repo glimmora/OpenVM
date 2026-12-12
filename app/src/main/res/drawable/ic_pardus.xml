@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pardus: kepala macan geometris depan, telinga segitiga membulat + mata + hidung (logo Pardus disederhanakan) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#D35400" android:pathData="M5.57,4.17Q5.95,3.35,6.27,4.07C7,5.2,7.8,6.5,8.5,7.7C9.7,7.05,14.3,7.05,15.5,7.7C16.2,6.5,17,5.2,17.73,4.07Q18.05,3.35,18.43,4.17C19.1,5.6,19.4,7.3,19.7,9C20.5,10.3,20.9,11.8,20.9,13.4C20.9,17.6,17.4,21.2,12,21.2C6.6,21.2,3.1,17.6,3.1,13.4C3.1,11.8,3.5,10.3,4.3,9C4.6,7.3,4.9,5.6,5.57,4.17Z" />
+    <path android:fillColor="#262A33" android:pathData="M8.5,11.4C9.4,12,9.4,14,8.5,14.6C7.6,14,7.6,12,8.5,11.4ZM15.5,11.4C16.4,12,16.4,14,15.5,14.6C14.6,14,14.6,12,15.5,11.4ZM10.9,16.6C11.6,16.25,12.4,16.25,13.1,16.6C12.85,17.5,12.5,18.15,12,18.15C11.5,18.15,11.15,17.5,10.9,16.6Z" />
+</vector>

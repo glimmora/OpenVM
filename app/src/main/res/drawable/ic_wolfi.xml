@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wolfi: siluet kepala serigala stilasi menghadap depan, dua telinga runcing, moncong meruncing, mata dan hidung navy sebagai cutout -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#E445DE"
+        android:pathData="M5.5,2.2 L3.2,8.5 L2.5,13 L6.5,17 L9.5,19.2 L12,20.6 L14.5,19.2 L17.5,17 L21.5,13 L20.8,8.5 L18.5,2.2 L15.5,7 L12,9.2 L8.5,7 Z" />
+    <path
+        android:fillColor="#191A2B"
+        android:pathData="M10,14.8 L14,14.8 L12,17.4 Z M8.2,10.4 L10.6,11.1 L9,12.7 Z M15.8,10.4 L13.4,11.1 L15,12.7 Z" />
+</vector>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Amazon Linux: ubin oranye AWS dengan glyph prompt terminal >_ putih -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF9900"
+        android:pathData="M6,2.5 L18,2.5 A3.5,3.5 0 0 1 21.5,6 L21.5,18 A3.5,3.5 0 0 1 18,21.5 L6,21.5 A3.5,3.5 0 0 1 2.5,18 L2.5,6 A3.5,3.5 0 0 1 6,2.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6.7,5.3 L16.4,10.8 L6.7,16.3 L5.3,14 L10.9,10.8 L5.3,7.6 Z M9,16.3 L17.8,16.3 L17.8,19 L9,19 Z" />
+</vector>

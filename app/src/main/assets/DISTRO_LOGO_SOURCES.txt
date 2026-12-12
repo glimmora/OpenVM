@@ -1,4 +1,7 @@
-Coming-soon distro logos (trademarks of their respective projects; used for identification).
+Distro picker logomarks (trademarks of their respective projects; used for identification).
+
+Prebuilt picker icons (downloaded via Wikimedia Special:FilePath, high-resolution
+raster of the official SVG):
 
 Fedora:     Wikimedia Commons "Fedora_icon_(2021).svg" — Fedora Project brand mark
             https://commons.wikimedia.org/wiki/File:Fedora_icon_(2021).svg
@@ -10,4 +13,38 @@ Artix:      Wikimedia Commons "Artix_Linux_logo.svg"
             original: https://gitea.artixlinux.org/artix/artwork (Signet_ColorFull.svg)
             https://commons.wikimedia.org/wiki/File:Artix_Linux_logo.svg
 
-Downloaded via Wikimedia Special:FilePath (high-resolution raster of official SVG).
+v6 picker expansion (2026-12): 21 new logomarks, drawn in-repo as simplified
+stylized vector paths (original geometry, not copied SVG path data); brand
+colors were verified against each project's official assets:
+
+Oracle Linux:  stylized open capsule ring in Oracle red #F80000 (Oracle brand red)
+CentOS Stream: two-arrow pinwheel in CentOS palette #932279 / #9CCF31
+Red Hat UBI:   Shadowman fedora silhouette in Red Hat red #EE0000
+               (redhat.com design-system --rh-color-brand-red)
+Amazon Linux:  AWS orange tile #FF9900 + terminal prompt (AL2023 User Guide cover)
+openEuler:     rounded hexagon with theta cut in openEuler Klein blue #002FA7
+               (official openeuler.org SVG fill)
+Anolis OS:     top-view anole lizard on disc, #5FB02C / #2F8F40
+               (sampled from the OpenAnolis logo, openanolis.cn)
+TencentOS:     Tencent-blue cloud with T notch #0052D9 (tencent.com CSS)
+openKylin:     minimal qilin head silhouette in openKylin blue #0F8AE8
+AOSC OS:       rounded "A" crest mark in AOSC steel blue #3A6188 (aosc.io)
+deepin:        spiral "d" in deepin blue #0079FF
+Devuan:        "d" glyph with upturned tail in Devuan blue #6C8CD5
+Mageia:        crescent + orange sphere, #3A6FB0 / #FFAA00 (brightened brand pair)
+Pardus:        geometric leopard head in Pardus orange #D35400
+ALT Linux:     delta "A" with open crossbar in ALT blue #1C6AC9
+Trisquel:      three-armed triskelion in Trisquel blue #0079A9
+NixOS:         six-arm lambda snowflake in Nix blue #5277C3 / #7EBAE4
+               (NixOS/nixos-artwork logo/nix-snowflake-colours.svg)
+Chimera Linux: corner brackets + ring glyph in Chimera red/mauve/pink
+               #D64F5D / #AB76E4 / #F786F3 (chimera-linux.org --color-chred)
+Adélie Linux:  low-poly penguin silhouette in Adélie blue-cyan
+               #366BF2 / #97F2F2 / #00DEF2 (adelielinux.org polylogo facets)
+Wolfi:         wolf-head silhouette in Wolfi magenta #E445DE with navy details
+               #191A2B (wolfi-dev/.github wolfi-logo-dark-mode.svg; note: the
+               official Wolfi logomark is an Octopus wolfi under a magnifier)
+Photon OS:     broken three-arc photon ring in Photon blue #0091DA + core green
+               #6CB33F (vmware.github.io/photon palette)
+Azure Linux:   abstract two-tone "A" in Azure blue #0078D4 / #50E6FF
+               (official Azure logo geometry, simplified)

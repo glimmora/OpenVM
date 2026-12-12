@@ -16,6 +16,7 @@ import com.openvm.ui.sheets.marketedRamGb
 import com.openvm.ui.sheets.minimalDesktopOption
 import com.openvm.ui.sheets.orderDistrosForPicker
 import com.openvm.ui.sheets.pickDefaultDistroId
+import com.openvm.ui.sheets.pickerDistros
 import com.openvm.ui.sheets.recommendedDistroIdForTotalRamMb
 import com.openvm.ui.sheets.splitDistrosForPicker
 import com.openvm.ui.sheets.windowManagers
@@ -26,21 +27,35 @@ import org.junit.Test
 
 class NewContainerModelsTest {
 
+    /**
+     * Every distro id that has a published golden image in manifest.json
+     * (36 ids after the v3–v5 image waves and the v6 picker expansion).
+     */
+    private val allPublishedIds = listOf(
+        "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+        "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+        "opensuse", "void", "artix",
+        "centos", "oracle", "ubi", "devuan", "mageia", "alt", "pardus",
+        "trisquel", "deepin", "openkylin", "openeuler", "anolis", "tencentos",
+        "aosc", "amazonlinux", "azurelinux", "photon", "nixos", "chimera",
+        "adelie", "wolfi",
+    )
+
     @Test
     fun distroOptionsCoverSupportedIds() {
         val ids = distros.map { it.id }.toSet()
         assertTrue(ids.containsAll(listOf("debian", "kali", "alpine", "archlinux", "ubuntu", "fedora")))
         assertEquals(distros.size, distros.map { it.id }.toSet().size)
+        // v6: the picker grid now covers every published catalog distro
+        assertEquals(allPublishedIds.toSet(), ids)
+        assertEquals(allPublishedIds.size, distros.size)
     }
 
     @Test
     fun distroPickerOrderIsAlpineDebianThenOthers() {
         // First row (2-col grid): Alpine | Debian; other distros below
         assertEquals(
-            listOf(
-                "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
-                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
-            ),
+            allPublishedIds,
             distros.map { it.id },
         )
         val shuffled = listOf(
@@ -56,11 +71,22 @@ class NewContainerModelsTest {
             distros.find { it.id == "parrot" }!!,
             distros.find { it.id == "opensuse-tumbleweed" }!!,
             distros.find { it.id == "alma" }!!,
+            distros.find { it.id == "wolfi" }!!,
+            distros.find { it.id == "nixos" }!!,
+            distros.find { it.id == "centos" }!!,
+            distros.find { it.id == "devuan" }!!,
+            distros.find { it.id == "openkylin" }!!,
+            distros.find { it.id == "photon" }!!,
+            distros.find { it.id == "trisquel" }!!,
+            distros.find { it.id == "aosc" }!!,
         )
         assertEquals(
             listOf(
-                "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
-                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+                "alpine", "debian",
+                "ubuntu", "fedora", "archlinux", "kali", "manjaro",
+                "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+                "centos", "devuan", "trisquel", "openkylin", "aosc",
+                "photon", "nixos", "wolfi",
             ),
             orderDistrosForPicker(shuffled).map { it.id },
         )
@@ -71,87 +97,72 @@ class NewContainerModelsTest {
         )
         val (firstRow, other) = splitDistrosForPicker(distros)
         assertEquals(listOf("alpine", "debian"), firstRow.map { it.id })
-        assertEquals(
-            listOf(
-                "ubuntu", "fedora", "archlinux", "kali",
-                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
-            ),
-            other.map { it.id },
-        )
+        assertEquals(allPublishedIds.drop(2), other.map { it.id })
     }
 
     @Test
-    fun comingSoonDistrosArePreviewOnlyAndNotInInstallList() {
-        val soonIds = comingSoonDistros.map { it.id }
-        assertEquals(
-            listOf("opensuse", "void", "artix"),
-            soonIds,
-        )
-        // Must not overlap installable picker ids.
+    fun comingSoonRowIsEmptySinceEveryPublishedDistroHasACard() {
+        // v6: opensuse/void/artix were promoted to published cards and the
+        // coming-soon preview row was emptied — nothing left to preview.
+        assertTrue(comingSoonDistros.isEmpty())
         val installIds = distros.map { it.id }.toSet()
-        soonIds.forEach { id ->
-            assertFalse("coming soon id leaked into install list: $id", id in installIds)
-        }
+        assertTrue("opensuse must be a published card", "opensuse" in installIds)
+        assertTrue("void must be a published card", "void" in installIds)
+        assertTrue("artix must be a published card", "artix" in installIds)
         assertTrue("fedora must be a published picker distro", "fedora" in installIds)
-        assertFalse("fedora must not stay behind the SOON list", "fedora" in soonIds)
     }
 
     @Test
-    fun legacyPackageInstallIncludesComingSoonDistros() {
+    fun legacyPackageInstallIncludesAllPickerDistros() {
         val legacyIds = legacyPackageInstallDistros.map { it.id }
         assertTrue(legacyIds.containsAll(listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali")))
-        assertEquals(
-            listOf("opensuse", "void", "artix"),
-            comingSoonDistros.map { it.id },
-        )
-        assertTrue(legacyIds.containsAll(comingSoonDistros.map { it.id }))
         assertTrue(legacyIds.containsAll(listOf("manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo")))
+        assertTrue(legacyIds.containsAll(listOf("opensuse", "void", "artix")))
+        assertTrue(legacyIds.containsAll(listOf("centos", "oracle", "ubi", "devuan", "mageia", "alt")))
         assertEquals(
-            listOf(
-                "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
-                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
-                "opensuse", "void", "artix",
-            ),
+            allPublishedIds,
             orderDistrosForPicker(legacyPackageInstallDistros).map { it.id },
         )
     }
 
     @Test
-    fun catalogInstallableIncludesFedoraWhenPublished() {
+    fun catalogInstallableShowsPublishedCardsInCanonicalOrder() {
         val published = listOf("alpine", "debian", "ubuntu", "archlinux", "kali", "fedora")
         assertEquals(
             listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
             catalogInstallableDistros(published).map { it.id },
         )
-        assertFalse(
-            "published Fedora must not keep the SOON badge",
-            comingSoonCardsForCatalog(published).any { it.id == "fedora" },
-        )
-        assertEquals(
-            listOf("opensuse", "void", "artix"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
+        // v6: no distro is hidden behind the SOON list any more
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
-    fun catalogPromotesPreviewDistroWhenGitHubPublishesIt() {
-        val published = listOf("alpine", "debian", "void")
+    fun catalogInstallableShowsNewV6DistroCardsWhenPublished() {
+        val published = listOf("alpine", "debian", "void", "wolfi", "nixos", "aosc", "tencentos")
         assertEquals(
-            listOf("alpine", "debian", "void"),
+            listOf("alpine", "debian", "void", "tencentos", "aosc", "nixos", "wolfi"),
             catalogInstallableDistros(published).map { it.id },
         )
-        assertFalse(comingSoonCardsForCatalog(published).any { it.id == "void" })
-        assertEquals(listOf("opensuse", "artix"), comingSoonCardsForCatalog(published).map { it.id })
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
-    fun unpublishedPreviewDistrosStaySoon() {
+    fun catalogInstallableShowsAllThirtySixPublishedDistros() {
+        assertEquals(
+            allPublishedIds,
+            catalogInstallableDistros(allPublishedIds).map { it.id },
+        )
+        assertEquals(allPublishedIds, pickerDistros().map { it.id })
+    }
+
+    @Test
+    fun unpublishedPickerDistrosAreSimplyHidden() {
         val published = listOf("alpine", "debian", "ubuntu", "archlinux", "kali")
         assertFalse("fedora" in catalogInstallableDistros(published).map { it.id }.toSet())
-        assertEquals(
-            listOf("opensuse", "void", "artix"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
+        assertFalse("wolfi" in catalogInstallableDistros(published).map { it.id }.toSet())
+        // v6: the SOON preview row is gone — unpublished ids just stay hidden
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
+        assertTrue(comingSoonCardsForCatalog(emptyList()).isEmpty())
     }
 
     @Test
@@ -164,10 +175,7 @@ class NewContainerModelsTest {
         )
         assertFalse(catalogInstallableDistros(published).any { it.id == "omarchy" })
         assertFalse(comingSoonCardsForCatalog(emptyList()).any { it.id == "omarchy" })
-        assertEquals(
-            listOf("opensuse", "void", "artix"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
@@ -283,6 +291,30 @@ class NewContainerModelsTest {
         assertEquals("STABLE", distroCardBadgeLabel("alma", "debian"))
         assertEquals("HEAVY", distroCardBadgeLabel("parrot", "alpine"))
         assertEquals("HEAVY", distroCardBadgeLabel("gentoo", "alpine"))
+        // v6 expansion badges — tiny minimal images are LIGHT
+        assertEquals("LIGHT", distroCardBadgeLabel("wolfi", "debian"))
+        assertEquals("LIGHT", distroCardBadgeLabel("chimera", "debian"))
+        assertEquals("LIGHT", distroCardBadgeLabel("adelie", "debian"))
+        assertEquals("LIGHT", distroCardBadgeLabel("photon", "debian"))
+        assertEquals("LIGHT", distroCardBadgeLabel("azurelinux", "debian"))
+        // v6 expansion badges — big minimal images are HEAVY
+        assertEquals("HEAVY", distroCardBadgeLabel("nixos", "alpine"))
+        assertEquals("HEAVY", distroCardBadgeLabel("trisquel", "alpine"))
+        assertEquals("HEAVY", distroCardBadgeLabel("aosc", "alpine"))
+        // v6 expansion badges — the rest default to STABLE
+        assertEquals("STABLE", distroCardBadgeLabel("centos", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("oracle", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("ubi", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("devuan", "alpine"))
+        assertEquals("STABLE", distroCardBadgeLabel("mageia", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("alt", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("pardus", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("deepin", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("openkylin", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("openeuler", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("anolis", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("tencentos", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("amazonlinux", "debian"))
     }
 
     @Test

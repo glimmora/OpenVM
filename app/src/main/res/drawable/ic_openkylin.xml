@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- openKylin: siluet kepala qilin minimalis menghadap kiri, dua tanduk runcing menyapu ke belakang -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#0F8AE8"
+        android:pathData="M3.5,13C4.6,11.2 6.8,9.5 9.8,8.8C11.2,8.4 12.8,8.6 14.2,9.6C16.4,11.2 17.8,13.6 18.5,16.2C18.9,17.8 18.6,19.3 17.6,20.6C15.4,21.2 12.2,21 9.9,20.1C7.5,19.1 4.9,16.2 3.5,13Z" />
+    <path
+        android:fillColor="#0F8AE8"
+        android:pathData="M10.8,10.2L15.9,3.4L13.4,10.8ZM13.6,10.8L20,5.2L15.2,12.4Z" />
+</vector>

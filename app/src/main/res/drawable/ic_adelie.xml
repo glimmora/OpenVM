@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adélie Linux: minimalist penguin silhouette in the polylogo blue-cyan palette -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#366BF2"
+        android:pathData="M 12,2.8 C 14.55,2.8 16.45,4.95 16.55,7.8 C 16.65,10.1 17.9,11.9 17.9,13.9 C 17.9,17 15.5,19.2 12,19.2 C 8.5,19.2 6.1,17 6.1,13.9 C 6.1,11.9 7.35,10.1 7.45,7.8 C 7.55,4.95 9.45,2.8 12,2.8 Z" />
+    <path
+        android:fillColor="#97F2F2"
+        android:pathData="M 12,5.1 C 10,5.1 8.55,6.5 8.45,8.3 C 8.35,10.3 7.6,12 7.6,14.1 C 7.6,16.8 9.5,18.4 12,18.4 C 14.5,18.4 16.4,16.8 16.4,14.1 C 16.4,12 15.65,10.3 15.55,8.3 C 15.45,6.5 14,5.1 12,5.1 Z" />
+    <path
+        android:fillColor="#00DEF2"
+        android:pathData="M 7.35,10.3 C 5.7,11.2 4.3,13.4 4.3,16.5 C 5.3,15.9 6,15.6 6.6,15.7 C 6.35,13.9 6.5,11.9 7.35,10.3 Z M 16.65,10.3 C 18.3,11.2 19.7,13.4 19.7,16.5 C 18.7,15.9 18,15.6 17.4,15.7 C 17.65,13.9 17.5,11.9 16.65,10.3 Z M 8.9,18.9 L 11,19.4 L 10.5,21.5 L 8.1,21.3 Z M 15.1,18.9 L 13,19.4 L 13.5,21.5 L 15.9,21.3 Z M 10.9,9.5 L 13.1,9.5 L 12,11.6 Z M 8.82,7.1 A 0.78,0.78 0 1,0 10.38,7.1 A 0.78,0.78 0 1,0 8.82,7.1 Z M 13.62,7.1 A 0.78,0.78 0 1,0 15.18,7.1 A 0.78,0.78 0 1,0 13.62,7.1 Z" />
+</vector>

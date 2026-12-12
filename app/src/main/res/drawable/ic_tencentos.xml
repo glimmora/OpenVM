@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TencentOS Server logomark: Tencent-blue cloud with a white "T" notch. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#0052D9"
+        android:pathData="M7.3,19.2 L16.5,19.2 A5,5 0 0 0 16.59,9.2 A5.1,5.1 0 1 0 6.56,10.66 A4.3,4.3 0 0 0 7.3,19.2 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9,10.6 L15,10.6 L15,12.5 L12.9,12.5 L12.9,17 L11.1,17 L11.1,12.5 L9,12.5 Z" />
+</vector>
