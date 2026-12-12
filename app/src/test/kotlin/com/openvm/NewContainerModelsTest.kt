@@ -2,6 +2,7 @@ package com.openvm
 
 import com.openvm.ui.sheets.PREF_LEGACY_PACKAGE_INSTALL
 import com.openvm.ui.sheets.approxRamGbLabel
+import com.openvm.ui.sheets.desktopOptionsForCatalog
 import com.openvm.ui.sheets.desktops
 import com.openvm.ui.sheets.distroCardBadgeLabel
 import com.openvm.ui.sheets.distroRamRecommendationCopy
@@ -12,6 +13,7 @@ import com.openvm.ui.sheets.distroVisibleOnInstallPicker
 import com.openvm.ui.sheets.distros
 import com.openvm.ui.sheets.legacyPackageInstallDistros
 import com.openvm.ui.sheets.marketedRamGb
+import com.openvm.ui.sheets.minimalDesktopOption
 import com.openvm.ui.sheets.orderDistrosForPicker
 import com.openvm.ui.sheets.pickDefaultDistroId
 import com.openvm.ui.sheets.recommendedDistroIdForTotalRamMb
@@ -35,19 +37,31 @@ class NewContainerModelsTest {
     fun distroPickerOrderIsAlpineDebianThenOthers() {
         // First row (2-col grid): Alpine | Debian; other distros below
         assertEquals(
-            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
+            listOf(
+                "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+            ),
             distros.map { it.id },
         )
         val shuffled = listOf(
+            distros.find { it.id == "gentoo" }!!,
             distros.find { it.id == "kali" }!!,
+            distros.find { it.id == "rocky" }!!,
             distros.find { it.id == "debian" }!!,
             distros.find { it.id == "ubuntu" }!!,
             distros.find { it.id == "fedora" }!!,
             distros.find { it.id == "alpine" }!!,
             distros.find { it.id == "archlinux" }!!,
+            distros.find { it.id == "manjaro" }!!,
+            distros.find { it.id == "parrot" }!!,
+            distros.find { it.id == "opensuse-tumbleweed" }!!,
+            distros.find { it.id == "alma" }!!,
         )
         assertEquals(
-            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
+            listOf(
+                "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+            ),
             orderDistrosForPicker(shuffled).map { it.id },
         )
         // Only first-row ids available → still alpine then debian
@@ -57,7 +71,13 @@ class NewContainerModelsTest {
         )
         val (firstRow, other) = splitDistrosForPicker(distros)
         assertEquals(listOf("alpine", "debian"), firstRow.map { it.id })
-        assertEquals(listOf("ubuntu", "fedora", "archlinux", "kali"), other.map { it.id })
+        assertEquals(
+            listOf(
+                "ubuntu", "fedora", "archlinux", "kali",
+                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+            ),
+            other.map { it.id },
+        )
     }
 
     @Test
@@ -85,9 +105,11 @@ class NewContainerModelsTest {
             comingSoonDistros.map { it.id },
         )
         assertTrue(legacyIds.containsAll(comingSoonDistros.map { it.id }))
+        assertTrue(legacyIds.containsAll(listOf("manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo")))
         assertEquals(
             listOf(
                 "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+                "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
                 "opensuse", "void", "artix",
             ),
             orderDistrosForPicker(legacyPackageInstallDistros).map { it.id },
@@ -254,5 +276,36 @@ class NewContainerModelsTest {
         assertEquals("STABLE", distroCardBadgeLabel("opensuse", "alpine"))
         assertEquals("HEAVY", distroCardBadgeLabel("artix", "debian"))
         assertEquals("STABLE", distroCardBadgeLabel("unknown", "debian"))
+        // v2 catalog expansion badges
+        assertEquals("HEAVY", distroCardBadgeLabel("manjaro", "debian"))
+        assertEquals("HEAVY", distroCardBadgeLabel("opensuse-tumbleweed", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("rocky", "debian"))
+        assertEquals("STABLE", distroCardBadgeLabel("alma", "debian"))
+        assertEquals("HEAVY", distroCardBadgeLabel("parrot", "alpine"))
+        assertEquals("HEAVY", distroCardBadgeLabel("gentoo", "alpine"))
+    }
+
+    @Test
+    fun desktopOptionsForCatalogAddsMinimalCardOnlyWhenPublished() {
+        // No minimal image published → only real desktops
+        assertEquals(
+            listOf("xfce4"),
+            desktopOptionsForCatalog(listOf("xfce4")).map { it.id },
+        )
+        // Minimal image published → Minimal card is appended
+        assertEquals(
+            listOf("xfce4", "none"),
+            desktopOptionsForCatalog(listOf("xfce4", "none")).map { it.id },
+        )
+        // Distro with ONLY a minimal image → single Minimal card, still selectable
+        assertEquals(
+            listOf("none"),
+            desktopOptionsForCatalog(listOf("none")).map { it.id },
+        )
+        // Empty catalog → no cards
+        assertTrue(desktopOptionsForCatalog(emptyList()).isEmpty())
+        // The Minimal card is the shared terminal-only option
+        assertEquals("none", minimalDesktopOption.id)
+        assertEquals("Minimal", minimalDesktopOption.name)
     }
 }

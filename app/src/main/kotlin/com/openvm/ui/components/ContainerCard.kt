@@ -129,6 +129,16 @@ fun ContainerCard(
         "debian" -> R.drawable.ic_debian
         "ubuntu" -> R.drawable.ic_ubuntu
         "kali" -> R.drawable.ic_kali
+        "fedora" -> R.drawable.ic_fedora
+        "opensuse" -> R.drawable.ic_opensuse
+        "opensuse-tumbleweed" -> R.drawable.ic_opensuse
+        "void" -> R.drawable.ic_void
+        "artix" -> R.drawable.ic_artix
+        "manjaro" -> R.drawable.ic_manjaro
+        "rocky" -> R.drawable.ic_rocky
+        "alma" -> R.drawable.ic_alma
+        "parrot" -> R.drawable.ic_parrot
+        "gentoo" -> R.drawable.ic_gentoo
         else -> R.drawable.ic_alpine
     }
 

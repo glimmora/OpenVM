@@ -23,6 +23,15 @@ class ContainerImageCatalogTest {
         assertEquals("opensuse", ContainerImageCatalog.normalizeDistro("openSUSE Leap"))
         assertEquals("", ContainerImageCatalog.normalizeDistro("  "))
         assertEquals("fedora", ContainerImageCatalog.normalizeDistro("fedora"))
+        // v2 catalog expansion (2026-12)
+        assertEquals("opensuse-tumbleweed", ContainerImageCatalog.normalizeDistro("openSUSE Tumbleweed"))
+        assertEquals("opensuse-tumbleweed", ContainerImageCatalog.normalizeDistro("opensuse-tumbleweed"))
+        assertEquals("opensuse", ContainerImageCatalog.normalizeDistro("opensuse-leap"))
+        assertEquals("parrot", ContainerImageCatalog.normalizeDistro("Parrot Security"))
+        assertEquals("manjaro", ContainerImageCatalog.normalizeDistro("Manjaro ARM"))
+        assertEquals("rocky", ContainerImageCatalog.normalizeDistro("Rocky Linux 10.3"))
+        assertEquals("alma", ContainerImageCatalog.normalizeDistro("AlmaLinux 10"))
+        assertEquals("gentoo", ContainerImageCatalog.normalizeDistro("Gentoo"))
     }
 
     @Test
@@ -38,6 +47,8 @@ class ContainerImageCatalogTest {
         assertEquals("hyprland", ContainerImageCatalog.normalizeDesktop("Hyprland"))
         assertEquals("hyprland", ContainerImageCatalog.normalizeDesktop("hypr"))
         assertEquals("none", ContainerImageCatalog.normalizeDesktop("cli"))
+        assertEquals("none", ContainerImageCatalog.normalizeDesktop("minimal"))
+        assertEquals("none", ContainerImageCatalog.normalizeDesktop("Minimal"))
         assertEquals("", ContainerImageCatalog.normalizeDesktop(""))
     }
 

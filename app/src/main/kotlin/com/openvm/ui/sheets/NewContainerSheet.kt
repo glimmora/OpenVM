@@ -132,7 +132,9 @@ fun NewContainerSheet(
             val ids = ready?.let {
                 ContainerImageCatalog.availableDesktopIds(it.manifest, selectedDistro)
             }.orEmpty()
-            desktops.filter { it.id in ids }
+            // published desktops + the Minimal (terminal-only) card when the
+            // distro has a "minimal" image in the catalog
+            desktopOptionsForCatalog(ids)
         }
     }
 

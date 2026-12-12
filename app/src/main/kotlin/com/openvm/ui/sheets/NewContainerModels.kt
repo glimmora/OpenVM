@@ -26,7 +26,9 @@ internal data class DEOption(
 /**
  * Canonical distro order for the new-environment picker:
  * Alpine | Debian first, then other published distros.
- * Fedora is a published catalog distro (GitHub golden image).
+ * The v2 catalog expansion (2026-12) adds manjaro, openSUSE Tumbleweed,
+ * Rocky, Alma, Parrot and Gentoo; they surface in the catalog picker as
+ * soon as their images appear in manifest.json.
  */
 internal val distros = listOf(
     DistroOption("alpine", "Alpine", "Lightweight", R.drawable.ic_alpine, DistroAlpine),
@@ -35,6 +37,12 @@ internal val distros = listOf(
     DistroOption("fedora", "Fedora", "dnf • Workstation", R.drawable.ic_fedora, DistroFedora),
     DistroOption("archlinux", "Arch Linux", "Rolling • experimental", R.drawable.ic_archlinux, DistroArch),
     DistroOption("kali", "Kali Linux", "Rolling • Security", R.drawable.ic_kali, DistroKali),
+    DistroOption("manjaro", "Manjaro", "Arch • Friendly", R.drawable.ic_manjaro, DistroManjaro),
+    DistroOption("opensuse-tumbleweed", "openSUSE TW", "Rolling • Fresh", R.drawable.ic_opensuse, DistroTumbleweed),
+    DistroOption("rocky", "Rocky Linux", "RHEL • Stable", R.drawable.ic_rocky, DistroRocky),
+    DistroOption("alma", "AlmaLinux", "RHEL • Stable", R.drawable.ic_alma, DistroAlma),
+    DistroOption("parrot", "Parrot Security", "Debian • Pentest", R.drawable.ic_parrot, DistroParrot),
+    DistroOption("gentoo", "Gentoo", "Source-based", R.drawable.ic_gentoo, DistroGentoo),
 )
 
 /**
@@ -222,8 +230,8 @@ internal fun distroCardBadgeLabel(
     if (distroId == recommendedId) return "RECOMMENDED"
     return when (distroId) {
         "alpine", "void" -> "LIGHT"
-        "debian", "ubuntu", "fedora", "opensuse" -> "STABLE"
-        "archlinux", "arch", "kali", "artix" -> "HEAVY"
+        "debian", "ubuntu", "fedora", "opensuse", "rocky", "alma" -> "STABLE"
+        "archlinux", "arch", "kali", "artix", "manjaro", "opensuse-tumbleweed", "parrot", "gentoo" -> "HEAVY"
         else -> "STABLE"
     }
 }
@@ -248,6 +256,29 @@ internal val desktops = listOf(
     DEOption("ubuntu-de", "Ubuntu DE", "Native Ubuntu", R.drawable.ic_ubuntu, Color(0xFFE95420)),
     DEOption("hyprland", "Hyprland", "Tiling Wayland", R.drawable.ic_hyprland, Color(0xFF58E1FF)),
 )
+
+/**
+ * Terminal-only card for catalog mode. The catalog publishes the minimal
+ * images with desktop="minimal" which normalizes to app DE id "none" —
+ * this card makes that choice visible and selectable.
+ */
+internal val minimalDesktopOption = DEOption(
+    id = "none",
+    name = "Minimal",
+    desc = "Terminal only • no desktop",
+    iconRes = R.drawable.ic_minimal,
+    color = Magenta,
+)
+
+/**
+ * DE cards to show in catalog (prebuilt) mode for a distro: the published
+ * desktops for that distro, plus the Minimal card when a minimal image is
+ * published. Empty list means the distro has no catalog images at all.
+ */
+internal fun desktopOptionsForCatalog(catalogIds: List<String>): List<DEOption> {
+    val cards = desktops.filter { it.id in catalogIds }
+    return if ("none" in catalogIds) cards + minimalDesktopOption else cards
+}
 
 internal val windowManagers = listOf(
     DEOption("openbox", "Openbox", "Minimal floating", R.drawable.ic_openbox, Color(0xFF888888)),

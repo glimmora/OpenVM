@@ -3,41 +3,54 @@ name: Build container images
 # Public, 100% free container-image builder for OpenVM (glimmora/OpenVM).
 #
 # Pipeline (no secrets, no private repos, no DRM, no encryption):
-#   1. download a public aarch64 rootfs tarball — the EXACT URLs the app's
-#      legacy package install uses (termux/proot-distro releases + Kali
-#      NetHunter minimal rootfs; see app/src/main/kotlin/com/openvm/Bootstrap.kt
-#      ROOTFS_URLS)
-#   2. install base + desktop packages inside a native aarch64 chroot on a free
-#      GitHub arm64 runner (ubuntu-24.04-arm — no qemu, no emulation)
-#   3. gate: the desktop session binary must exist in the rootfs (hard fail)
-#   4. tar -C rootfs . → entries ./usr, ./bin, ./etc — exactly the layout the
+#   1. fetch the LATEST public aarch64 base rootfs for the distro:
+#      - official OCI registries (docker.io/library/*, registry.opensuse.org,
+#        docker.io/parrotsec/core) via docker pull + docker export; library
+#        images are pulled through mirror.gcr.io first to dodge Docker Hub
+#        anonymous rate limits, falling back to docker.io
+#      - pinned public tarballs where no registry exists (termux/proot-distro
+#        v4.x releases, Kali NetHunter "current", Gentoo autobuilds latest
+#        stage3 pointer)
+#   2. refresh: full system upgrade inside a native aarch64 chroot on a free
+#      GitHub arm64 runner (ubuntu-24.04-arm — no qemu, no emulation), so
+#      every image is the distro's CURRENT package state on build day
+#   3. minimal variant: no desktop is installed at all (terminal-only image)
+#   4. gate: the desktop session binary must exist in the rootfs (hard fail);
+#      minimal images are gated on the guest shell instead
+#   5. tar -C rootfs . → entries ./usr, ./bin, ./etc — exactly the layout the
 #      app expects (ContainerRestoreEngine.extractBackupIntoRootfs extracts
 #      with `tar -C <rootfs> -xzf` and NO --strip-components, then requires
 #      etc/, bin|usr/bin and a guest shell at the archive root).
 #      --hard-dereference converts hardlinks to copies because Android toybox
 #      tar cannot link() on app storage. Unencrypted .tar.gz only (the app
 #      rejects .plbk).
-#   5. publish: immutable upload to the v<version> GitHub release
+#   6. publish: immutable upload to the v<version> GitHub release
 #      (preinstalled `gh` CLI, GH_TOKEN = github.token), then upsert the
 #      entry in repo-root manifest.json via tools/catalog.py and commit it.
 #
+# Sources are verified-upstream pinning (2026-12):
+#   ubuntu 26.04 LTS "Resolute Raccoon"   · alpine 3.25   · fedora 45
+#   debian 13 trixie tarball + full-upgrade (13.8)        · kali rolling
+#   opensuse = Leap 16.1  · opensuse-tumbleweed  · manjaro ARM · void · artix
+#   rocky 10  · alma 10  · parrot security (arm64)  · gentoo stage3 (arm64)
+#
 # Debian + Ubuntu are maintained first-class; every other distro is
-# best-effort v1 (package names on alpine/fedora/void/opensuse/arch/artix/kali
-# are best guesses — a failed combo is a visible red job, fix the package
-# list and re-run). Speed: native arm64 runner, one job per dispatch; no
-# caching in v1 (rootfs downloads dominate and are only ~1 minute).
+# best-effort v1 (package names on the non-apt distros are best guesses —
+# a failed combo is a visible red job, fix the package list and re-run).
+# rocky/alma/gentoo/parrot publish the "minimal" variant only in v1
+# (desktop stacks for them need EPEL / long source builds first).
 
 on:
   workflow_dispatch:
     inputs:
       distros:
-        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,fedora,void,opensuse) or all"
+        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo) or all"
         type: string
         default: "debian"
       desktop:
-        description: "Desktop environment"
+        description: "Desktop environment — minimal = terminal-only base (no DE)"
         type: choice
-        options: [xfce, mate, lxqt, kde, cinnamon, icewm, i3, openbox, lxde]
+        options: [minimal, xfce, mate, lxqt, kde, cinnamon, icewm, i3, openbox, lxde]
         default: xfce
       version:
         description: "Force a version (empty = next patch per distro+desktop, 1.0.0 if new)"
@@ -76,7 +89,7 @@ jobs:
           set -euo pipefail
 
           # ---------- inputs ----------
-          KNOWN="debian ubuntu kali alpine archlinux artix fedora void opensuse"
+          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo"
           want="${DISTROS//,/ }"
           if [ "$(echo "$want" | tr -s ' ' | xargs)" = "all" ]; then
             set -- $KNOWN
@@ -91,24 +104,35 @@ jobs:
           [ -n "$(echo "$DISTRO_LIST" | xargs)" ] || { echo "::error::no distros selected"; exit 1; }
           desktop="$DESKTOP"
           case "$desktop" in
-            xfce|mate|lxqt|kde|cinnamon|icewm|i3|openbox|lxde) ;;
+            minimal|xfce|mate|lxqt|kde|cinnamon|icewm|i3|openbox|lxde) ;;
             *) echo "::error::unknown desktop: $desktop"; exit 1;;
           esac
           echo "Building:$(echo "$DISTRO_LIST" | tr ' ' '\n' | sed 's/^/ /')  desktop=$desktop"
 
-          # ---------- rootfs sources: pinned, public, identical to the app's
-          # Bootstrap.kt ROOTFS_URLS (the app legacy package install uses these) ----------
+          # ---------- rootfs sources (2026-12 latest upstream pins) ----------
+          # Tarball sources (no official aarch64 OCI image): pinned public files.
           declare -A ROOTFS_URL=(
             [debian]="https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz"
-            [ubuntu]="https://github.com/termux/proot-distro/releases/download/v4.30.1/ubuntu-questing-aarch64-pd-v4.30.1.tar.xz"
-            [kali]="https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz"
-            [alpine]="https://github.com/termux/proot-distro/releases/download/v4.30.1/alpine-aarch64-pd-v4.30.1.tar.xz"
             [archlinux]="https://github.com/termux/proot-distro/releases/download/v4.34.2/archlinux-aarch64-pd-v4.34.2.tar.xz"
             [artix]="https://github.com/termux/proot-distro/releases/download/v4.29.0/artix-aarch64-pd-v4.29.0.tar.xz"
-            [fedora]="https://github.com/termux/proot-distro/releases/download/v4.31.0/fedora-aarch64-pd-v4.31.0.tar.xz"
             [void]="https://github.com/termux/proot-distro/releases/download/v4.29.0/void-aarch64-pd-v4.29.0.tar.xz"
-            [opensuse]="https://github.com/termux/proot-distro/releases/download/v4.34.2/opensuse-aarch64-pd-v4.34.2.tar.xz"
+            [manjaro]="https://github.com/termux/proot-distro/releases/download/v4.34.2/manjaro-aarch64-pd-v4.34.2.tar.xz"
+            [rocky]="https://github.com/termux/proot-distro/releases/download/v4.29.0/rocky-aarch64-pd-v4.29.0.tar.xz"
+            [alma]="https://github.com/termux/proot-distro/releases/download/v4.31.0/almalinux-aarch64-pd-v4.31.0.tar.xz"
+            [kali]="https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz"
           )
+          # OCI registry sources: always the distro's current release.
+          declare -A OCI_IMAGE=(
+            [ubuntu]="docker.io/library/ubuntu:26.04"
+            [alpine]="docker.io/library/alpine:3.25"
+            [fedora]="docker.io/library/fedora:45"
+            [opensuse]="registry.opensuse.org/opensuse/leap:16.1"
+            [opensuse-tumbleweed]="registry.opensuse.org/opensuse/tumbleweed:latest"
+            [parrot]="docker.io/parrotsec/core:5-arm64"
+          )
+          # Gentoo publishes only autobuilt stage3 tarballs; resolve the
+          # "latest" pointer at build time so every build is current.
+          GENTOO_AUTOBUILDS="https://distfiles.gentoo.org/releases/arm64/autobuilds"
 
           # ---------- gate: the session binary the app's desktop launch needs ----------
           declare -A SESSION_BIN=(
@@ -140,6 +164,8 @@ jobs:
           enter_rootfs() {
             local rootfs="$1"
             mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys"
+            # docker images may ship a dangling /etc/resolv.conf symlink; replace it.
+            sudo rm -f "$rootfs/etc/resolv.conf"
             sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
             # --rbind (recursive bind) carries nested mounts (/dev/pts, /dev/shm,
             # /proc/*) that a plain --bind drops — dpkg needs /dev/pts.
@@ -161,14 +187,163 @@ jobs:
             sudo rmdir "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" 2>/dev/null || true
           }
 
+          # docker pull with retry; library/* images are mirrored by mirror.gcr.io
+          # (no Docker Hub anonymous rate limits) — prefer the mirror, fall back
+          # to docker.io. Docker progress goes to stderr; ONLY the pulled ref is
+          # printed to stdout so callers can capture it: ref="$(docker_pull img)".
+          docker_pull() {
+            local img="$1" tries ref out
+            if [ "${img#docker.io/library/}" != "$img" ]; then
+              ref="mirror.gcr.io/${img#docker.io/}"
+              for tries in 1 2 3; do
+                if out="$(docker pull --platform linux/arm64 "$ref" 2>&1)"; then
+                  printf '%s\n' "$out" >&2
+                  echo "$ref"; return 0
+                fi
+                printf '%s\n' "$out" >&2
+                sleep $((tries * 10))
+              done
+            fi
+            for tries in 1 2 3; do
+              if out="$(docker pull --platform linux/arm64 "$img" 2>&1)"; then
+                printf '%s\n' "$out" >&2
+                echo "$img"; return 0
+              fi
+              printf '%s\n' "$out" >&2
+              sleep $((tries * 10))
+            done
+            return 1
+          }
+
+          # ---------- fetch the base rootfs (tarball / OCI / gentoo stage3) ----------
+          fetch_rootfs() {
+            local distro="$1" rootfs="$2" url tarball rel cid
+            rm -rf "$rootfs"; mkdir -p "$rootfs"
+            if [ "$distro" = "gentoo" ]; then
+              rel="$(curl -fsSL --retry 3 "$GENTOO_AUTOBUILDS/latest-stage3-arm64-openrc.txt" \
+                     | grep -v '^#' | awk 'NF{print $1; exit}')" \
+                || rel=""
+              if [ -z "$rel" ]; then echo "::error::gentoo: cannot resolve latest stage3 pointer"; return 1; fi
+              url="$GENTOO_AUTOBUILDS/$rel"
+              echo "Gentoo stage3 (resolved latest): $url"
+              tarball="$WORK/gentoo-stage3.tar.xz"
+              curl -fsSL --retry 3 -o "$tarball" "$url"
+              tar -xf "$tarball" -C "$rootfs" \
+                --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
+            elif [ -n "${OCI_IMAGE[$distro]:-}" ]; then
+              local img="${OCI_IMAGE[$distro]}" pulled
+              command -v docker >/dev/null 2>&1 \
+                || { echo "::error::docker CLI not available on the runner"; return 1; }
+              pulled="$(docker_pull "$img")" \
+                || { echo "::error::$distro: docker pull failed for $img"; return 1; }
+              cid="$(docker create "$pulled" true)"
+              docker export -o "$WORK/rootfs-$distro.tar" "$cid"
+              docker rm -f "$cid" >/dev/null 2>&1 || true
+              tar -xf "$WORK/rootfs-$distro.tar" -C "$rootfs" \
+                --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*' \
+                || { echo "::error::$distro: docker export tar failed to extract"; return 1; }
+              rm -f "$WORK/rootfs-$distro.tar"
+            else
+              url="${ROOTFS_URL[$distro]}"
+              tarball="$WORK/$(basename "$url")"
+              echo "Downloading $url"
+              curl -fsSL --retry 3 -o "$tarball" "$url"
+              if [ "$distro" = "kali" ]; then
+                # NetHunter tarball wraps everything in a single kali-arm64/ dir.
+                # dev/ is excluded: hosted runners cannot mknod device nodes
+                # (tar would exit 2), and proot binds the real /dev at runtime.
+                tar -xf "$tarball" -C "$rootfs" --strip-components=1 \
+                  --exclude='dev' --exclude='dev/*'
+              else
+                # proot-distro tarballs extract at the archive root (./usr, ./bin, ...)
+                tar -xf "$tarball" -C "$rootfs" \
+                  --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
+              fi
+            fi
+            # Generic safety net: lift a single wrapping directory (kali-arm64/, etc.)
+            if [ ! -e "$rootfs/etc" ]; then
+              set -- "$rootfs"/*
+              if [ $# -eq 1 ] && [ -d "$1" ]; then
+                echo "Flattening nested rootfs prefix: $(basename "$1")/"
+                # sudo: some bundled dirs (alpine-aarch64/proc, ...) are root-owned;
+                # a plain mv from the runner user dies with Permission denied.
+                sudo find "$1" -mindepth 1 -maxdepth 1 -exec mv -t "$rootfs" {} +
+                rmdir "$1" || sudo rmdir "$1"
+              fi
+            fi
+            if [ ! -d "$rootfs/etc" ]; then
+              echo "::error::$distro: no etc/ after extract — unexpected rootfs layout"
+              return 1
+            fi
+          }
+
+          # ---------- refresh: bring the base to the CURRENT package state ----------
+          # Every distro is fully upgraded inside the chroot so an image built
+          # today is today's distro, regardless of how old the base snapshot was.
+          refresh_rootfs() {
+            local distro="$1" rootfs="$2" ver_id
+            case "$distro" in
+              debian|ubuntu|kali|parrot)
+                guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
+                  || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
+                guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends" \
+                  || guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends"
+                ;;
+              alpine)
+                # Enable main+community for this Alpine release (xfce4 & friends live
+                # in community). v<MAJOR.MINOR> for the whole series.
+                ver_id="$( ( . "$rootfs/etc/os-release" >/dev/null 2>&1; echo "${VERSION_ID:-}" ) | cut -d. -f1,2 )"
+                [ -n "$ver_id" ] || { echo "::error::cannot detect Alpine version from $rootfs/etc/os-release"; return 1; }
+                printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
+                  "$ver_id" "$ver_id" > "$rootfs/etc/apk/repositories"
+                guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
+                guest "$rootfs" "apk upgrade --no-interactive" \
+                  || guest "$rootfs" "apk upgrade --no-interactive"
+                ;;
+              archlinux)
+                guest "$rootfs" "pacman -Sy --noconfirm archlinux-keyring && pacman -Su --noconfirm" \
+                  || guest "$rootfs" "pacman -Syu --noconfirm"
+                ;;
+              artix)
+                guest "$rootfs" "pacman -Sy --noconfirm artix-keyring archlinux-keyring && pacman -Su --noconfirm" \
+                  || guest "$rootfs" "pacman -Syu --noconfirm"
+                ;;
+              manjaro)
+                guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman -Su --noconfirm" \
+                  || guest "$rootfs" "pacman -Syu --noconfirm"
+                ;;
+              void)
+                guest "$rootfs" "xbps-install -Sy xbps" \
+                  && guest "$rootfs" "xbps-install -Syu" \
+                  || guest "$rootfs" "xbps-install -Syu"
+                ;;
+              fedora|rocky|alma)
+                guest "$rootfs" "dnf -y upgrade" || guest "$rootfs" "dnf -y upgrade"
+                ;;
+              opensuse|opensuse-tumbleweed)
+                guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh" \
+                  || guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
+                guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys dup --no-recommends" \
+                  || guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys dup --no-recommends"
+                ;;
+              gentoo)
+                # stage3 ships without a portage tree; syncing + emerging would
+                # blow the CI budget — minimal gentoo stays a pristine stage3.
+                echo "gentoo: skipping package refresh (stage3 snapshot)"
+                ;;
+            esac
+          }
+
           # ---------- per-distro package maps ----------
           # base: X11 plumbing every desktop needs; core: the desktop itself.
-          # Debian/Ubuntu/Kali are first-class; the rest are best-effort v1.
+          # Debian/Ubuntu/Kali/Parrot are first-class; the rest are best-effort v1.
           install_desktop() {
             local distro="$1" desktop="$2" rootfs="$3"
             local base="" core=""
             case "$distro" in
-              debian|ubuntu|kali)
+              debian|ubuntu|kali|parrot)
                 base="dbus-x11 xterm fonts-dejavu x11-xserver-utils"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
@@ -190,13 +365,6 @@ jobs:
                   "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root install -y --no-install-recommends $base $core"
                 ;;
               alpine)
-                # Enable main+community for this Alpine release (xfce4 & friends live in community).
-                # v<MAJOR.MINOR> for the whole series: keep exactly two components of VERSION_ID.
-                local ver_id
-                ver_id="$( ( . "$rootfs/etc/os-release" >/dev/null 2>&1; echo "${VERSION_ID:-}" ) | cut -d. -f1,2 )"
-                [ -n "$ver_id" ] || { echo "::error::cannot detect Alpine version from $rootfs/etc/os-release"; return 1; }
-                printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
-                  "$ver_id" "$ver_id" > "$rootfs/etc/apk/repositories"
                 base="dbus-x11 font-dejavu xterm"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
@@ -211,7 +379,7 @@ jobs:
                 esac
                 guest "$rootfs" "apk add --no-interactive $base $core"
                 ;;
-              archlinux|artix)
+              archlinux|artix|manjaro)
                 base="dbus xterm ttf-dejavu"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
@@ -256,7 +424,7 @@ jobs:
                 esac
                 guest "$rootfs" "xbps-install -Sy $base $core"
                 ;;
-              opensuse)
+              opensuse|opensuse-tumbleweed)
                 base="dbus-1-x11 glibc-locale dejavu-fonts"
                 case "$desktop" in
                   xfce)     core="xfce4-session xfconf xfwm4 xfce4-panel xfce4-terminal";;
@@ -272,6 +440,10 @@ jobs:
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
                 guest "$rootfs" "zypper --non-interactive install --no-recommends $base $core"
                 ;;
+              rocky|alma|gentoo)
+                echo "::error::$distro/$desktop: desktop stacks are not wired up for this distro in v1 (needs EPEL / source builds) — build the 'minimal' variant instead"
+                return 1
+                ;;
             esac
           }
 
@@ -280,16 +452,16 @@ jobs:
           cleanup_rootfs() {
             local distro="$1" rootfs="$2"
             case "$distro" in
-              debian|ubuntu|kali)
+              debian|ubuntu|kali|parrot)
                 guest "$rootfs" "apt-get clean" || true
                 sudo rm -rf "$rootfs/var/lib/apt/lists/"*
                 ;;
               alpine)      sudo rm -rf "$rootfs/var/cache/apk/"* ;;
-              archlinux|artix)
+              archlinux|artix|manjaro)
                 guest "$rootfs" "pacman -Scc --noconfirm" || true
                 sudo rm -rf "$rootfs/var/cache/pacman/pkg/"*
                 ;;
-              fedora)
+              fedora|rocky|alma)
                 guest "$rootfs" "dnf clean all" || true
                 sudo rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
                 ;;
@@ -297,9 +469,12 @@ jobs:
                 guest "$rootfs" "xbps-remove -Oy" || true
                 sudo rm -rf "$rootfs/var/cache/xbps/"*
                 ;;
-              opensuse)
+              opensuse|opensuse-tumbleweed)
                 guest "$rootfs" "zypper clean --all" || true
                 sudo rm -rf "$rootfs/var/cache/zypp/"*
+                ;;
+              gentoo)
+                sudo rm -rf "$rootfs/var/cache/distfiles/"* "$rootfs/tmp/portage/"* 2>/dev/null || true
                 ;;
             esac
             sudo rm -rf "$rootfs/var/cache/"* "$rootfs/var/tmp/"* "$rootfs/tmp/"* \
@@ -319,8 +494,8 @@ jobs:
           {
             echo "# Image build: ${DISTROS} / ${desktop}"
             echo
-            echo "| distro | version | file | size | sha256 | gate |"
-            echo "|---|---|---|---|---|---|"
+            echo "| distro | os | version | file | size | sha256 | gate |"
+            echo "|---|---|---|---|---|---|---|"
           } >> "$SUMMARY"
 
           for distro in $DISTRO_LIST; do
@@ -336,53 +511,41 @@ jobs:
             fi
             file="openvm-${distro}-${desktop}-aarch64-${ver}.tar.gz"
             tag="v${ver}"
+            # Image and APK releases share the v<version> tag namespace;
+            # v1.1.0 is the signed APK release and must never gain image assets.
+            if [ "$tag" = "v1.1.0" ]; then
+              echo "::error::$distro/$desktop: version $ver collides with the APK release tag v1.1.0 — force a higher version"; exit 1
+            fi
 
-            # ---- (b) download + extract the rootfs ----
-            url="${ROOTFS_URL[$distro]}"
-            tarball="$WORK/$(basename "$url")"
+            # ---- (b) fetch + extract the base rootfs ----
             rootfs="$WORK/rootfs-$distro"
-            rm -rf "$rootfs"; mkdir -p "$rootfs"
-            echo "Downloading $url"
-            curl -fsSL --retry 3 -o "$tarball" "$url"
-            if [ "$distro" = "kali" ]; then
-              # NetHunter tarball wraps everything in a single kali-arm64/ dir.
-              # dev/ is excluded: hosted runners cannot mknod device nodes
-              # (tar would exit 2), and proot binds the real /dev at runtime.
-              tar -xf "$tarball" -C "$rootfs" --strip-components=1 --exclude='dev' --exclude='dev/*'
-            else
-              # proot-distro tarballs extract at the archive root (./usr, ./bin, ...)
-              tar -xf "$tarball" -C "$rootfs" --exclude='dev' --exclude='dev/*'
-            fi
-            # Generic safety net: lift a single wrapping directory (kali-arm64/, etc.)
-            if [ ! -e "$rootfs/etc" ]; then
-              set -- "$rootfs"/*
-              if [ $# -eq 1 ] && [ -d "$1" ]; then
-                echo "Flattening nested rootfs prefix: $(basename "$1")/"
-                # sudo: some bundled dirs (alpine-aarch64/proc, ...) are root-owned;
-                # a plain mv from the runner user dies with Permission denied.
-                sudo find "$1" -mindepth 1 -maxdepth 1 -exec mv -t "$rootfs" {} +
-                rmdir "$1" || sudo rmdir "$1"
-              fi
-            fi
-            if [ ! -d "$rootfs/etc" ]; then
-              echo "::error::$distro: no etc/ after extract — unexpected rootfs layout"; exit 1
-            fi
+            fetch_rootfs "$distro" "$rootfs"
 
-            # ---- (c) install the desktop inside the chroot ----
+            # ---- (c) enter; fix kali sources; refresh to current packages ----
             enter_rootfs "$rootfs"
-            if [ "$distro" = "kali" ] && [ ! -s "$rootfs/etc/apt/sources.list" ]; then
+            if [ "$distro" = "kali" ] && [ ! -s "$rootfs/etc/apt/sources.list" ] \
+               && [ ! -e "$rootfs/etc/apt/sources.list.d/kali.sources" ]; then
               printf 'deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware\n' \
                 > "$rootfs/etc/apt/sources.list"
             fi
-            install_desktop "$distro" "$desktop" "$rootfs"
+            refresh_rootfs "$distro" "$rootfs"
 
-            # ---- (d) cleanup caches / logs / machine-id ----
+            # ---- (d) install the desktop (skipped for minimal) ----
+            if [ "$desktop" != "minimal" ]; then
+              install_desktop "$distro" "$desktop" "$rootfs"
+            fi
+
+            # ---- (e) cleanup caches / logs / machine-id ----
             cleanup_rootfs "$distro" "$rootfs"
 
-            # ---- (e) gate: desktop session binary + guest shell must exist ----
-            bin="${SESSION_BIN[$desktop]}"
-            if [ ! -e "$rootfs/$bin" ]; then
-              echo "::error::gate failed for $distro/$desktop: /$bin missing — install incomplete"; exit 1
+            # ---- (f) gate: desktop session binary + guest shell must exist ----
+            if [ "$desktop" != "minimal" ]; then
+              bin="${SESSION_BIN[$desktop]}"
+              if [ ! -e "$rootfs/$bin" ]; then
+                echo "::error::gate failed for $distro/$desktop: /$bin missing — install incomplete"; exit 1
+              fi
+            else
+              bin="(guest shell)"
             fi
             if [ ! -e "$rootfs/bin/sh" ] && [ ! -e "$rootfs/usr/bin/sh" ] && \
                [ ! -e "$rootfs/usr/bin/bash" ] && [ ! -e "$rootfs/bin/bash" ] && \
@@ -390,7 +553,7 @@ jobs:
               echo "::error::gate failed for $distro/$desktop: no guest shell (bin/sh)"; exit 1
             fi
 
-            # ---- (f) tar: entries ./usr, ./bin, ./etc — the layout the app
+            # ---- (g) tar: entries ./usr, ./bin, ./etc — the layout the app
             # extracts at the container root (no --strip-components).
             # --hard-dereference: Android toybox tar cannot link() hardlinks. ----
             leave_rootfs "$rootfs"
@@ -412,20 +575,27 @@ jobs:
               echo "::error::$file: archive still contains $hardlinks hardlink entries"; exit 1
             fi
 
-            # ---- (g) smoke: listing works, layout matches the app's extract ----
+            # ---- (h) smoke: listing works, layout matches the app's extract ----
             entries="$WORK/entries.txt"
             tar -tzf "$out" > "$entries"
             head -5 "$entries"
             grep -q '^\./etc/' "$entries"      || { echo "::error::$file: no ./etc/ entries"; exit 1; }
             grep -q '^\./usr/bin/' "$entries"  || { echo "::error::$file: no ./usr/bin/ entries"; exit 1; }
-            grep -qx "\./$bin" "$entries"      || { echo "::error::$file: ./$bin not in archive"; exit 1; }
+            if [ "$desktop" != "minimal" ]; then
+              grep -qx "\./$bin" "$entries"    || { echo "::error::$file: ./$bin not in archive"; exit 1; }
+            fi
             case "$file" in *".plbk"*) echo "::error::$file: public pipeline never publishes .plbk"; exit 1;; esac
+
+            # ---- (i) os identity for the summary / notes ----
+            os_pretty="$(sudo cat "$rootfs/etc/os-release" 2>/dev/null \
+              | sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' | head -1)"
+            [ -n "$os_pretty" ] || os_pretty="$distro (base snapshot)"
 
             sha="$(sha256sum "$out" | cut -d' ' -f1)"
             size="$(stat -c %s "$out")"
-            echo "$distro/$desktop $ver: $file  size=$size  sha256=$sha"
+            echo "$distro/$desktop $ver: $file  size=$size  sha256=$sha  os=$os_pretty"
 
-            # ---- (i) publish: immutable upload to the v<version> release ----
+            # ---- (j) publish: immutable upload to the v<version> release ----
             if [ "$PUBLISH" = "true" ]; then
               if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
                 gh release create "$tag" -R "$GITHUB_REPOSITORY" --latest=false \
@@ -441,7 +611,7 @@ jobs:
                 -R "$GITHUB_REPOSITORY"
             fi
 
-            # ---- (j) catalog: upsert manifest.json and commit (retry on push races) ----
+            # ---- (k) catalog: upsert manifest.json and commit (retry on push races) ----
             committed=no
             if [ "$PUBLISH" = "true" ]; then
               for attempt in 1 2 3 4 5; do
@@ -453,7 +623,7 @@ jobs:
                   --url "https://github.com/glimmora/OpenVM/releases/download/$tag/$file" \
                   --sha256 "$sha" --size "$size" \
                   --distro "$distro" --desktop "$desktop" \
-                  --notes "$distro $desktop (automated public build)"
+                  --notes "$distro $desktop — $os_pretty (automated public build)"
                 python3 tools/catalog.py validate --manifest manifest.json
                 git add manifest.json
                 if git diff --cached --quiet; then
@@ -472,13 +642,15 @@ jobs:
             fi
 
             mb=$((size / 1024 / 1024))
-            echo "| $distro | $ver | \`$file\` | ${mb} MB | \`${sha:0:12}\`… | /$bin |" >> "$SUMMARY"
+            echo "| $distro | ${os_pretty:-—} | $ver | \`$file\` | ${mb} MB | \`${sha:0:12}\`… | /$bin |" >> "$SUMMARY"
             sudo rm -rf "$rootfs"   # free disk for the next distro
           done
 
           {
             echo
             echo "Release tags: \`v<version>\` in https://github.com/$GITHUB_REPOSITORY/releases — assets are never overwritten."
+            echo
+            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, opensuse leap:16.1 / tumbleweed, parrot core arm64), pinned proot-distro v4 tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, rocky, alma, kali), Gentoo autobuild stage3 (latest pointer)."
           } >> "$SUMMARY"
 
       - name: Upload built images artifact

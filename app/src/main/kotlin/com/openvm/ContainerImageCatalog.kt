@@ -100,6 +100,14 @@ object ContainerImageCatalog {
         return when {
             d.isBlank() -> ""
             d.contains("kali") -> "kali"
+            // tumbleweed before the generic "suse" catch below
+            d.contains("tumbleweed") -> "opensuse-tumbleweed"
+            // parrot is ID_LIKE=debian — check before debian
+            d.contains("parrot") -> "parrot"
+            d.contains("manjaro") -> "manjaro"
+            d.contains("rocky") -> "rocky"
+            d.contains("alma") -> "alma"
+            d.contains("gentoo") -> "gentoo"
             d.contains("debian") -> "debian"
             d.contains("ubuntu") -> "ubuntu"
             d.contains("alpine") -> "alpine"
@@ -126,7 +134,7 @@ object ContainerImageCatalog {
             d == "kde" || d.contains("plasma") || d.contains("kde") -> "kde"
             d == "ubuntu-de" || d == "ubuntude" || d == "ubuntu de" -> "ubuntu-de"
             d == "hyprland" || d.contains("hypr") -> "hyprland"
-            d == "none" || d == "cli" || d == "headless" -> "none"
+            d == "minimal" || d == "none" || d == "cli" || d == "headless" -> "none"
             else -> d
         }
     }

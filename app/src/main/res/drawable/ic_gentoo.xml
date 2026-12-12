@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gentoo logomark: abstract G glyph (ring + bar). Gentoo purple on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#54487A"
+        android:fillType="evenOdd"
+        android:pathData="M11.5,3a9,9 0 1,0 0.001,0z M11.5,7a5,5 0 1,1 -0.001,0z" />
+    <path
+        android:fillColor="#54487A"
+        android:pathData="M10.5,11h10.5v4h-6.5v4h-4z" />
+</vector>

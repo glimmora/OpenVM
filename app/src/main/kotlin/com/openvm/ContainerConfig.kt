@@ -82,8 +82,14 @@ data class ContainerConfig(
             "archlinux" -> "Arch Linux"
             "fedora" -> "Fedora"
             "void" -> "Void Linux"
-            "opensuse" -> "openSUSE"
+            "opensuse" -> "openSUSE Leap"
+            "opensuse-tumbleweed" -> "openSUSE Tumbleweed"
             "artix" -> "Artix"
+            "manjaro" -> "Manjaro"
+            "rocky" -> "Rocky Linux"
+            "alma" -> "AlmaLinux"
+            "parrot" -> "Parrot Security"
+            "gentoo" -> "Gentoo"
             else -> distro.replaceFirstChar { it.uppercase() }
         }
 
@@ -97,7 +103,13 @@ data class ContainerConfig(
             "fedora" -> 0xFF3C6EB4.toInt()
             "void" -> 0xFF478061.toInt()
             "opensuse" -> 0xFF73BA25.toInt()
+            "opensuse-tumbleweed" -> 0xFF73BA25.toInt()
             "artix" -> 0xFF10A0CC.toInt()
+            "manjaro" -> 0xFF35BF5C.toInt()
+            "rocky" -> 0xFF10B981.toInt()
+            "alma" -> 0xFF0B5394.toInt()
+            "parrot" -> 0xFF0FB7DB.toInt()
+            "gentoo" -> 0xFF54487A.toInt()
             else -> 0xFF00E5FF.toInt()
         }
     }

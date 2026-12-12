@@ -26,9 +26,13 @@ RELEASE_URL_PREFIX = f"https://github.com/{DEFAULT_REPO}/releases/download/"
 ALLOWED_DISTROS = {
     "ubuntu", "debian", "kali", "alpine", "archlinux",
     "fedora", "artix", "void", "opensuse",
+    # v2 catalog expansion (2026-12): rolling/enterprise additions.
+    "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
 }
 ALLOWED_DESKTOPS = {
     "xfce", "mate", "lxqt", "kde", "cinnamon", "icewm", "i3", "openbox", "lxde",
+    # "minimal" = terminal-only base image (no desktop environment installed).
+    "minimal",
 }
 IMAGE_KEYS = [
     "id", "version", "tag", "filename", "url", "sha256",
@@ -147,8 +151,12 @@ def cmd_add(args: argparse.Namespace) -> int:
             break
     else:
         images.append(entry)
-    # Keep a stable distro order: debian, ubuntu, fedora, kali, alpine, archlinux, rest.
-    order = {"debian": 0, "ubuntu": 1, "fedora": 2, "kali": 3, "alpine": 4, "archlinux": 5}
+    # Keep a stable distro order: debian, ubuntu, fedora, kali, alpine, archlinux, then the rest.
+    order = {
+        "debian": 0, "ubuntu": 1, "fedora": 2, "kali": 3, "alpine": 4, "archlinux": 5,
+        "manjaro": 6, "opensuse-tumbleweed": 7, "rocky": 8, "alma": 9,
+        "parrot": 10, "gentoo": 11,
+    }
     images.sort(key=lambda m: (order.get(str(m.get("distro", "")).lower(), 9),
                                str(m.get("desktop", "")), str(m.get("version", ""))))
     data["updated_at"] = now_iso()
