@@ -358,6 +358,19 @@
       "notes": "trisquel minimal \u2014 Trisquel GNU/Linux Aramo (11.0.1) (automated public build)"
     },
     {
+      "id": "pardus-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-pardus-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-pardus-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "4c51dee09de766611f986f89bcccb0c2222df05de373c95628fd7b94d7f5d1e5",
+      "size_bytes": 59537461,
+      "arch": "aarch64",
+      "distro": "pardus",
+      "desktop": "minimal",
+      "notes": "pardus minimal \u2014 Pardus GNU/Linux 25 (yirmibes) (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -449,5 +462,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T05:17:58Z"
+  "updated_at": "2026-12-12T05:18:37Z"
 }
