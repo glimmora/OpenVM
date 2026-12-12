@@ -514,6 +514,19 @@
       "notes": "tencentos minimal \u2014 TencentOS Server 4 (automated public build)"
     },
     {
+      "id": "aosc-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-aosc-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-aosc-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "2a528922c1ff95e2ee69c3f354a07e5b97629b50a261a1dd63ef217da3dff9d2",
+      "size_bytes": 978244194,
+      "arch": "aarch64",
+      "distro": "aosc",
+      "desktop": "minimal",
+      "notes": "aosc minimal \u2014 AOSC OS (14.0.3) (automated public build)"
+    },
+    {
       "id": "trisquel-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -670,5 +683,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T08:47:20Z"
+  "updated_at": "2026-12-12T08:51:41Z"
 }
