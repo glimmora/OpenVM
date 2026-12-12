@@ -16,6 +16,9 @@
 #     deleted and recreated on every run (auto-updating bleeding-edge download);
 #   - push of a v* tag -> official release for that tag;
 #   - workflow_dispatch -> same logic, based on the ref it is dispatched for.
+#   Image releases ("Build container images", v<version> tags carrying *.tar.gz rootfs
+#   assets) are safe: if such a tag is ever pushed, this workflow detects the foreign
+#   assets and leaves the release untouched instead of injecting APKs into it.
 #
 # Versioning: versionCode is always the git commit count; versionName is the v* tag
 # name (minus the leading "v", e.g. tag v1.1.0 -> 1.1.0) for tag builds and
@@ -221,6 +224,20 @@ jobs:
             TAG="$GITHUB_REF_NAME"
             echo "Publishing official release for tag $TAG"
             if gh release view "$TAG" >/dev/null 2>&1; then
+              # Foreign-asset guard: if the existing release already carries anything OTHER
+              # than this publisher's own assets (OpenVM-*.apk / checksums.txt), it belongs to
+              # a different pipeline — a container-image release ("Build container images",
+              # asset openvm-<distro>-<desktop>-aarch64-<ver>.tar.gz) or a turnip rootfs
+              # bundle. The APK publisher must neither rename such releases nor inject APKs
+              # into them: it bails out with a warning and leaves the release untouched.
+              # (The staged APKs are still saved as a workflow artifact for manual recovery.)
+              FOREIGN_ASSETS="$(gh release view "$TAG" --json assets \
+                -q '[.assets[] | select(((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | not) | .name] | join(", ")' \
+                || true)"
+              if [ -n "$FOREIGN_ASSETS" ]; then
+                echo "::warning::Release $TAG already carries non-APK assets ($FOREIGN_ASSETS) — this looks like a container-image or turnip release. Leaving it completely untouched; no APKs published for this tag."
+                exit 0
+              fi
               echo "Release for $TAG already exists (workflow re-run) — replacing assets and notes."
               # Scoped asset replacement: delete ONLY this workflow's own OpenVM-*.apk and
               # checksums.txt assets. Container-image and turnip-rootfs assets (published by
