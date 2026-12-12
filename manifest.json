@@ -122,7 +122,20 @@
       "distro": "void",
       "desktop": "minimal",
       "notes": "void minimal \u2014 Void Linux (automated public build)"
+    },
+    {
+      "id": "opensuse-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-opensuse-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-opensuse-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "d11e8460f6067f9646882f40092c20ea228709506fa3010e5f9da0ed173de949",
+      "size_bytes": 53274147,
+      "arch": "aarch64",
+      "distro": "opensuse",
+      "desktop": "minimal",
+      "notes": "opensuse minimal \u2014 openSUSE Leap 16.1 (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:23:28Z"
+  "updated_at": "2026-12-12T03:23:59Z"
 }
