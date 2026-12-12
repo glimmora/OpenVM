@@ -229,12 +229,12 @@
     },
     {
       "id": "rocky-minimal",
-      "version": "1.0.1",
-      "tag": "v1.0.1",
-      "filename": "openvm-rocky-minimal-aarch64-1.0.1.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-rocky-minimal-aarch64-1.0.1.tar.gz",
-      "sha256": "620e434880dc102f82d475736eaad123fde2d3acd729ea42a36f17c83458c8ba",
-      "size_bytes": 89898827,
+      "version": "1.0.2",
+      "tag": "v1.0.2",
+      "filename": "openvm-rocky-minimal-aarch64-1.0.2.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.2/openvm-rocky-minimal-aarch64-1.0.2.tar.gz",
+      "sha256": "d8ac842774c1b78848a7827b3bdad4d0cd749ac180c956c8aaa020779f8ead40",
+      "size_bytes": 67675417,
       "arch": "aarch64",
       "distro": "rocky",
       "desktop": "minimal",
@@ -514,5 +514,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:24:36Z"
+  "updated_at": "2026-12-12T07:24:51Z"
 }
