@@ -278,7 +278,20 @@
       "distro": "artix",
       "desktop": "xfce",
       "notes": "artix xfce \u2014 Artix Linux (automated public build)"
+    },
+    {
+      "id": "void-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-void-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-void-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "c868c45ef4093e68702c43b17ac400d445f35b60979d350590db16c407542699",
+      "size_bytes": 346686853,
+      "arch": "aarch64",
+      "distro": "void",
+      "desktop": "xfce",
+      "notes": "void xfce \u2014 Void Linux (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:40:16Z"
+  "updated_at": "2026-12-12T03:40:59Z"
 }
