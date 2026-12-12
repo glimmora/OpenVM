@@ -32,6 +32,10 @@ ALLOWED_DISTROS = {
     # pardus and deepin also get best-effort xfce (apt layout).
     "oracle", "trisquel", "pardus", "deepin", "chimera", "adelie",
     "amazonlinux", "openeuler", "nixos",
+    # v4 catalog expansion (2026-12): minimal-only additions with official
+    # anonymous arm64 container images (centos stream10, Red Hat UBI 10,
+    # Mageia 10, ALT p11).
+    "centos", "ubi", "mageia", "alt",
 }
 ALLOWED_DESKTOPS = {
     "xfce", "mate", "lxqt", "kde", "cinnamon", "icewm", "i3", "openbox", "lxde",

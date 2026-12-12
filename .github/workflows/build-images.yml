@@ -28,15 +28,28 @@ name: Build container images
 #      (preinstalled `gh` CLI, GH_TOKEN = github.token), then upsert the
 #      entry in repo-root manifest.json via tools/catalog.py and commit it.
 #
-# Sources are verified-upstream pinning (web-checked 2026-12-12):
-#   ubuntu 26.04 LTS "Resolute Raccoon" (26.04.1 = current point)
-#   alpine 3.25  · fedora 45  · debian 13 trixie tarball + full-upgrade (13.8)
-#   kali rolling  · opensuse Leap 16.1 + tumbleweed  · manjaro ARM  · void
-#   artix  · rocky 10.3  · alma 10.3  · parrot 7.5  · gentoo stage3 (arm64)
-#   NEW distros (2026-12, all ship the minimal variant):
-#     oracle (OL9 tarball) · trisquel · pardus · deepin (apt family)
-#     chimera · adelie (apk family) · amazonlinux 2023 · openeuler 24.03 LTS-SP4
-#     nixos/nix (aarch64 container, immutable nix store)
+# Sources are verified-upstream pinning (web-checked 2026-12-12, 2nd pass,
+# 10 parallel researchers against the live distro/registry sites):
+#   ubuntu 26.04 LTS "Resolute Raccoon" (26.04.1 = current point; the
+#   docker tag floats and never gets per-point tags — nothing to bump)
+#   alpine 3.25 (3.25.0 released 2026-12-03) · fedora 45 (46 tag = rawhide)
+#   debian 13 trixie (13.8, 2026-11-21) tarball + full-upgrade · kali rolling
+#   opensuse Leap 16.1 (2026-11-03) + tumbleweed · void · artix (ARMtix port)
+#   manjaro ARM (arm-stable repos frozen upstream since 2025-09 → snapshot)
+#   rocky 10.3 · alma 10.3 · oracle 10 (official OCI images, fresher than the
+#   frozen pd tarballs) · parrot 7.5 (parrotsec/core:7.5; the 5-arm64 tag we
+#   used before was frozen at 2022 content) · trisquel 12.0 "Ecne" (official
+#   arm64 base rootfs tarball) · pardus 25 (yirmibes) · deepin 23 "beige"
+#   (arm64 xfce uses deepin-terminal — xfce4-terminal is indexed only by the
+#   deepin-25 "crimson" suite) · gentoo stage3 (arm64) · chimera (shipped
+#   repos) · adelie (mirror probed: nic.cz → lysator → yandex; the primary
+#   distfiles server 403s GitHub runner IPs) · amazonlinux 2023 (AL2027 is
+#   still preview) · openeuler 24.03 LTS-SP4 · nixos/nix (immutable nix
+#   store, /bin/sh normalized — see refresh_rootfs)
+#   NEW v4 distros (2026-12-12, all minimal-only, official anonymous arm64
+#   container images): centos stream10 (quay.io) · Red Hat UBI 10.3
+#   (registry.access.redhat.com) · mageia 10 (docker-library) · ALT p11
+#   (docker-library, apt-rpm)
 #
 # proot-distro rootfs pinning: upstream stopped bundling rootfs tarballs in
 # v5.x releases (v5.x = code-only). v4.29.0 / v4.31.0 / v4.33.2 / v4.34.2 are
@@ -48,16 +61,17 @@ name: Build container images
 # Debian + Ubuntu are maintained first-class; every other distro is
 # best-effort v1 (package names on the non-apt distros are best guesses —
 # a failed combo is a visible red job, fix the package list and re-run).
-# rocky/alma/gentoo/oracle/amazonlinux/openeuler/nixos/chimera/adelie publish
-# the "minimal" variant only in v1 (desktop stacks need EPEL / long source
-# builds first); trisquel/pardus/deepin get best-effort xfce via their own
-# apt repos (first-class apt layout, same package map as debian/ubuntu).
+# rocky/alma/gentoo/oracle/amazonlinux/openeuler/nixos/chimera/adelie/
+# centos/ubi/mageia/alt publish the "minimal" variant only in v1 (desktop
+# stacks need EPEL / long source builds first); trisquel/pardus/deepin get
+# best-effort xfce via their own apt repos (first-class apt layout, same
+# package map as debian/ubuntu).
 
 on:
   workflow_dispatch:
     inputs:
       distros:
-        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos) or all"
+        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos,centos,ubi,mageia,alt) or all"
         type: string
         default: "debian"
       desktop:
@@ -102,7 +116,7 @@ jobs:
           set -euo pipefail
 
           # ---------- inputs ----------
-          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos"
+          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos centos ubi mageia alt"
           want="${DISTROS//,/ }"
           if [ "$(echo "$want" | tr -s ' ' | xargs)" = "all" ]; then
             set -- $KNOWN
@@ -130,11 +144,8 @@ jobs:
             [artix]="https://github.com/termux/proot-distro/releases/download/v4.29.0/artix-aarch64-pd-v4.29.0.tar.xz"
             [void]="https://github.com/termux/proot-distro/releases/download/v4.29.0/void-aarch64-pd-v4.29.0.tar.xz"
             [manjaro]="https://github.com/termux/proot-distro/releases/download/v4.34.2/manjaro-aarch64-pd-v4.34.2.tar.xz"
-            [rocky]="https://github.com/termux/proot-distro/releases/download/v4.29.0/rocky-aarch64-pd-v4.29.0.tar.xz"
-            [alma]="https://github.com/termux/proot-distro/releases/download/v4.31.0/almalinux-aarch64-pd-v4.31.0.tar.xz"
             [kali]="https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz"
-            [oracle]="https://github.com/termux/proot-distro/releases/download/v4.31.0/oraclelinux-aarch64-pd-v4.31.0.tar.xz"
-            [trisquel]="https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-aarch64-pd-v4.31.0.tar.xz"
+            [trisquel]="https://cdimage.trisquel.info/trisquel-images/trisquel-base_12.0_arm64.tar.bz2"
             [pardus]="https://github.com/termux/proot-distro/releases/download/v4.33.2/pardus-aarch64-pd-v4.33.2.tar.xz"
             [chimera]="https://github.com/termux/proot-distro/releases/download/v4.29.0/chimera-aarch64-pd-v4.29.0.tar.xz"
             [adelie]="https://github.com/termux/proot-distro/releases/download/v4.29.0/adelie-aarch64-pd-v4.29.0.tar.xz"
@@ -147,10 +158,17 @@ jobs:
             [fedora]="docker.io/library/fedora:45"
             [opensuse]="registry.opensuse.org/opensuse/leap:16.1"
             [opensuse-tumbleweed]="registry.opensuse.org/opensuse/tumbleweed:latest"
-            [parrot]="docker.io/parrotsec/core:5-arm64"
+            [rocky]="docker.io/library/rockylinux:10.3"
+            [alma]="docker.io/library/almalinux:10.3"
+            [oracle]="docker.io/library/oraclelinux:10"
+            [parrot]="docker.io/parrotsec/core:7.5"
             [amazonlinux]="docker.io/library/amazonlinux:2023"
             [openeuler]="docker.io/openeuler/openeuler:24.03-lts-sp4"
             [nixos]="docker.io/nixos/nix:latest-arm64"
+            [centos]="quay.io/centos/centos:stream10"
+            [ubi]="registry.access.redhat.com/ubi10/ubi:10.3"
+            [mageia]="docker.io/library/mageia:10"
+            [alt]="docker.io/library/alt:p11"
           )
           # Gentoo publishes only autobuilt stage3 tarballs; resolve the
           # "latest" pointer at build time so every build is current.
@@ -326,26 +344,20 @@ jobs:
             local distro="$1" rootfs="$2" ver_id
             case "$distro" in
               parrot)
-                # The parrotsec/core:5-arm64 docker image ships a 2023 keyring that
-                # lacks the current signing key (NO_PUBKEY 7A8286AF0E81EE4A) —
-                # install the current parrot-archive-keyring from the repo first.
+                # parrotsec/core:7.5 ships the CURRENT signing keyring and
+                # CA store (the 5-arm64 tag was frozen at 2022 content), so
+                # the old keyring/CA workarounds are retired. Keep a
+                # non-fatal keyring refresh in case the base ages again.
                 sudo mkdir -p "$rootfs/var/cache/apt/archives/partial" "$rootfs/tmp"
-                curl -fsSL --retry 3 -o "$WORK/parrot-keyring.deb" \
-                  "https://deb.parrot.sh/parrot/pool/main/p/parrot-archive-keyring/parrot-archive-keyring_2024.12_all.deb"
-                sudo cp "$WORK/parrot-keyring.deb" "$rootfs/tmp/parrot-keyring.deb"
-                guest "$rootfs" "dpkg -i /tmp/parrot-keyring.deb" || true
+                if curl -fsSL --retry 2 -o "$WORK/parrot-keyring.deb" \
+                     "https://deb.parrot.sh/parrot/pool/main/p/parrot-archive-keyring/parrot-archive-keyring_2024.12_all.deb" 2>/dev/null; then
+                  sudo cp "$WORK/parrot-keyring.deb" "$rootfs/tmp/parrot-keyring.deb"
+                  guest "$rootfs" "dpkg -i /tmp/parrot-keyring.deb" || true
+                fi
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
-                # The 2023 base also carries an outdated CA store — several
-                # current Parrot mirrors fail TLS verification. Refresh
-                # ca-certificates ONCE with peer verification off (packages are
-                # still GPG + hash verified), everything after runs verified.
-                # --force-confdef/confold: the huge distro jump triggers dpkg
+                # --force-confdef/confold: the distro jump can trigger dpkg
                 # conffile prompts (bash.bashrc) that die on EOF stdin.
-                guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y --no-install-recommends ca-certificates" \
-                  || guest "$rootfs" \
-                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y --no-install-recommends ca-certificates"
                 guest "$rootfs" \
                   "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade -y --no-install-recommends" \
                   || guest "$rootfs" \
@@ -379,14 +391,29 @@ jobs:
                 # bootstrap rootfs and their VERSION_ID is NOT v<major.minor>
                 # (chimera's is a snapshot date) — so the alpine repository
                 # rewrite above must not run for them. Just refresh in place.
-                sudo mkdir -p "$rootfs/var/cache/apk"
-                # adelie: the v4.29.0 bootstrap pins a dead mirror layout
-                # (adelielinux.nic.cz/adelie/adelie/current/... → 404). The
-                # live upstream layout (verified 2026-12-12) is
-                # distfiles.adelielinux.org/adelie/current/{system,user}.
                 # chimera keeps its own shipped repositories untouched.
+                sudo mkdir -p "$rootfs/var/cache/apk"
+                # adelie: the primary distfiles.adelielinux.org server 403s
+                # GitHub runner IPs (apk maps HTTP 403 → "Permission denied",
+                # exit 4). Probe the official mirrors — nic.cz and lysator
+                # were verified 2026-12-12 to serve APKINDEX byte-identical
+                # to the master — and pin the first healthy one.
                 if [ "$distro" = "adelie" ]; then
-                  printf 'https://distfiles.adelielinux.org/adelie/current/system\nhttps://distfiles.adelielinux.org/adelie/current/user\n' \
+                  adelie_mirror=""
+                  for m in https://adelielinux.nic.cz \
+                           https://ftp.lysator.liu.se/pub/adelie \
+                           https://mirror.yandex.ru/mirrors/adelielinux \
+                           https://distfiles.adelielinux.org; do
+                    if curl -fsSL --max-time 20 -o /dev/null \
+                         "$m/adelie/current/system/aarch64/APKINDEX.tar.gz"; then
+                      adelie_mirror="$m"; break
+                    fi
+                  done
+                  [ -n "$adelie_mirror" ] \
+                    || { echo "::error::adelie: no reachable mirror (nic.cz, lysator, yandex, distfiles all failed)"; return 1; }
+                  echo "adelie: using mirror $adelie_mirror"
+                  printf '%s/adelie/current/system\n%s/adelie/current/user\n' \
+                    "$adelie_mirror" "$adelie_mirror" \
                     | sudo tee "$rootfs/etc/apk/repositories" >/dev/null
                 fi
                 guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
@@ -428,7 +455,7 @@ jobs:
                   && guest "$rootfs" "xbps-install -Syu" \
                   || guest "$rootfs" "xbps-install -Syu"
                 ;;
-              fedora|rocky|alma|oracle|amazonlinux|openeuler)
+              fedora|rocky|alma|oracle|amazonlinux|openeuler|centos|ubi|mageia)
                 sudo mkdir -p "$rootfs/var/cache/dnf" "$rootfs/var/cache/libdnf5"
                 # proot-distro tarballs ship excludepkgs (e.g. "*selinux* filesystem")
                 # that break full upgrades in our chroot (libsemanage needs libselinux)
@@ -446,6 +473,15 @@ jobs:
                 fi
                 guest "$rootfs" "dnf -y upgrade" || guest "$rootfs" "dnf -y upgrade"
                 ;;
+              alt)
+                # ALT p11 uses apt-rpm (an apt fork over an rpm database): the
+                # same apt-get CLI verbs, but no APT::Sandbox support in the
+                # fork — keep the invocations plain.
+                sudo mkdir -p "$rootfs/var/cache/apt" "$rootfs/var/lib/apt/lists/partial"
+                guest "$rootfs" "apt-get update" || guest "$rootfs" "apt-get update"
+                guest "$rootfs" "DEBIAN_FRONTEND=noninteractive apt-get dist-upgrade -y" \
+                  || guest "$rootfs" "DEBIAN_FRONTEND=noninteractive apt-get dist-upgrade -y"
+                ;;
               opensuse|opensuse-tumbleweed)
                 sudo mkdir -p "$rootfs/var/cache/zypp"
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh" \
@@ -459,10 +495,37 @@ jobs:
                 echo "gentoo: skipping package refresh (stage3 snapshot)"
                 ;;
               nixos)
-                # The nixos/nix container is a content-addressed Nix store
-                # snapshot — there is nothing to "upgrade" classically; users
-                # pull current packages at runtime via nix-env / nix profile.
-                echo "nixos: skipping package refresh (immutable nix store snapshot)"
+                # The nixos/nix container is built FROM scratch: every shell
+                # is an ABSOLUTE symlink (/bin/sh → /nix/store/…-bash…/bin/bash)
+                # which the HOST-side gate cannot resolve ("no guest shell").
+                # Rewrite them as relative symlinks inside the rootfs, add
+                # the usual /bin/bash + /usr/bin/env conveniences, and restore
+                # the docker image ENV (lost by docker export) via profile.d.
+                # There is nothing to "upgrade" classically — the store is
+                # content-addressed; users pull current packages at runtime
+                # via nix-env / nix profile.
+                echo "nixos: normalizing nix-store symlinks (absolute → relative)"
+                bashguest=""
+                for b in "$rootfs"/nix/store/*-bash-*/bin/bash; do
+                  [ -e "$b" ] && { bashguest="${b#"$rootfs"}"; break; }
+                done
+                [ -n "$bashguest" ] \
+                  || { echo "::error::nixos: no bash found under /nix/store"; return 1; }
+                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin"
+                sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
+                sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
+                envguest=""
+                for e in "$rootfs"/nix/store/*-coreutils*/bin/env; do
+                  [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
+                done
+                [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+                sudo mkdir -p "$rootfs/etc/profile.d"
+                printf '%s\n' \
+                  'export PATH="/root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/nix/var/nix/profiles/default/sbin:/usr/bin:/bin"' \
+                  'export NIX_PATH="/nix/var/nix/profiles/per-user/root/channels:/root/.nix-defexpr/channels"' \
+                  'export NIX_SSL_CERT_FILE="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
+                  'export GIT_SSL_CAINFO="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
+                  | sudo tee "$rootfs/etc/profile.d/openvm-nix.sh" >/dev/null
                 ;;
             esac
           }
@@ -487,6 +550,27 @@ jobs:
                   openbox)  core="openbox obconf lxpanel";;
                   lxde)     core="lxde-core";;
                 esac
+                # deepin beige arm64: xfce4-terminal is only indexed by the
+                # deepin-25 "crimson" suite — use deepin's own Qt terminal
+                # instead (xterm from $base remains the universal fallback).
+                if [ "$distro" = "deepin" ] && [ "$desktop" = "xfce" ]; then
+                  core="xfce4 deepin-terminal"
+                fi
+                # pardus: the yirmibes overlay rebuilds isolated arch:all
+                # packages as *-pardusN while the matching arm64 binaries
+                # stay vanilla → strict "=" version deps go unsat. Pin each
+                # affected package to its newest vanilla build (the apt pin
+                # correctly persists in the image for arm64 users too).
+                if [ "$distro" = "pardus" ] && [ "$desktop" != "minimal" ]; then
+                  for pkg in xfdesktop4-data; do
+                    van="$(guest "$rootfs" "apt-cache madison $pkg | cut -d'|' -f2 | tr -d ' ' | grep -v -- '-pardus' | sort -V | tail -1")"
+                    if [ -n "$van" ]; then
+                      printf 'Package: %s\nPin: version %s\nPin-Priority: 1001\n' "$pkg" "$van" \
+                        | sudo tee "$rootfs/etc/apt/preferences.d/openvm-$pkg" >/dev/null
+                      echo "pardus: pinning $pkg=$van (vanilla build)"
+                    fi
+                  done
+                fi
                 # apt needs no sandbox user inside proot (fake root, no setuid)
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
@@ -590,7 +674,7 @@ jobs:
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
                 guest "$rootfs" "zypper --non-interactive install --no-recommends $base $core"
                 ;;
-              rocky|alma|gentoo|oracle|amazonlinux|openeuler|nixos|chimera|adelie)
+              rocky|alma|gentoo|oracle|amazonlinux|openeuler|nixos|chimera|adelie|centos|ubi|mageia|alt)
                 echo "::error::$distro/$desktop: desktop stacks are not wired up for this distro in v1 (needs EPEL / source builds / non-apt repos) — build the 'minimal' variant instead"
                 return 1
                 ;;
@@ -602,7 +686,7 @@ jobs:
           cleanup_rootfs() {
             local distro="$1" rootfs="$2"
             case "$distro" in
-              debian|ubuntu|kali|parrot|trisquel|pardus|deepin)
+              debian|ubuntu|kali|parrot|trisquel|pardus|deepin|alt)
                 guest "$rootfs" "apt-get clean" || true
                 sudo rm -rf "$rootfs/var/lib/apt/lists/"*
                 ;;
@@ -611,7 +695,7 @@ jobs:
                 guest "$rootfs" "pacman -Scc --noconfirm" || true
                 sudo rm -rf "$rootfs/var/cache/pacman/pkg/"*
                 ;;
-              fedora|rocky|alma|oracle|amazonlinux|openeuler)
+              fedora|rocky|alma|oracle|amazonlinux|openeuler|centos|ubi|mageia)
                 guest "$rootfs" "dnf clean all" || true
                 sudo rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
                 # restore the usr-merge /var/run -> /run symlink for the image
@@ -805,7 +889,7 @@ jobs:
             echo
             echo "Release tags: \`v<version>\` in https://github.com/$GITHUB_REPOSITORY/releases — assets are never overwritten."
             echo
-            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, opensuse leap:16.1 / tumbleweed, parrot core arm64, amazonlinux:2023, openeuler 24.03-lts-sp4, nixos/nix arm64), pinned proot-distro v4 tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, rocky, alma, kali, oracle, trisquel, pardus, deepin, chimera, adelie) — v4.29/4.31/4.33/4.34 are upstream's LAST rootfs snapshots, Gentoo autobuild stage3 (latest pointer)."
+            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, rockylinux:10.3, almalinux:10.3, oraclelinux:10, opensuse leap:16.1 / tumbleweed, parrotsec/core:7.5, amazonlinux:2023, openeuler 24.03-lts-sp4, nixos/nix arm64, centos stream10, ubi10 via registry.access.redhat.com, mageia:10, alt:p11), pinned public tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, kali, trisquel 12 base rootfs, pardus, deepin, chimera, adelie) — v4.29/4.31/4.33/4.34 are upstream's LAST proot-distro rootfs snapshots, Gentoo autobuild stage3 (latest pointer)."
           } >> "$SUMMARY"
 
       - name: Upload built images artifact
