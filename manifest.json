@@ -488,6 +488,19 @@
       "notes": "openkylin minimal \u2014 openKylin 3.0 (automated public build)"
     },
     {
+      "id": "anolis-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-anolis-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-anolis-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "16cf1a3860cc8ffd550fae3cc1ec342be8974d146a254c47e4d69e38dd2be34c",
+      "size_bytes": 101864037,
+      "arch": "aarch64",
+      "distro": "anolis",
+      "desktop": "minimal",
+      "notes": "anolis minimal \u2014 Anolis OS 23.5 (automated public build)"
+    },
+    {
       "id": "trisquel-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -644,5 +657,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T08:46:33Z"
+  "updated_at": "2026-12-12T08:47:16Z"
 }
