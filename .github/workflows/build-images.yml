@@ -380,6 +380,15 @@ jobs:
                 # (chimera's is a snapshot date) — so the alpine repository
                 # rewrite above must not run for them. Just refresh in place.
                 sudo mkdir -p "$rootfs/var/cache/apk"
+                # adelie: the v4.29.0 bootstrap pins a dead mirror layout
+                # (adelielinux.nic.cz/adelie/adelie/current/... → 404). The
+                # live upstream layout (verified 2026-12-12) is
+                # distfiles.adelielinux.org/adelie/current/{system,user}.
+                # chimera keeps its own shipped repositories untouched.
+                if [ "$distro" = "adelie" ]; then
+                  printf 'https://distfiles.adelielinux.org/adelie/current/system\nhttps://distfiles.adelielinux.org/adelie/current/user\n' \
+                    | sudo tee "$rootfs/etc/apk/repositories" >/dev/null
+                fi
                 guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
                 guest "$rootfs" "apk upgrade --no-interactive" \
                   || guest "$rootfs" "apk upgrade --no-interactive"
