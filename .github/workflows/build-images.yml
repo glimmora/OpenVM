@@ -233,7 +233,10 @@ jobs:
               echo "Gentoo stage3 (resolved latest): $url"
               tarball="$WORK/gentoo-stage3.tar.xz"
               curl -fsSL --retry 3 -o "$tarball" "$url"
-              tar -xf "$tarball" -C "$rootfs" \
+              # sudo: extract as root so ownership comes from the archive (0:0) —
+              # rpm/pacman running as real root refuse to work through
+              # non-root-owned symlinks and files.
+              sudo tar -xf "$tarball" -C "$rootfs" \
                 --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
             elif [ -n "${OCI_IMAGE[$distro]:-}" ]; then
               local img="${OCI_IMAGE[$distro]}" pulled
@@ -244,7 +247,8 @@ jobs:
               cid="$(docker create "$pulled" true)"
               docker export -o "$WORK/rootfs-$distro.tar" "$cid"
               docker rm -f "$cid" >/dev/null 2>&1 || true
-              tar -xf "$WORK/rootfs-$distro.tar" -C "$rootfs" \
+              # sudo: extract as root so ownership comes from the archive (0:0)
+              sudo tar -xf "$WORK/rootfs-$distro.tar" -C "$rootfs" \
                 --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*' \
                 || { echo "::error::$distro: docker export tar failed to extract"; return 1; }
               rm -f "$WORK/rootfs-$distro.tar"
@@ -253,15 +257,18 @@ jobs:
               tarball="$WORK/$(basename "$url")"
               echo "Downloading $url"
               curl -fsSL --retry 3 -o "$tarball" "$url"
+              # sudo: extract as root so ownership comes from the archive (0:0) —
+              # EL10 rpm/cpio refuses to unpack through non-root-owned symlinks
+              # ("Unsafe symlink"), so the tree must not be runner-owned.
               if [ "$distro" = "kali" ]; then
                 # NetHunter tarball wraps everything in a single kali-arm64/ dir.
                 # dev/ is excluded: hosted runners cannot mknod device nodes
                 # (tar would exit 2), and proot binds the real /dev at runtime.
-                tar -xf "$tarball" -C "$rootfs" --strip-components=1 \
+                sudo tar -xf "$tarball" -C "$rootfs" --strip-components=1 \
                   --exclude='dev' --exclude='dev/*'
               else
                 # proot-distro tarballs extract at the archive root (./usr, ./bin, ...)
-                tar -xf "$tarball" -C "$rootfs" \
+                sudo tar -xf "$tarball" -C "$rootfs" \
                   --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
               fi
             fi
@@ -314,16 +321,22 @@ jobs:
                 ;;
               archlinux)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
+                # chroot: the CheckSpace statvfs on the cachedir fails
+                # ("could not determine cachedir mount point") — ArchWiki
+                # workaround for chroots: disable the space check.
+                sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
                 guest "$rootfs" "pacman -Sy --noconfirm archlinux-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               artix)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
+                sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
                 guest "$rootfs" "pacman -Sy --noconfirm artix-keyring archlinux-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               manjaro)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
+                sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
                 guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
@@ -335,6 +348,14 @@ jobs:
                 ;;
               fedora|rocky|alma)
                 sudo mkdir -p "$rootfs/var/cache/dnf" "$rootfs/var/cache/libdnf5"
+                # EL10 packages (e.g. pam) still ship legacy /var/run paths;
+                # rpm's cpio refuses to unpack THROUGH a symlink ("Unsafe
+                # symlink") — swap /var/run for a real dir while rpm runs,
+                # cleanup_rootfs restores the usr-merge symlink afterwards.
+                if [ -L "$rootfs/var/run" ]; then
+                  sudo rm -f "$rootfs/var/run"
+                  sudo mkdir -p "$rootfs/var/run"
+                fi
                 guest "$rootfs" "dnf -y upgrade" || guest "$rootfs" "dnf -y upgrade"
                 ;;
               opensuse|opensuse-tumbleweed)
@@ -480,6 +501,11 @@ jobs:
               fedora|rocky|alma)
                 guest "$rootfs" "dnf clean all" || true
                 sudo rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
+                # restore the usr-merge /var/run -> /run symlink for the image
+                if [ -d "$rootfs/var/run" ] && [ ! -L "$rootfs/var/run" ]; then
+                  sudo rm -rf "$rootfs/var/run"
+                  sudo ln -sfn run "$rootfs/var/run"
+                fi
                 ;;
               void)
                 guest "$rootfs" "xbps-remove -Oy" || true
