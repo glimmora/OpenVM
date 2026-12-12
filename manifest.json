@@ -356,7 +356,20 @@
       "distro": "parrot",
       "desktop": "xfce",
       "notes": "parrot xfce \u2014 Parrot Security 7.5 (echo) (automated public build)"
+    },
+    {
+      "id": "gentoo-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "0f39bebc5aee1888f379adb3850ae13a18f6fde6cc98c0d64e6f6020dff91a39",
+      "size_bytes": 376995483,
+      "arch": "aarch64",
+      "distro": "gentoo",
+      "desktop": "minimal",
+      "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:57:05Z"
+  "updated_at": "2026-12-12T03:57:53Z"
 }
