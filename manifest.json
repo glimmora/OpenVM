@@ -410,6 +410,19 @@
       "notes": "alt minimal \u2014 ALT Container (automated public build)"
     },
     {
+      "id": "nixos-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-nixos-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-nixos-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "9faf02d330f59b9fb69c65735f4ef8273e53db64825de886fadf42c4fd8d5b5c",
+      "size_bytes": 166058329,
+      "arch": "aarch64",
+      "distro": "nixos",
+      "desktop": "minimal",
+      "notes": "nixos minimal \u2014 Nix 2.36.0 (nixos/nix container, aarch64) (automated public build)"
+    },
+    {
       "id": "trisquel-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -553,5 +566,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:34:47Z"
+  "updated_at": "2026-12-12T07:40:34Z"
 }
