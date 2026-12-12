@@ -64,8 +64,15 @@ class ContainerConfigTest {
         assertEquals("Kali Linux", ContainerConfig.distroLabel("kali"))
         assertEquals("Fedora", ContainerConfig.distroLabel("fedora"))
         assertEquals("Void Linux", ContainerConfig.distroLabel("void"))
-        assertEquals("openSUSE", ContainerConfig.distroLabel("opensuse"))
+        assertEquals("openSUSE Leap", ContainerConfig.distroLabel("opensuse"))
+        assertEquals("openSUSE Tumbleweed", ContainerConfig.distroLabel("opensuse-tumbleweed"))
         assertEquals("Artix", ContainerConfig.distroLabel("artix"))
+        // v2 catalog expansion (2026-12)
+        assertEquals("Manjaro", ContainerConfig.distroLabel("manjaro"))
+        assertEquals("Rocky Linux", ContainerConfig.distroLabel("rocky"))
+        assertEquals("AlmaLinux", ContainerConfig.distroLabel("alma"))
+        assertEquals("Parrot Security", ContainerConfig.distroLabel("parrot"))
+        assertEquals("Gentoo", ContainerConfig.distroLabel("gentoo"))
         assertEquals(0xFFD63384.toInt(), ContainerConfig.distroColor("debian"))
         assertEquals(0xFF1793D1.toInt(), ContainerConfig.distroColor("archlinux"))
         assertEquals(0xFF2777FF.toInt(), ContainerConfig.distroColor("kali"))
@@ -74,5 +81,11 @@ class ContainerConfigTest {
         assertEquals(0xFF73BA25.toInt(), ContainerConfig.distroColor("opensuse"))
         assertEquals(0xFF10A0CC.toInt(), ContainerConfig.distroColor("artix"))
         assertEquals(0xFF00E5FF.toInt(), ContainerConfig.distroColor("unknown"))
+        // v2 accents
+        assertEquals(0xFF35BF5C.toInt(), ContainerConfig.distroColor("manjaro"))
+        assertEquals(0xFF10B981.toInt(), ContainerConfig.distroColor("rocky"))
+        assertEquals(0xFF0B5394.toInt(), ContainerConfig.distroColor("alma"))
+        assertEquals(0xFF0FB7DB.toInt(), ContainerConfig.distroColor("parrot"))
+        assertEquals(0xFF54487A.toInt(), ContainerConfig.distroColor("gentoo"))
     }
 }

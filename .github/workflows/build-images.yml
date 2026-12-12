@@ -163,7 +163,7 @@ jobs:
           }
           enter_rootfs() {
             local rootfs="$1"
-            mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys"
+            mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" "$rootfs/run"
             # docker images may ship a dangling /etc/resolv.conf symlink; replace it.
             sudo rm -f "$rootfs/etc/resolv.conf"
             sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
@@ -173,13 +173,18 @@ jobs:
             sudo mount --rbind /dev  "$rootfs/dev"
             sudo mount --rbind /proc "$rootfs/proc"
             sudo mount --rbind /sys  "$rootfs/sys"
+            # Rocky/Alma (EL10): rpm's cpio refuses to unpack through the
+            # /var/run → /run symlink unless /run is a real mounted directory
+            # ("failed to open dir run of /var/run/: cpio: Unsafe symlink").
+            # A tmpfs mount also gives dnf/systemd-tmpfiles a writable /run.
+            sudo mount -t tmpfs tmpfs "$rootfs/run"
             sudo mount --make-rslave "$rootfs/dev"
             sudo mount --make-rslave "$rootfs/proc"
             sudo mount --make-rslave "$rootfs/sys"
           }
           leave_rootfs() {
             local rootfs="$1" m
-            for m in dev proc sys; do
+            for m in dev proc sys run; do
               sudo umount -R "$rootfs/$m" 2>/dev/null || sudo umount -l "$rootfs/$m" 2>/dev/null || true
             done
             # drop the empty mount-point placeholders; the app binds live /dev /proc
@@ -280,10 +285,14 @@ jobs:
           # ---------- refresh: bring the base to the CURRENT package state ----------
           # Every distro is fully upgraded inside the chroot so an image built
           # today is today's distro, regardless of how old the base snapshot was.
+          # Cleaned source tarballs are often missing package-manager cachedirs;
+          # restore them BEFORE the package managers run (pacman refuses to
+          # upgrade with "could not determine cachedir mount point" otherwise).
           refresh_rootfs() {
             local distro="$1" rootfs="$2" ver_id
             case "$distro" in
               debian|ubuntu|kali|parrot)
+                sudo mkdir -p "$rootfs/var/cache/apt/archives/partial"
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
                 guest "$rootfs" \
@@ -294,6 +303,7 @@ jobs:
               alpine)
                 # Enable main+community for this Alpine release (xfce4 & friends live
                 # in community). v<MAJOR.MINOR> for the whole series.
+                sudo mkdir -p "$rootfs/var/cache/apk"
                 ver_id="$( ( . "$rootfs/etc/os-release" >/dev/null 2>&1; echo "${VERSION_ID:-}" ) | cut -d. -f1,2 )"
                 [ -n "$ver_id" ] || { echo "::error::cannot detect Alpine version from $rootfs/etc/os-release"; return 1; }
                 printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
@@ -303,26 +313,32 @@ jobs:
                   || guest "$rootfs" "apk upgrade --no-interactive"
                 ;;
               archlinux)
+                sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 guest "$rootfs" "pacman -Sy --noconfirm archlinux-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               artix)
+                sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 guest "$rootfs" "pacman -Sy --noconfirm artix-keyring archlinux-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               manjaro)
+                sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
               void)
+                sudo mkdir -p "$rootfs/var/cache/xbps"
                 guest "$rootfs" "xbps-install -Sy xbps" \
                   && guest "$rootfs" "xbps-install -Syu" \
                   || guest "$rootfs" "xbps-install -Syu"
                 ;;
               fedora|rocky|alma)
+                sudo mkdir -p "$rootfs/var/cache/dnf" "$rootfs/var/cache/libdnf5"
                 guest "$rootfs" "dnf -y upgrade" || guest "$rootfs" "dnf -y upgrade"
                 ;;
               opensuse|opensuse-tumbleweed)
+                sudo mkdir -p "$rootfs/var/cache/zypp"
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh" \
                   || guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys dup --no-recommends" \
