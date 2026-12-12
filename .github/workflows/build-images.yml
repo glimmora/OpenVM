@@ -62,6 +62,21 @@ name: Build container images
 #   alpine 3.25.0-only · fedora 45 (46 tag = rawhide) · leap 16.1 · rocky/alma
 #   10.3 · openeuler 24.03-lts-sp4 (26.09 = innovation only) · mageia 10 ·
 #   alt p11 (no p12 tag) · AL2023 (2027 = preview).
+#   NEW v6 wave (2026-12-12, 2nd 10-researcher pass, all minimal-only):
+#   guix 1.5.0 (official GNU binary tarball, immutable /gnu/store — the
+#   daemon-less store still runs bash + coreutils + grep/sed/tar/xz/curl/git
+#   and `guix search/show/describe`; package installs need guix-daemon which
+#   proot cannot host — skeleton /bin/sh + /usr/bin/env + os-release are
+#   synthesized, mirroring the nixos handling) · slackware aarch64 "current"
+#   (maintainer-published minirootfs snapshot 2026-12-10; the rolling current
+#   branch has no stable releases — snapshot only, no refresh) · openwrt 25.12
+#   armsr/armv8 rootfs (official, busybox+opkg, ~4 MB compressed; snapshot
+#   only) · nixos-full = the REAL NixOS 26.11 "Zokor" containerTarball from
+#   hydra aarch64 (the existing `nixos` id stays the nixos/nix package-manager
+#   container). chimera RE-PINNED: the pd v4.29.0 tarball was the frozen
+#   2025-04-20 bootstrap snapshot shipping no repositories — the official
+#   chimeralinux/chimera OCI (built 2026-11-03) ships current keys+repos, so
+#   the apk-family in-place refresh actually upgrades now.
 #
 # proot-distro rootfs pinning: upstream stopped bundling rootfs tarballs in
 # v5.x releases (v5.x = code-only). v4.29.0 / v4.31.0 / v4.33.2 / v4.34.2 are
@@ -83,7 +98,7 @@ on:
   workflow_dispatch:
     inputs:
       distros:
-        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos,centos,ubi,mageia,alt,devuan,anolis,azurelinux,wolfi,photon,openkylin,aosc,tencentos) or all"
+        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos,centos,ubi,mageia,alt,devuan,anolis,azurelinux,wolfi,photon,openkylin,aosc,tencentos,guix,slackware,openwrt,nixos-full) or all"
         type: string
         default: "debian"
       desktop:
@@ -128,7 +143,7 @@ jobs:
           set -euo pipefail
 
           # ---------- inputs ----------
-          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos centos ubi mageia alt devuan anolis azurelinux wolfi photon openkylin aosc tencentos"
+          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos centos ubi mageia alt devuan anolis azurelinux wolfi photon openkylin aosc tencentos guix slackware openwrt nixos-full"
           want="${DISTROS//,/ }"
           if [ "$(echo "$want" | tr -s ' ' | xargs)" = "all" ]; then
             set -- $KNOWN
@@ -159,9 +174,13 @@ jobs:
             [kali]="https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz"
             [trisquel]="https://cdimage.trisquel.info/trisquel-images/trisquel-base_12.0_arm64.tar.bz2"
             [pardus]="https://github.com/termux/proot-distro/releases/download/v4.33.2/pardus-aarch64-pd-v4.33.2.tar.xz"
-            [chimera]="https://github.com/termux/proot-distro/releases/download/v4.29.0/chimera-aarch64-pd-v4.29.0.tar.xz"
             [adelie]="https://github.com/termux/proot-distro/releases/download/v4.29.0/adelie-aarch64-pd-v4.29.0.tar.xz"
             [deepin]="https://github.com/termux/proot-distro/releases/download/v4.29.0/deepin-aarch64-pd-v4.29.0.tar.xz"
+            # v6 wave: slackware aarch64 "current" minirootfs (maintainer-
+            # published, dated filename — bump the pin when upstream refreshes
+            # it) and the official OpenWrt 25.12 armsr/armv8 rootfs tarball.
+            [slackware]="https://slackware.uk/slackwarearm/slackwarearm-devtools/minirootfs/roots/slackaarch64-current-miniroot_10Dec26.tar.xz"
+            [openwrt]="https://downloads.openwrt.org/releases/25.12.6/targets/armsr/armv8/openwrt-25.12.6-armsr-armv8-rootfs.tar.gz"
           )
           # OCI registry sources: always the distro's current release.
           declare -A OCI_IMAGE=(
@@ -189,6 +208,11 @@ jobs:
             [anolis]="registry.openanolis.cn/openanolis/anolisos:23.5"
             [azurelinux]="mcr.microsoft.com/azurelinux/core:4"
             [wolfi]="cgr.dev/chainguard/wolfi-base:latest"
+            # v6 re-pin: chimera moved off the frozen pd tarball (2025-04-20
+            # bootstrap, no repositories) to the official OCI, which ships
+            # current signing keys + /etc/apk/repositories (arm64 build
+            # 2026-11-03) so the in-place apk refresh upgrades for real.
+            [chimera]="docker.io/chimeralinux/chimera:latest"
           )
           # Gentoo publishes only autobuilt stage3 tarballs; resolve the
           # "latest" pointer at build time so every build is current.
@@ -197,6 +221,15 @@ jobs:
           # the official LXC image server publishes dated debootstrap-minimal
           # rootfs tarballs that rotate daily — resolve the newest at build time.
           DEVUAN_LXC="https://images.linuxcontainers.org/images/devuan/excalibur/arm64/default"
+          # Guix: the GNU binary release is the only official aarch64 rootfs
+          # artifact (no OCI, no LXC image). ftpmirror.gnu.org 302s to a healthy
+          # regional mirror; ftp.gnu.org is the fallback for direct pulls.
+          GUIX_TARBALLS="https://ftpmirror.gnu.org/gnu/guix/guix-binary-1.5.0.aarch64-linux.tar.xz https://ftp.gnu.org/gnu/guix/guix-binary-1.5.0.aarch64-linux.tar.xz"
+          # NixOS full: official prebuilt container tarball (LXC flavour) from
+          # hydra for the current stable release. /latest 302s to /build/<id>;
+          # the file name embeds the channel revision, so it is resolved at
+          # build time from the build page (never hardcode it).
+          NIXOS_FULL_LATEST="https://hydra.nixos.org/job/nixos/release-26.11/nixos.containerTarball.aarch64-linux/latest"
 
           # ---------- gate: the session binary the app's desktop launch needs ----------
           declare -A SESSION_BIN=(
@@ -319,6 +352,121 @@ jobs:
               echo "Devuan LXC rootfs (resolved latest): $url"
               tarball="$WORK/devuan-rootfs.tar.xz"
               curl -fsSL --retry 3 -o "$tarball" "$url"
+              sudo tar -xf "$tarball" -C "$rootfs" \
+                --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
+            elif [ "$distro" = "guix" ]; then
+              # The GNU binary tarball is an /gnu/store + /var/guix overlay,
+              # NOT a rootfs: there is no /bin, /etc, /usr at all. Extract it
+              # as-is, then synthesize the tiny FHS skeleton the app's gate
+              # needs — same pattern as the nixos case: /bin/sh + /bin/bash as
+              # RELATIVE symlinks into the store, /usr/bin/env from
+              # coreutils, plus a synthesized /etc/os-release (the tarball
+              # ships none). guix-daemon cannot run under proot, so package
+              # installs are impossible at runtime; the pre-baked store still
+              # provides bash, coreutils, grep, sed, tar, xz, gzip, curl,
+              # git-minimal and the guix CLI (search/show/describe work).
+              tarball="$WORK/guix-binary.tar.xz"
+              url_ok=""
+              for gurl in $GUIX_TARBALLS; do
+                if curl -fsSL --retry 3 --max-time 600 -o "$tarball" "$gurl"; then
+                  url_ok="$gurl"; break
+                fi
+                echo "guix: $gurl failed, trying the next GNU mirror"
+              done
+              [ -n "$url_ok" ] \
+                || { echo "::error::guix: no GNU mirror reachable ($GUIX_TARBALLS)"; return 1; }
+              echo "Guix binary (resolved): $url_ok"
+              # members are ./gnu/... and ./var/guix/... — no strip, no wrapping dir
+              sudo tar -xf "$tarball" -C "$rootfs"
+              bashguest=""
+              for b in "$rootfs"/gnu/store/*-bash-minimal-*/bin/bash \
+                       "$rootfs"/gnu/store/*-bash-*/bin/bash; do
+                [ -e "$b" ] && { bashguest="${b#"$rootfs"}"; break; }
+              done
+              [ -n "$bashguest" ] \
+                || { echo "::error::guix: no bash found under /gnu/store"; return 1; }
+              envguest=""
+              for e in "$rootfs"/gnu/store/*-coreutils-minimal-*/bin/env \
+                       "$rootfs"/gnu/store/*-coreutils-*/bin/env; do
+                [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
+              done
+              [ -n "$envguest" ] \
+                || { echo "::error::guix: no coreutils env found under /gnu/store"; return 1; }
+              sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/etc/profile.d" \
+                "$rootfs/root/.config/guix" "$rootfs/tmp"
+              sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
+              sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
+              sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+              sudo ln -sfn /var/guix/profiles/per-user/root/current-guix \
+                "$rootfs/root/.config/guix/current"
+              # login-shell skeleton: /etc/profile sources profile.d
+              printf '%s\n' \
+                '# /etc/profile: synthesized by the OpenVM image builder' \
+                'for s in /etc/profile.d/*.sh; do [ -r "$s" ] && . "$s"; done' \
+                | sudo tee "$rootfs/etc/profile" >/dev/null
+              # PATH: store coreutils/grep/sed/tar/gzip/xz + the current-guix
+              # profile bin (guix CLI); GUIX_LOCPATH silences locale warnings.
+              corebin="$(dirname "$envguest")"
+              guixgrep="$(echo "$rootfs"/gnu/store/*-grep-*/bin | head -1)"; guixgrep="${guixgrep#"$rootfs"}"
+              guixsed="$(echo "$rootfs"/gnu/store/*-sed-*/bin | head -1)";   guixsed="${guixsed#"$rootfs"}"
+              guixtar="$(echo "$rootfs"/gnu/store/*-tar-*/bin | head -1)";   guixtar="${guixtar#"$rootfs"}"
+              guixgzip="$(echo "$rootfs"/gnu/store/*-gzip-*/bin | head -1)"; guixgzip="${guixgzip#"$rootfs"}"
+              guixxz="$(echo "$rootfs"/gnu/store/*-xz-*/bin | head -1)";     guixxz="${guixxz#"$rootfs"}"
+              guixlocale="$(echo "$rootfs"/gnu/store/*-glibc-utf8-locales-*/lib/locale | head -1)"; guixlocale="${guixlocale#"$rootfs"}"
+              printf '%s\n' \
+                'export GUIX_PROFILE="/var/guix/profiles/per-user/root/current-guix"' \
+                '. "$GUIX_PROFILE/etc/profile"' \
+                "export PATH=\"$corebin:$guixgrep:$guixsed:$guixtar:$guixgzip:$guixxz:\$PATH\"" \
+                "${guixlocale:+export GUIX_LOCPATH=\"$guixlocale\"}" \
+                'export HOME="/root"' \
+                'export TMPDIR="/tmp"' \
+                | sudo tee "$rootfs/etc/profile.d/openvm-guix.sh" >/dev/null
+              # non-login interactive shells get the same environment
+              printf '%s\n' '[ -r /etc/profile.d/openvm-guix.sh ] && . /etc/profile.d/openvm-guix.sh' \
+                | sudo tee "$rootfs/root/.bashrc" >/dev/null
+              # the tarball ships no os-release — synthesize one (the app, the
+              # build's os-pretty step and guest tooling all read it)
+              printf '%s\n' \
+                'NAME="GNU Guix"' \
+                'ID=guix' \
+                'VERSION_ID="1.5.0"' \
+                'PRETTY_NAME="GNU Guix 1.5.0 (binary tarball, aarch64)"' \
+                'HOME_URL="https://guix.gnu.org/"' \
+                | sudo tee "$rootfs/etc/os-release" >/dev/null
+            elif [ "$distro" = "nixos-full" ]; then
+              # Official prebuilt NixOS 26.11 "Zokor" container tarball (LXC
+              # flavour) from hydra. hydra.nixos.org fronts an anti-bot decoy
+              # page (HTTP 200 HTML) for non-interactive clients on some
+              # networks, so every hop is strictly validated: /latest must 302
+              # to /build/<id>, the build page must expose a system-tarball
+              # download, and the download must carry the xz magic bytes —
+              # anything else is a hard, visible error.
+              ua="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+              loc="$(curl -sSI --max-time 90 -A "$ua" "$NIXOS_FULL_LATEST" \
+                    | tr -d '\r' | sed -n 's/^[Ll]ocation: //p' | tail -1 || true)"
+              case "$loc" in
+                */build/*) ;;
+                "") echo "::error::nixos-full: hydra /latest did not redirect (decoy/blocked?)"; return 1;;
+                *) echo "::error::nixos-full: unexpected redirect target: $loc"; return 1;;
+              esac
+              bid="$(printf '%s' "$loc" | sed -n 's|.*/build/\([0-9][0-9]*\).*|\1|p')"
+              [ -n "$bid" ] \
+                || { echo "::error::nixos-full: cannot parse build id from '$loc'"; return 1; }
+              echo "nixos-full: hydra build id: $bid"
+              dl="$(curl -fsSL --max-time 120 -A "$ua" "https://hydra.nixos.org/build/$bid" \
+                   | tr '"' '\n' \
+                   | grep -oE "^/build/$bid/download/[0-9]+/.*\.tar\.xz$" \
+                   | sort -u | head -1 || true)"
+              case "$dl" in
+                /build/*) ;;
+                *) echo "::error::nixos-full: build $bid page has no system-tarball download (decoy/blocked?)"; return 1;;
+              esac
+              echo "nixos-full: downloading https://hydra.nixos.org$dl"
+              tarball="$WORK/nixos-lxc.tar.xz"
+              curl -fsSL --retry 3 --max-time 2400 -A "$ua" -o "$tarball" "https://hydra.nixos.org$dl"
+              magic="$(head -c 6 "$tarball" | od -An -tx1 | tr -d ' \n')"
+              [ "$magic" = "fd377a585a00" ] \
+                || { echo "::error::nixos-full: downloaded file is not xz (magic '$magic' — decoy/blocked?)"; return 1; }
               sudo tar -xf "$tarball" -C "$rootfs" \
                 --exclude='dev' --exclude='dev/*' --exclude='./dev' --exclude='./dev/*'
             elif [ -n "${OCI_IMAGE[$distro]:-}" ]; then
@@ -484,6 +632,70 @@ jobs:
                 guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
                 guest "$rootfs" "apk upgrade --no-interactive" \
                   || guest "$rootfs" "apk upgrade --no-interactive"
+                ;;
+              guix)
+                # nothing to upgrade: the store is content-addressed and
+                # guix-daemon cannot run under proot — fetch already laid out
+                # the skeleton; users browse packages with `guix search` and
+                # run the pre-baked store binaries at runtime.
+                echo "guix: skipping package refresh (immutable store snapshot)"
+                ;;
+              slackware)
+                # "current" is the only maintained aarch64 branch (no stable
+                # releases yet); the minirootfs is a fresh maintainer snapshot
+                # (dated pin) — a live upgrade would need the full package tree
+                # and an in-place distro jump is out of scope for v1.
+                echo "slackware: skipping package refresh (current snapshot)"
+                ;;
+              openwrt)
+                # snapshot-only: opkg feeds point at the release CDN, but a
+                # blind `opkg upgrade` over busybox inside a container is
+                # riskier than the snapshot age; the dated 25.12.6 pin can be
+                # bumped when a new release drops.
+                echo "openwrt: skipping package refresh (25.12.6 snapshot)"
+                ;;
+              nixos-full)
+                # The LXC container tarball is built for an init-managed boot:
+                # /bin/sh, /run/current-system and the system profile link are
+                # created by the init/activate machinery at BOOT, and the
+                # store DB is registered by the register-nix-paths service —
+                # recreate all of that statically here. /etc/os-release is a
+                # REAL NixOS 26.11 (Zokor) one: no synthesis needed.
+                bashguest=""
+                for b in "$rootfs"/nix/store/*-bash-*/bin/bash; do
+                  [ -e "$b" ] && { bashguest="${b#"$rootfs"}"; break; }
+                done
+                [ -n "$bashguest" ] \
+                  || { echo "::error::nixos-full: no bash found under /nix/store"; return 1; }
+                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/run" \
+                  "$rootfs/nix/var/nix/profiles"
+                sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
+                sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
+                envguest=""
+                for e in "$rootfs"/nix/store/*-coreutils*/bin/env; do
+                  [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
+                done
+                [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+                inittgt="$(sudo readlink "$rootfs/sbin/init" || true)"
+                case "$inittgt" in
+                  /nix/store/*/init)
+                    toplevel="${inittgt%/init}"
+                    sudo ln -sfn "$toplevel" "$rootfs/run/current-system"
+                    sudo ln -sfn "$toplevel" "$rootfs/nix/var/nix/profiles/system"
+                    ;;
+                  *)
+                    echo "::warning::nixos-full: unexpected /sbin/init target '$inittgt' — leaving current-system unset"
+                    ;;
+                esac
+                # register the store DB the way the register-nix-paths boot
+                # service would (nix-env/nix-store need the DB at runtime).
+                nixstore="$(echo "$rootfs"/nix/store/*-nix-2.*/bin/nix-store | head -1)"
+                if [ -e "$nixstore" ] && [ -f "$rootfs/nix-path-registration" ]; then
+                  guest "$rootfs" "${nixstore#"$rootfs"} --load-db < /nix-path-registration" \
+                    || echo "::warning::nixos-full: nix-store --load-db failed — the DB rebuilds lazily"
+                else
+                  echo "::warning::nixos-full: nix-store or nix-path-registration missing — skipping store DB registration"
+                fi
                 ;;
               archlinux)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
@@ -769,7 +981,7 @@ jobs:
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
                 guest "$rootfs" "zypper --non-interactive install --no-recommends $base $core"
                 ;;
-              rocky|alma|gentoo|oracle|amazonlinux|openeuler|nixos|chimera|adelie|centos|ubi|mageia|alt|anolis|azurelinux|wolfi|photon|openkylin|aosc|tencentos)
+              rocky|alma|gentoo|oracle|amazonlinux|openeuler|nixos|chimera|adelie|centos|ubi|mageia|alt|anolis|azurelinux|wolfi|photon|openkylin|aosc|tencentos|guix|slackware|openwrt|nixos-full)
                 echo "::error::$distro/$desktop: desktop stacks are not wired up for this distro in v1 (needs EPEL / source builds / non-apt repos) — build the 'minimal' variant instead"
                 return 1
                 ;;
@@ -1005,7 +1217,7 @@ jobs:
             echo
             echo "Release tags: \`v<version>\` in https://github.com/$GITHUB_REPOSITORY/releases — assets are never overwritten."
             echo
-            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, rockylinux:10.3, almalinux:10.3, oraclelinux:10, opensuse leap:16.1 / tumbleweed, parrotsec/core:7.5, amazonlinux:2023, openeuler 24.03-lts-sp4, nixos/nix arm64, centos stream10, ubi10 via registry.access.redhat.com, mageia:10, alt:p11), pinned public tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, kali, trisquel 12 base rootfs, pardus, deepin, chimera, adelie) — v4.29/4.31/4.33/4.34 are upstream's LAST proot-distro rootfs snapshots, Gentoo autobuild stage3 (latest pointer)."
+            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, rockylinux:10.3, almalinux:10.3, oraclelinux:10, opensuse leap:16.1 / tumbleweed, parrotsec/core:7.5, amazonlinux:2023, openeuler 24.03-lts-sp4, nixos/nix arm64, centos stream10, ubi10 via registry.access.redhat.com, mageia:10, alt:p11), pinned public tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, kali, trisquel 12 base rootfs, pardus, deepin, chimera, adelie) — v4.29/4.31/4.33/4.34 are upstream's LAST proot-distro rootfs snapshots, Gentoo autobuild stage3 (latest pointer). v6 wave (2026-12-12): GNU Guix 1.5.0 binary tarball (ftp.gnu.org, store-skeleton image), Slackware aarch64 current minirootfs (slackware.uk), OpenWrt 25.12 armsr/armv8 rootfs (downloads.openwrt.org), NixOS 26.11 'Zokor' containerTarball (hydra.nixos.org); chimera re-pinned to the official chimeralinux/chimera OCI."
           } >> "$SUMMARY"
 
       - name: Upload built images artifact

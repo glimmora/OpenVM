@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slackware: badge perisai biru klasik dengan monogram S geometris sebagai cutout navy -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#2A5CAA"
+        android:pathData="M12,2.2 L20.2,4.6 L20.2,13.4 L12,21.8 L3.8,13.4 L3.8,4.6 Z" />
+    <path
+        android:fillColor="#191A2B"
+        android:pathData="M15.4,7.4 L15.4,10 L10.2,14 L15.4,14 L15.4,16.6 L8.6,16.6 L8.6,14 L13.8,10 L8.6,10 L8.6,7.4 Z" />
+</vector>

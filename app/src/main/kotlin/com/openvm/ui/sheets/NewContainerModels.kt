@@ -72,6 +72,11 @@ internal val distros = listOf(
     DistroOption("chimera", "Chimera", "BSD • Light", R.drawable.ic_chimera, DistroChimera),
     DistroOption("adelie", "Adélie", "Light • POSIX", R.drawable.ic_adelie, DistroAdelie),
     DistroOption("wolfi", "Wolfi", "Apk • Tiny", R.drawable.ic_wolfi, DistroWolfi),
+    // v6 wave additions (2026-12, terminal-only research-verified distros)
+    DistroOption("guix", "GNU Guix", "Functional • Store", R.drawable.ic_guix, DistroGuix),
+    DistroOption("slackware", "Slackware", "Classic • Rolling", R.drawable.ic_slackware, DistroSlackware),
+    DistroOption("openwrt", "OpenWrt", "Router • Tiny", R.drawable.ic_openwrt, DistroOpenwrt),
+    DistroOption("nixos-full", "NixOS Full", "Zokor • Real OS", R.drawable.ic_nixos_full, DistroNixosFull),
 )
 
 /**
@@ -263,8 +268,12 @@ internal fun distroCardBadgeLabel(
         "archlinux", "arch", "kali", "artix", "manjaro", "opensuse-tumbleweed", "parrot", "gentoo" -> "HEAVY"
         // v6: tiny minimal images (<= ~30 MB tar.gz) are LIGHT
         "wolfi", "chimera", "adelie", "photon", "azurelinux" -> "LIGHT"
+        // v6 wave: openwrt rootfs is ~4 MB compressed
+        "openwrt" -> "LIGHT"
         // v6: big minimal images (>= ~160 MB tar.gz) are HEAVY
         "nixos", "trisquel", "aosc" -> "HEAVY"
+        // v6 wave: big store/rootfs snapshots
+        "guix", "slackware", "nixos-full" -> "HEAVY"
         else -> "STABLE"
     }
 }

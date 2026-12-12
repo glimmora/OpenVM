@@ -29,7 +29,7 @@ class NewContainerModelsTest {
 
     /**
      * Every distro id that has a published golden image in manifest.json
-     * (36 ids after the v3–v5 image waves and the v6 picker expansion).
+     * (40 ids after the v3–v6 image waves and the v6 picker expansion).
      */
     private val allPublishedIds = listOf(
         "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
@@ -39,6 +39,7 @@ class NewContainerModelsTest {
         "trisquel", "deepin", "openkylin", "openeuler", "anolis", "tencentos",
         "aosc", "amazonlinux", "azurelinux", "photon", "nixos", "chimera",
         "adelie", "wolfi",
+        "guix", "slackware", "openwrt", "nixos-full",
     )
 
     @Test
@@ -315,6 +316,11 @@ class NewContainerModelsTest {
         assertEquals("STABLE", distroCardBadgeLabel("anolis", "debian"))
         assertEquals("STABLE", distroCardBadgeLabel("tencentos", "debian"))
         assertEquals("STABLE", distroCardBadgeLabel("amazonlinux", "debian"))
+        // v6 wave badges (guix / slackware / openwrt / nixos-full)
+        assertEquals("LIGHT", distroCardBadgeLabel("openwrt", "debian"))
+        assertEquals("HEAVY", distroCardBadgeLabel("guix", "alpine"))
+        assertEquals("HEAVY", distroCardBadgeLabel("slackware", "alpine"))
+        assertEquals("HEAVY", distroCardBadgeLabel("nixos-full", "alpine"))
     }
 
     @Test

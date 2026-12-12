@@ -61,6 +61,12 @@ val DistroChimera = Color(0xFFD64F5D)
 val DistroAdelie = Color(0xFF366BF2)
 val DistroWolfi = Color(0xFFE445DE)
 
+// v6 wave additions (2026-12): brand accents for the 4 new distro cards.
+val DistroGuix = Color(0xFFE8A33D)
+val DistroSlackware = Color(0xFF2A5CAA)
+val DistroOpenwrt = Color(0xFF005A9C)
+val DistroNixosFull = Color(0xFF7EB8E8)
+
 // ── Backgrounds ─────────────────────────────────────────────────────
 val BackgroundDark = Color(0xFF121213)
 val BackgroundDarker = Color(0xFF0E0E0F)
