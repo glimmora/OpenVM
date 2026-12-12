@@ -28,6 +28,10 @@ ALLOWED_DISTROS = {
     "fedora", "artix", "void", "opensuse",
     # v2 catalog expansion (2026-12): rolling/enterprise additions.
     "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+    # v3 catalog expansion (2026-12): all ship the minimal variant; trisquel,
+    # pardus and deepin also get best-effort xfce (apt layout).
+    "oracle", "trisquel", "pardus", "deepin", "chimera", "adelie",
+    "amazonlinux", "openeuler", "nixos",
 }
 ALLOWED_DESKTOPS = {
     "xfce", "mate", "lxqt", "kde", "cinnamon", "icewm", "i3", "openbox", "lxde",
