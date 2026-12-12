@@ -28,23 +28,36 @@ name: Build container images
 #      (preinstalled `gh` CLI, GH_TOKEN = github.token), then upsert the
 #      entry in repo-root manifest.json via tools/catalog.py and commit it.
 #
-# Sources are verified-upstream pinning (2026-12):
-#   ubuntu 26.04 LTS "Resolute Raccoon"   · alpine 3.25   · fedora 45
-#   debian 13 trixie tarball + full-upgrade (13.8)        · kali rolling
-#   opensuse = Leap 16.1  · opensuse-tumbleweed  · manjaro ARM · void · artix
-#   rocky 10  · alma 10  · parrot security (arm64)  · gentoo stage3 (arm64)
+# Sources are verified-upstream pinning (web-checked 2026-12-12):
+#   ubuntu 26.04 LTS "Resolute Raccoon" (26.04.1 = current point)
+#   alpine 3.25  · fedora 45  · debian 13 trixie tarball + full-upgrade (13.8)
+#   kali rolling  · opensuse Leap 16.1 + tumbleweed  · manjaro ARM  · void
+#   artix  · rocky 10.3  · alma 10.3  · parrot 7.5  · gentoo stage3 (arm64)
+#   NEW distros (2026-12, all ship the minimal variant):
+#     oracle (OL9 tarball) · trisquel · pardus · deepin (apt family)
+#     chimera · adelie (apk family) · amazonlinux 2023 · openeuler 24.03 LTS-SP4
+#     nixos/nix (aarch64 container, immutable nix store)
+#
+# proot-distro rootfs pinning: upstream stopped bundling rootfs tarballs in
+# v5.x releases (v5.x = code-only). v4.29.0 / v4.31.0 / v4.33.2 / v4.34.2 are
+# the LAST rootfs snapshots per distro — verified via the GitHub releases API —
+# so these pins are the latest that exist; images are then fully upgraded
+# in-chroot, making every published image the distro's CURRENT package state
+# on build day.
 #
 # Debian + Ubuntu are maintained first-class; every other distro is
 # best-effort v1 (package names on the non-apt distros are best guesses —
 # a failed combo is a visible red job, fix the package list and re-run).
-# rocky/alma/gentoo/parrot publish the "minimal" variant only in v1
-# (desktop stacks for them need EPEL / long source builds first).
+# rocky/alma/gentoo/oracle/amazonlinux/openeuler/nixos/chimera/adelie publish
+# the "minimal" variant only in v1 (desktop stacks need EPEL / long source
+# builds first); trisquel/pardus/deepin get best-effort xfce via their own
+# apt repos (first-class apt layout, same package map as debian/ubuntu).
 
 on:
   workflow_dispatch:
     inputs:
       distros:
-        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo) or all"
+        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos) or all"
         type: string
         default: "debian"
       desktop:
@@ -89,7 +102,7 @@ jobs:
           set -euo pipefail
 
           # ---------- inputs ----------
-          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo"
+          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos"
           want="${DISTROS//,/ }"
           if [ "$(echo "$want" | tr -s ' ' | xargs)" = "all" ]; then
             set -- $KNOWN
@@ -120,6 +133,12 @@ jobs:
             [rocky]="https://github.com/termux/proot-distro/releases/download/v4.29.0/rocky-aarch64-pd-v4.29.0.tar.xz"
             [alma]="https://github.com/termux/proot-distro/releases/download/v4.31.0/almalinux-aarch64-pd-v4.31.0.tar.xz"
             [kali]="https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz"
+            [oracle]="https://github.com/termux/proot-distro/releases/download/v4.31.0/oraclelinux-aarch64-pd-v4.31.0.tar.xz"
+            [trisquel]="https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-aarch64-pd-v4.31.0.tar.xz"
+            [pardus]="https://github.com/termux/proot-distro/releases/download/v4.33.2/pardus-aarch64-pd-v4.33.2.tar.xz"
+            [chimera]="https://github.com/termux/proot-distro/releases/download/v4.29.0/chimera-aarch64-pd-v4.29.0.tar.xz"
+            [adelie]="https://github.com/termux/proot-distro/releases/download/v4.29.0/adelie-aarch64-pd-v4.29.0.tar.xz"
+            [deepin]="https://github.com/termux/proot-distro/releases/download/v4.29.0/deepin-aarch64-pd-v4.29.0.tar.xz"
           )
           # OCI registry sources: always the distro's current release.
           declare -A OCI_IMAGE=(
@@ -129,6 +148,9 @@ jobs:
             [opensuse]="registry.opensuse.org/opensuse/leap:16.1"
             [opensuse-tumbleweed]="registry.opensuse.org/opensuse/tumbleweed:latest"
             [parrot]="docker.io/parrotsec/core:5-arm64"
+            [amazonlinux]="docker.io/library/amazonlinux:2023"
+            [openeuler]="docker.io/openeuler/openeuler:24.03-lts-sp4"
+            [nixos]="docker.io/nixos/nix:latest-arm64"
           )
           # Gentoo publishes only autobuilt stage3 tarballs; resolve the
           # "latest" pointer at build time so every build is current.
@@ -329,7 +351,7 @@ jobs:
                   || guest "$rootfs" \
                   "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade -y --no-install-recommends"
                 ;;
-              debian|ubuntu|kali)
+              debian|ubuntu|kali|trisquel|pardus|deepin)
                 sudo mkdir -p "$rootfs/var/cache/apt/archives/partial"
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
@@ -347,6 +369,17 @@ jobs:
                 [ -n "$ver_id" ] || { echo "::error::cannot detect Alpine version from $rootfs/etc/os-release"; return 1; }
                 printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
                   "$ver_id" "$ver_id" | sudo tee "$rootfs/etc/apk/repositories" >/dev/null
+                guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
+                guest "$rootfs" "apk upgrade --no-interactive" \
+                  || guest "$rootfs" "apk upgrade --no-interactive"
+                ;;
+              chimera|adelie)
+                # apk family, but NOT alpine: chimera (apk-tools 3) and adelie
+                # (apk-tools 2) ship their own /etc/apk/repositories in the
+                # bootstrap rootfs and their VERSION_ID is NOT v<major.minor>
+                # (chimera's is a snapshot date) — so the alpine repository
+                # rewrite above must not run for them. Just refresh in place.
+                sudo mkdir -p "$rootfs/var/cache/apk"
                 guest "$rootfs" "apk update" || guest "$rootfs" "apk update"
                 guest "$rootfs" "apk upgrade --no-interactive" \
                   || guest "$rootfs" "apk upgrade --no-interactive"
@@ -386,7 +419,7 @@ jobs:
                   && guest "$rootfs" "xbps-install -Syu" \
                   || guest "$rootfs" "xbps-install -Syu"
                 ;;
-              fedora|rocky|alma)
+              fedora|rocky|alma|oracle|amazonlinux|openeuler)
                 sudo mkdir -p "$rootfs/var/cache/dnf" "$rootfs/var/cache/libdnf5"
                 # proot-distro tarballs ship excludepkgs (e.g. "*selinux* filesystem")
                 # that break full upgrades in our chroot (libsemanage needs libselinux)
@@ -416,6 +449,12 @@ jobs:
                 # blow the CI budget — minimal gentoo stays a pristine stage3.
                 echo "gentoo: skipping package refresh (stage3 snapshot)"
                 ;;
+              nixos)
+                # The nixos/nix container is a content-addressed Nix store
+                # snapshot — there is nothing to "upgrade" classically; users
+                # pull current packages at runtime via nix-env / nix profile.
+                echo "nixos: skipping package refresh (immutable nix store snapshot)"
+                ;;
             esac
           }
 
@@ -426,7 +465,7 @@ jobs:
             local distro="$1" desktop="$2" rootfs="$3"
             local base="" core=""
             case "$distro" in
-              debian|ubuntu|kali|parrot)
+              debian|ubuntu|kali|parrot|trisquel|pardus|deepin)
                 base="dbus-x11 xterm fonts-dejavu x11-xserver-utils"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
@@ -542,8 +581,8 @@ jobs:
                 guest "$rootfs" "zypper --non-interactive --gpg-auto-import-keys refresh"
                 guest "$rootfs" "zypper --non-interactive install --no-recommends $base $core"
                 ;;
-              rocky|alma|gentoo)
-                echo "::error::$distro/$desktop: desktop stacks are not wired up for this distro in v1 (needs EPEL / source builds) — build the 'minimal' variant instead"
+              rocky|alma|gentoo|oracle|amazonlinux|openeuler|nixos|chimera|adelie)
+                echo "::error::$distro/$desktop: desktop stacks are not wired up for this distro in v1 (needs EPEL / source builds / non-apt repos) — build the 'minimal' variant instead"
                 return 1
                 ;;
             esac
@@ -554,16 +593,16 @@ jobs:
           cleanup_rootfs() {
             local distro="$1" rootfs="$2"
             case "$distro" in
-              debian|ubuntu|kali|parrot)
+              debian|ubuntu|kali|parrot|trisquel|pardus|deepin)
                 guest "$rootfs" "apt-get clean" || true
                 sudo rm -rf "$rootfs/var/lib/apt/lists/"*
                 ;;
-              alpine)      sudo rm -rf "$rootfs/var/cache/apk/"* ;;
+              alpine|chimera|adelie) sudo rm -rf "$rootfs/var/cache/apk/"* ;;
               archlinux|artix|manjaro)
                 guest "$rootfs" "pacman -Scc --noconfirm" || true
                 sudo rm -rf "$rootfs/var/cache/pacman/pkg/"*
                 ;;
-              fedora|rocky|alma)
+              fedora|rocky|alma|oracle|amazonlinux|openeuler)
                 guest "$rootfs" "dnf clean all" || true
                 sudo rm -rf "$rootfs/var/cache/dnf/"* "$rootfs/var/cache/libdnf5/"*
                 # restore the usr-merge /var/run -> /run symlink for the image
@@ -757,7 +796,7 @@ jobs:
             echo
             echo "Release tags: \`v<version>\` in https://github.com/$GITHUB_REPOSITORY/releases — assets are never overwritten."
             echo
-            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, opensuse leap:16.1 / tumbleweed, parrot core arm64), pinned proot-distro v4 tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, rocky, alma, kali), Gentoo autobuild stage3 (latest pointer)."
+            echo "Sources: official OCI registries (ubuntu:26.04, alpine:3.25, fedora:45, opensuse leap:16.1 / tumbleweed, parrot core arm64, amazonlinux:2023, openeuler 24.03-lts-sp4, nixos/nix arm64), pinned proot-distro v4 tarballs + in-chroot full upgrade (debian, arch, artix, void, manjaro, rocky, alma, kali, oracle, trisquel, pardus, deepin, chimera, adelie) — v4.29/4.31/4.33/4.34 are upstream's LAST rootfs snapshots, Gentoo autobuild stage3 (latest pointer)."
           } >> "$SUMMARY"
 
       - name: Upload built images artifact
