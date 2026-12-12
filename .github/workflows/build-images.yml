@@ -672,22 +672,27 @@ jobs:
                   /nix/store/*nixos-system*)
                     sudo ln -sfn "$toplevel" "$rootfs/run/current-system"
                     sudo ln -sfn "$toplevel" "$rootfs/nix/var/nix/profiles/system"
-                    # the shipped /etc/os-release is EMPTY (0 bytes) — the real
-                    # one lives in the system closure; copy it so os-pretty,
-                    # distro detection and guest tooling all read NixOS 26.11.
-                    # NOTE: access the closure through "$rootfs$toplevel" — the
-                    # run/current-system symlink targets /nix/store/... which
-                    # only resolves INSIDE the container, not on the runner.
-                    if [ -s "$rootfs$toplevel/etc/os-release" ]; then
-                      sudo cp "$rootfs$toplevel/etc/os-release" "$rootfs/etc/os-release"
-                    else
-                      echo "::warning::nixos-full: no os-release in the system closure — leaving the empty stub"
-                    fi
                     ;;
                   *)
                     echo "::warning::nixos-full: no systemConfig= found in /sbin/init — leaving current-system unset"
                     ;;
                 esac
+                # /etc/os-release ships as a symlink to a dedicated *-etc-os-release
+                # store path — resolvable inside the container, but NOT for
+                # host-side readers (the runner's os-pretty step, and the app's
+                # distro detection, which resolves absolute symlinks against
+                # ANDROID's filesystem root). Replace it with a regular-file
+                # copy of the real NixOS 26.11 os-release.
+                osrel=""
+                for o in "$rootfs"/nix/store/*-etc-os-release; do
+                  [ -s "$o" ] && { osrel="$o"; break; }
+                done
+                if [ -n "$osrel" ]; then
+                  sudo rm -f "$rootfs/etc/os-release"
+                  sudo cp "$osrel" "$rootfs/etc/os-release"
+                else
+                  echo "::warning::nixos-full: no *-etc-os-release store path — leaving the stub"
+                fi
                 # login-shell skeleton (the tarball ships no /etc/profile): PATH
                 # over the system sw, the root profile and nix-env profiles.
                 printf '%s\n' \
