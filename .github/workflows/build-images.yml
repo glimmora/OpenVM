@@ -163,7 +163,9 @@ jobs:
           }
           enter_rootfs() {
             local rootfs="$1"
-            mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" "$rootfs/run"
+            # sudo mkdir: stage3 tarballs ship no dev/proc/sys and the rootfs
+            # is root-owned after the root extraction
+            sudo mkdir -p "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" "$rootfs/run"
             # docker images may ship a dangling /etc/resolv.conf symlink; replace it.
             sudo rm -f "$rootfs/etc/resolv.conf"
             sudo cp -L /etc/resolv.conf "$rootfs/etc/resolv.conf"
@@ -223,7 +225,8 @@ jobs:
           # ---------- fetch the base rootfs (tarball / OCI / gentoo stage3) ----------
           fetch_rootfs() {
             local distro="$1" rootfs="$2" url tarball rel cid
-            rm -rf "$rootfs"; mkdir -p "$rootfs"
+            # sudo rm: the tar's './' entry re-chowns the rootfs dir to root
+            sudo rm -rf "$rootfs"; mkdir -p "$rootfs"
             if [ "$distro" = "gentoo" ]; then
               # The pointer file is PGP-clearsigned; only the stage3 path line
               # matches ^<timestamp>/ (the armored block does not).
