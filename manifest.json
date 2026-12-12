@@ -488,6 +488,19 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Aramo (11.0.1) (automated public build)"
     },
     {
+      "id": "deepin-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-deepin-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-deepin-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "30ffde9dc3bf6beb73febafc44a44a0d4386a8a58a31111c0374ed09fbb50f93",
+      "size_bytes": 304165506,
+      "arch": "aarch64",
+      "distro": "deepin",
+      "desktop": "xfce",
+      "notes": "deepin xfce \u2014 Deepin 23.1 (automated public build)"
+    },
+    {
       "id": "parrot-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -527,5 +540,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:25:15Z"
+  "updated_at": "2026-12-12T07:26:08Z"
 }
