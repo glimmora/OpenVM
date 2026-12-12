@@ -280,19 +280,6 @@
       "notes": "artix minimal \u2014 Artix Linux (automated public build)"
     },
     {
-      "id": "chimera-minimal",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-chimera-minimal-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-chimera-minimal-aarch64-1.0.0.tar.gz",
-      "sha256": "c763ec363cc3d3544d477430ffc676cd7150b9e64ac4b2f8de6e159378d89517",
-      "size_bytes": 7674939,
-      "arch": "aarch64",
-      "distro": "chimera",
-      "desktop": "minimal",
-      "notes": "chimera minimal \u2014 Chimera Linux (automated public build)"
-    },
-    {
       "id": "amazonlinux-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -527,6 +514,19 @@
       "notes": "aosc minimal \u2014 AOSC OS (14.0.3) (automated public build)"
     },
     {
+      "id": "chimera-minimal",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-chimera-minimal-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-chimera-minimal-aarch64-1.0.1.tar.gz",
+      "sha256": "27856d4ea6be6a8d6bfd38332356cc908b347216517b70682eb5a004c8051018",
+      "size_bytes": 7674905,
+      "arch": "aarch64",
+      "distro": "chimera",
+      "desktop": "minimal",
+      "notes": "chimera minimal \u2014 Chimera Linux (automated public build)"
+    },
+    {
       "id": "trisquel-minimal",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -683,5 +683,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T08:51:41Z"
+  "updated_at": "2026-12-12T14:58:49Z"
 }
