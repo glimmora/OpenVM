@@ -397,6 +397,19 @@
       "notes": "deepin minimal \u2014 Deepin 23.1 (automated public build)"
     },
     {
+      "id": "centos-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-centos-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-centos-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "b89b27de8a713415383caf4cf4590690b304a487d5d3eba8b2d7d2578b488146",
+      "size_bytes": 62900278,
+      "arch": "aarch64",
+      "distro": "centos",
+      "desktop": "minimal",
+      "notes": "centos minimal \u2014 CentOS Stream 10 (Coughlan) (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -488,5 +501,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:24:30Z"
+  "updated_at": "2026-12-12T07:24:32Z"
 }
