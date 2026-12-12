@@ -309,6 +309,14 @@ jobs:
                 guest "$rootfs" "dpkg -i /tmp/parrot-keyring.deb" || true
                 guest "$rootfs" "apt-get -o APT::Sandbox::User=root update" \
                   || guest "$rootfs" "apt-get -o APT::Sandbox::User=root update"
+                # The 2023 base also carries an outdated CA store — several
+                # current Parrot mirrors fail TLS verification. Refresh
+                # ca-certificates ONCE with peer verification off (packages are
+                # still GPG + hash verified), everything after runs verified.
+                guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false install -y --no-install-recommends ca-certificates" \
+                  || guest "$rootfs" \
+                  "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Acquire::https::Verify-Peer=false install -y --no-install-recommends ca-certificates"
                 guest "$rootfs" \
                   "DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root full-upgrade -y --no-install-recommends" \
                   || guest "$rootfs" \
@@ -354,10 +362,13 @@ jobs:
               manjaro)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 sudo sed -i 's/^CheckSpace/#CheckSpace (disabled for CI chroot builds)/' "$rootfs/etc/pacman.conf"
-                # refresh the keyring AND locally re-sign the packager keys:
-                # the tarball's trustdb marks ARM packager signatures
-                # (e.g. mesa) as "marginal trust" otherwise.
-                guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman-key --populate manjaro" || true
+                # Manjaro ARM packages are signed by ARM packager keys that live
+                # in the manjaro-ARM keyring (the mesa packager key is not in
+                # the x86 manjaro keyring) — refresh BOTH keyrings and locally
+                # re-sign their trusted keys, else signatures show up as
+                # "marginal trust" and the transaction aborts.
+                guest "$rootfs" "pacman -Sy --noconfirm manjaro-arm-keyring manjaro-keyring && pacman-key --populate manjaro-arm manjaro" \
+                  || guest "$rootfs" "pacman -Sy --noconfirm manjaro-keyring && pacman-key --populate manjaro" || true
                 guest "$rootfs" "pacman -Su --noconfirm" \
                   || guest "$rootfs" "pacman -Syu --noconfirm"
                 ;;
