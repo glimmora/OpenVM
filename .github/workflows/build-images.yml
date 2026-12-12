@@ -358,8 +358,10 @@ jobs:
               set -- "$rootfs"/*
               if [ $# -eq 1 ] && [ -d "$1" ]; then
                 echo "Flattening nested rootfs prefix: $(basename "$1")/"
-                find "$1" -mindepth 1 -maxdepth 1 -exec mv -t "$rootfs" {} +
-                rmdir "$1"
+                # sudo: some bundled dirs (alpine-aarch64/proc, ...) are root-owned;
+                # a plain mv from the runner user dies with Permission denied.
+                sudo find "$1" -mindepth 1 -maxdepth 1 -exec mv -t "$rootfs" {} +
+                rmdir "$1" || sudo rmdir "$1"
               fi
             fi
             if [ ! -d "$rootfs/etc" ]; then
@@ -393,11 +395,16 @@ jobs:
             # --hard-dereference: Android toybox tar cannot link() hardlinks. ----
             leave_rootfs "$rootfs"
             out="$OUT/$file"
-            tar --create --gzip --file "$out" --directory "$rootfs" \
+            # sudo: desktop installs (systemd-tmpfiles, polkitd, udisks2, ...) create
+            # root-only dirs (var/lib/private, etc/credstore, root, ...) that a runner-
+            # user tar cannot read; as root every entry is packable. Ownership inside
+            # the archive is normalized to 0:0 anyway.
+            sudo tar --create --gzip --file "$out" --directory "$rootfs" \
                 --hard-dereference --owner=0 --group=0 --numeric-owner --sort=name \
                 --exclude='./dev' --exclude='./dev/*' \
                 --exclude='./proc' --exclude='./proc/*' \
                 --exclude='./sys' --exclude='./sys/*' .
+            sudo chown "$(id -u):$(id -g)" "$out"
             # GNU tar -t verbose lists hardlink entries with a leading 'h' in the
             # mode field (symlinks are 'l' and stay — the app needs them).
             hardlinks="$(tar -tvzf "$out" | grep -c '^h' || true)"
