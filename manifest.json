@@ -265,7 +265,20 @@
       "distro": "alma",
       "desktop": "minimal",
       "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
+    },
+    {
+      "id": "artix-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-artix-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-artix-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "e3498c7fd54acf7cf013cd61dcaff3cc8a9ede762c2d88b25ea4381d62f5de71",
+      "size_bytes": 444610559,
+      "arch": "aarch64",
+      "distro": "artix",
+      "desktop": "xfce",
+      "notes": "artix xfce \u2014 Artix Linux (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:39:48Z"
+  "updated_at": "2026-12-12T03:40:16Z"
 }
