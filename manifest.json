@@ -317,7 +317,20 @@
       "distro": "opensuse",
       "desktop": "xfce",
       "notes": "opensuse xfce \u2014 openSUSE Leap 16.1 (automated public build)"
+    },
+    {
+      "id": "parrot-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-parrot-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-parrot-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "133189124e258041462318ec3b9564ee4b729dc43dbe0278d66dff2cc3c354e9",
+      "size_bytes": 115596297,
+      "arch": "aarch64",
+      "distro": "parrot",
+      "desktop": "minimal",
+      "notes": "parrot minimal \u2014 Parrot Security 7.5 (echo) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:48:28Z"
+  "updated_at": "2026-12-12T03:55:17Z"
 }
