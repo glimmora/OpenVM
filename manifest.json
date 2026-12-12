@@ -280,19 +280,6 @@
       "notes": "artix minimal \u2014 Artix Linux (automated public build)"
     },
     {
-      "id": "alma-minimal",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-alma-minimal-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-alma-minimal-aarch64-1.0.0.tar.gz",
-      "sha256": "9c7c5d1e5fadabc077e7c4e785d549e1ff2200a801a2b866d67eb1086efa75d7",
-      "size_bytes": 81618301,
-      "arch": "aarch64",
-      "distro": "alma",
-      "desktop": "minimal",
-      "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
-    },
-    {
       "id": "chimera-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -423,6 +410,19 @@
       "notes": "ubi minimal \u2014 Red Hat Enterprise Linux 10.3 (Coughlan) (automated public build)"
     },
     {
+      "id": "alma-minimal",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-alma-minimal-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-alma-minimal-aarch64-1.0.1.tar.gz",
+      "sha256": "1c194bc78f41ed1c7ab5151730d9cc7c09f72fdcf53ed337ae09585f06d9a1cb",
+      "size_bytes": 68751240,
+      "arch": "aarch64",
+      "distro": "alma",
+      "desktop": "minimal",
+      "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -514,5 +514,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T07:24:51Z"
+  "updated_at": "2026-12-12T07:24:59Z"
 }
