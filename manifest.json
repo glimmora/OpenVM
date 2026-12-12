@@ -330,7 +330,20 @@
       "distro": "parrot",
       "desktop": "minimal",
       "notes": "parrot minimal \u2014 Parrot Security 7.5 (echo) (automated public build)"
+    },
+    {
+      "id": "parrot-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-parrot-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-parrot-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "d2bdb850f1817a068aa8b1d19c124f3a5dc66ad1ea3f439b80e6ad508b8fa70b",
+      "size_bytes": 220233016,
+      "arch": "aarch64",
+      "distro": "parrot",
+      "desktop": "xfce",
+      "notes": "parrot xfce \u2014 Parrot Security 7.5 (echo) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T03:55:17Z"
+  "updated_at": "2026-12-12T03:55:39Z"
 }
