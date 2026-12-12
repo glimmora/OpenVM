@@ -36,6 +36,11 @@ ALLOWED_DISTROS = {
     # anonymous arm64 container images (centos stream10, Red Hat UBI 10,
     # Mageia 10, ALT p11).
     "centos", "ubi", "mageia", "alt",
+    # v5 catalog expansion (2026-12): devuan excalibur (LXC image server
+    # rootfs), anolis 23.5, azure linux 4, wolfi-base, photon 5.0,
+    # openkylin 3.0, aosc container, tencentos 4.6-minimal — all minimal-only v1.
+    "devuan", "anolis", "azurelinux", "wolfi", "photon", "openkylin", "aosc",
+    "tencentos",
 }
 ALLOWED_DESKTOPS = {
     "xfce", "mate", "lxqt", "kde", "cinnamon", "icewm", "i3", "openbox", "lxde",
