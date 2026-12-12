@@ -332,6 +332,19 @@
       "notes": "oracle minimal \u2014 Oracle Linux Server 10.3 (automated public build)"
     },
     {
+      "id": "openeuler-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-openeuler-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-openeuler-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "6a79e44383df0b620109a077189f9f7f082a8f6b24bffd5142b74688bcd77187",
+      "size_bytes": 79046530,
+      "arch": "aarch64",
+      "distro": "openeuler",
+      "desktop": "minimal",
+      "notes": "openeuler minimal \u2014 openEuler 24.03 (LTS-SP4) (automated public build)"
+    },
+    {
       "id": "artix-xfce",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -423,5 +436,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T05:17:32Z"
+  "updated_at": "2026-12-12T05:17:56Z"
 }
