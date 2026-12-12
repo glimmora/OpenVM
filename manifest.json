@@ -606,16 +606,16 @@
     },
     {
       "id": "nixos-full-minimal",
-      "version": "1.0.2",
-      "tag": "v1.0.2",
-      "filename": "openvm-nixos-full-minimal-aarch64-1.0.2.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.2/openvm-nixos-full-minimal-aarch64-1.0.2.tar.gz",
-      "sha256": "7abce9abd5a06e28b4ba7afa667bca96fbbd607e3d30cd79cae3d42d8f74be05",
-      "size_bytes": 325232599,
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "filename": "openvm-nixos-full-minimal-aarch64-1.0.3.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.3/openvm-nixos-full-minimal-aarch64-1.0.3.tar.gz",
+      "sha256": "b7fbd07d21e178b01a9976c391899e9bb44b8fdd8bd5ad90c45e0af849983135",
+      "size_bytes": 325242027,
       "arch": "aarch64",
       "distro": "nixos-full",
       "desktop": "minimal",
-      "notes": "nixos-full minimal \u2014 nixos-full (base snapshot) (automated public build)"
+      "notes": "nixos-full minimal \u2014 NixOS 26.11 (Zokor) (automated public build)"
     },
     {
       "id": "artix-xfce",
@@ -735,5 +735,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T15:14:58Z"
+  "updated_at": "2026-12-12T15:20:38Z"
 }
