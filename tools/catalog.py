@@ -41,6 +41,11 @@ ALLOWED_DISTROS = {
     # openkylin 3.0, aosc container, tencentos 4.6-minimal — all minimal-only v1.
     "devuan", "anolis", "azurelinux", "wolfi", "photon", "openkylin", "aosc",
     "tencentos",
+    # v6 catalog expansion (2026-12): guix 1.5.0 (GNU binary tarball, store
+    # skeleton), slackware aarch64 current minirootfs, openwrt 25.12 armsr
+    # rootfs, nixos-full = the real NixOS 26.11 "Zokor" containerTarball —
+    # all minimal-only v1.
+    "guix", "slackware", "openwrt", "nixos-full",
 }
 ALLOWED_DESKTOPS = {
     "xfce", "mate", "lxqt", "kde", "cinnamon", "icewm", "i3", "openbox", "lxde",

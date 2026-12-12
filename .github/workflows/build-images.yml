@@ -226,9 +226,9 @@ jobs:
           # regional mirror; ftp.gnu.org is the fallback for direct pulls.
           GUIX_TARBALLS="https://ftpmirror.gnu.org/gnu/guix/guix-binary-1.5.0.aarch64-linux.tar.xz https://ftp.gnu.org/gnu/guix/guix-binary-1.5.0.aarch64-linux.tar.xz"
           # NixOS full: official prebuilt container tarball (LXC flavour) from
-          # hydra for the current stable release. /latest 302s to /build/<id>;
-          # the file name embeds the channel revision, so it is resolved at
-          # build time from the build page (never hardcode it).
+          # hydra for the current stable release. The download-by-type URL
+          # 302s straight to the product (file names embed the channel
+          # revision — never hardcode them).
           NIXOS_FULL_LATEST="https://hydra.nixos.org/job/nixos/release-26.11/nixos.containerTarball.aarch64-linux/latest"
 
           # ---------- gate: the session binary the app's desktop launch needs ----------
@@ -435,35 +435,21 @@ jobs:
                 | sudo tee "$rootfs/etc/os-release" >/dev/null
             elif [ "$distro" = "nixos-full" ]; then
               # Official prebuilt NixOS 26.11 "Zokor" container tarball (LXC
-              # flavour) from hydra. hydra.nixos.org fronts an anti-bot decoy
-              # page (HTTP 200 HTML) for non-interactive clients on some
-              # networks, so every hop is strictly validated: /latest must 302
-              # to /build/<id>, the build page must expose a system-tarball
-              # download, and the download must carry the xz magic bytes —
-              # anything else is a hard, visible error.
+              # flavour) from hydra. /latest/download-by-type/file/system-tarball
+              # 302s straight to the build-product download (the same link
+              # pattern nixos.org uses for its manuals) — no HTML scraping
+              # and no hard-coded file name (it embeds the channel revision).
+              # hydra.nixos.org fronts an anti-bot decoy page (HTTP 200 HTML)
+              # for non-interactive clients on some networks, so the download
+              # is validated by the xz magic bytes — anything else is a hard,
+              # visible error.
               ua="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
-              loc="$(curl -sSI --max-time 90 -A "$ua" "$NIXOS_FULL_LATEST" \
-                    | tr -d '\r' | sed -n 's/^[Ll]ocation: //p' | tail -1 || true)"
-              case "$loc" in
-                */build/*) ;;
-                "") echo "::error::nixos-full: hydra /latest did not redirect (decoy/blocked?)"; return 1;;
-                *) echo "::error::nixos-full: unexpected redirect target: $loc"; return 1;;
-              esac
-              bid="$(printf '%s' "$loc" | sed -n 's|.*/build/\([0-9][0-9]*\).*|\1|p')"
-              [ -n "$bid" ] \
-                || { echo "::error::nixos-full: cannot parse build id from '$loc'"; return 1; }
-              echo "nixos-full: hydra build id: $bid"
-              dl="$(curl -fsSL --max-time 120 -A "$ua" "https://hydra.nixos.org/build/$bid" \
-                   | tr '"' '\n' \
-                   | grep -oE "^/build/$bid/download/[0-9]+/.*\.tar\.xz$" \
-                   | sort -u | head -1 || true)"
-              case "$dl" in
-                /build/*) ;;
-                *) echo "::error::nixos-full: build $bid page has no system-tarball download (decoy/blocked?)"; return 1;;
-              esac
-              echo "nixos-full: downloading https://hydra.nixos.org$dl"
               tarball="$WORK/nixos-lxc.tar.xz"
-              curl -fsSL --retry 3 --max-time 2400 -A "$ua" -o "$tarball" "https://hydra.nixos.org$dl"
+              echo "nixos-full: fetching $NIXOS_FULL_LATEST/download-by-type/file/system-tarball"
+              if ! curl -fsSL --retry 3 --max-time 2400 -A "$ua" \
+                   -o "$tarball" "$NIXOS_FULL_LATEST/download-by-type/file/system-tarball"; then
+                echo "::error::nixos-full: hydra download-by-type fetch failed (decoy/blocked?)"; return 1
+              fi
               magic="$(head -c 6 "$tarball" | od -An -tx1 | tr -d ' \n')"
               [ "$magic" = "fd377a585a00" ] \
                 || { echo "::error::nixos-full: downloaded file is not xz (magic '$magic' — decoy/blocked?)"; return 1; }
