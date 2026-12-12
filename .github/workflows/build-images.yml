@@ -526,6 +526,18 @@ jobs:
                   'export NIX_SSL_CERT_FILE="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
                   'export GIT_SSL_CAINFO="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
                   | sudo tee "$rootfs/etc/profile.d/openvm-nix.sh" >/dev/null
+                # The nixos/nix container is NOT a full NixOS and ships no
+                # /etc/os-release — synthesize one (the app, the build's
+                # os-pretty step and guest tooling all read it) with the
+                # real nix version from the profile.
+                nixver="$(guest "$rootfs" "/nix/var/nix/profiles/default/bin/nix --version 2>/dev/null" | awk '{print $NF}' || true)"
+                printf '%s\n' \
+                  'NAME="Nix"' \
+                  'ID=nixos' \
+                  'VERSION_ID="container"' \
+                  "PRETTY_NAME=\"Nix${nixver:+ $nixver} (nixos/nix container, aarch64)\"" \
+                  'HOME_URL="https://nixos.org/"' \
+                  | sudo tee "$rootfs/etc/os-release" >/dev/null
                 ;;
             esac
           }
@@ -557,13 +569,19 @@ jobs:
                   core="xfce4 deepin-terminal"
                 fi
                 # pardus: the yirmibes overlay rebuilds isolated arch:all
-                # packages as *-pardusN while the matching arm64 binaries
-                # stay vanilla → strict "=" version deps go unsat. Pin each
-                # affected package to its newest vanilla build (the apt pin
-                # correctly persists in the image for arm64 users too).
+                # packages as *pardusN (e.g. 4.20.1-1pardus2 — note the dash
+                # sits BEFORE the revision, so the substring is "1pardus2",
+                # NOT "-pardus") while the matching arm64 binaries stay
+                # vanilla → strict "=" version deps go unsat. Filter the
+                # madison output HOST-side (guest /bin/sh pipelines proved
+                # too fragile) and pin the newest vanilla build via apt
+                # preferences (the pin correctly persists in the image for
+                # arm64 users too).
                 if [ "$distro" = "pardus" ] && [ "$desktop" != "minimal" ]; then
                   for pkg in xfdesktop4-data; do
-                    van="$(guest "$rootfs" "apt-cache madison $pkg | cut -d'|' -f2 | tr -d ' ' | grep -v -- '-pardus' | sort -V | tail -1")"
+                    mad="$(guest "$rootfs" "apt-cache madison $pkg" 2>/dev/null || true)"
+                    van="$(printf '%s\n' "$mad" | cut -d'|' -f2 | tr -d ' ' | grep -v pardus | sort -V | tail -1 || true)"
+                    echo "pardus: madison=[$mad] → vanilla $pkg=$van"
                     if [ -n "$van" ]; then
                       printf 'Package: %s\nPin: version %s\nPin-Priority: 1001\n' "$pkg" "$van" \
                         | sudo tee "$rootfs/etc/apt/preferences.d/openvm-$pkg" >/dev/null
@@ -826,8 +844,14 @@ jobs:
             case "$file" in *".plbk"*) echo "::error::$file: public pipeline never publishes .plbk"; exit 1;; esac
 
             # ---- (i) os identity for the summary / notes ----
-            os_pretty="$(sudo cat "$rootfs/etc/os-release" 2>/dev/null \
-              | sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' | head -1)"
+            # The -f guard keeps set -e + pipefail from killing the job on
+            # images with no os-release (nixos/nix synthesizes its own
+            # above; the fallback text still labels everything else).
+            os_pretty=""
+            if [ -f "$rootfs/etc/os-release" ]; then
+              os_pretty="$(sudo cat "$rootfs/etc/os-release" \
+                | sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' | head -1)"
+            fi
             [ -n "$os_pretty" ] || os_pretty="$distro (base snapshot)"
 
             sha="$(sha256sum "$out" | cut -d' ' -f1)"
