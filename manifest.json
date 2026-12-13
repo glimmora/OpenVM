@@ -7,6 +7,19 @@
   "hidden_combos": [],
   "images": [
     {
+      "id": "debian-lxqt",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-debian-lxqt-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-lxqt-aarch64-1.0.0.tar.gz",
+      "sha256": "6821528969b39a1e2ac087ad69d2595f57f51dcc402341ee0ff25b70c24c45c0",
+      "size_bytes": 251550799,
+      "arch": "aarch64",
+      "distro": "debian",
+      "desktop": "lxqt",
+      "notes": "debian lxqt \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
+    },
+    {
       "id": "debian-mate",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -735,5 +748,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-12T15:27:31Z"
+  "updated_at": "2026-12-13T07:51:37Z"
 }
