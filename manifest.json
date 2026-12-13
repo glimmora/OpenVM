@@ -696,6 +696,19 @@
       "notes": "pardus xfce \u2014 Pardus GNU/Linux 25 (yirmibes) (automated public build)"
     },
     {
+      "id": "devuan-xfce",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-devuan-xfce-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-devuan-xfce-aarch64-1.0.0.tar.gz",
+      "sha256": "cd67dc99650368b8da14ed3124786c82f6c6a3cb1f9473095408cc2420278997",
+      "size_bytes": 207182141,
+      "arch": "aarch64",
+      "distro": "devuan",
+      "desktop": "xfce",
+      "notes": "devuan xfce \u2014 Devuan GNU/Linux 6 (excalibur) (automated public build)"
+    },
+    {
       "id": "trisquel-xfce",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -748,5 +761,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-13T07:51:37Z"
+  "updated_at": "2026-12-13T07:52:03Z"
 }
