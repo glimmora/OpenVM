@@ -12,33 +12,52 @@ import androidx.core.view.WindowCompat
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryBlue,
     onPrimary = TextWhite,
-    primaryContainer = CyanDark,
+    primaryContainer = PrimaryContainerTint,
+    onPrimaryContainer = CyanLight,
     secondary = PrimaryBlue,
     onSecondary = TextWhite,
+    secondaryContainer = PrimaryContainerTint,
+    onSecondaryContainer = CyanLight,
+    tertiary = Yellow,
+    onTertiary = TextOnAccent,
     background = BackgroundDark,
     onBackground = TextPrimary,
     surface = BackgroundCard,
     onSurface = TextPrimary,
     surfaceVariant = SurfaceElevated,
     onSurfaceVariant = TextSecondary,
+    surfaceContainer = BackgroundCard,
+    surfaceContainerHigh = SurfaceElevated,
+    surfaceContainerHighest = SurfaceElevated,
+    surfaceContainerLow = SurfaceDark,
+    surfaceContainerLowest = BackgroundDarker,
     outline = StrokeDark,
-    outlineVariant = StrokeLight,
+    outlineVariant = DividerDark,
     error = Red,
+    onError = TextWhite,
 )
 
 /** Light scheme used only for specific bottom sheets (settings) */
 val LightColorScheme = lightColorScheme(
     primary = Magenta,
-    onPrimary = TextWhite,
-    primaryContainer = Magenta,
+    onPrimary = TextOnAccent,
+    primaryContainer = CyanLight,
+    onPrimaryContainer = TextOnAccent,
     secondary = Magenta,
-    onSecondary = TextWhite,
+    onSecondary = TextOnAccent,
+    tertiary = Yellow,
+    onTertiary = TextOnAccent,
     background = BackgroundLight,
     onBackground = TextLightPrimary,
     surface = BackgroundLightCard,
     onSurface = TextLightPrimary,
     surfaceVariant = SurfaceLightElevated,
     onSurfaceVariant = TextLightSecondary,
+    surfaceContainer = BackgroundLightCard,
+    surfaceContainerHigh = SurfaceLightElevated,
+    surfaceContainerHighest = SurfaceLightElevated,
+    surfaceContainerLow = SurfaceLightElevated,
+    surfaceContainerLowest = BackgroundLight,
     outline = DividerLight,
     outlineVariant = DividerLight,
 )
@@ -54,7 +73,7 @@ fun OpenVMTheme(
         baseScheme.copy(
             primary = accentColor,
             secondary = accentColor,
-            primaryContainer = accentColor
+            primaryContainer = if (darkTheme) PrimaryContainerTint else accentColor.copy(alpha = 0.28f)
         )
     } else {
         baseScheme

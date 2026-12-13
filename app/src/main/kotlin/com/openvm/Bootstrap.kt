@@ -402,10 +402,16 @@ class Bootstrap(internal val context: Context) {
         // Sensible defaults for the remaining settings
         installMode = "lightweight" // skip advanced wizard
         selectedStyle = "0"
-        // Keep non-root identities; empty/"root" from old defaults becomes OpenVM
-        // until setupDisplayConfig re-resolves from the real rootfs.
-        username = config.username.trim().takeIf { it.isNotEmpty() && it != "root" }
-            ?: "OpenVM"
+        // Session identity mode: root mode pins the session user to root for the
+        // whole lifecycle (syncContainerUsername then persists it on the config).
+        // Otherwise keep non-root identities; empty/"root" from old defaults
+        // becomes OpenVM until setupDisplayConfig re-resolves from the real rootfs.
+        username = if (config.userType == ContainerConfig.USER_TYPE_ROOT) {
+            "root"
+        } else {
+            config.username.trim().takeIf { it.isNotEmpty() && it != "root" }
+                ?: "OpenVM"
+        }
         selectedShell = "bash"
         selectedZshTheme = "p10k"
         selectedFont = "default"

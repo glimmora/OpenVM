@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.R
+import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.DividerLight
+import com.openvm.ui.theme.StrokeDark
+import com.openvm.ui.theme.TextOnAccent
+import com.openvm.ui.theme.TextWhite
 
 @Composable
 fun HomeScreen(
@@ -118,7 +122,7 @@ private fun HomeBottomStrip(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
-    val border = if (isSystemInDarkTheme()) Color(0xFF2A2A30) else Color(0xFFE5E5EA)
+    val border = if (isSystemInDarkTheme()) StrokeDark else DividerLight
 
     Row(
         modifier = Modifier
@@ -137,7 +141,8 @@ private fun HomeBottomStrip(
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DisplayFamily,
+                letterSpacing = 0.1.sp,
                 maxLines = 1
             )
             Text(
@@ -175,6 +180,7 @@ private fun HomeBottomStrip(
 private fun EmptyHomeState(onAddContainer: () -> Unit) {
     val accentColor = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val darkTheme = isSystemInDarkTheme()
 
     Column(
         modifier = Modifier
@@ -182,13 +188,22 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
             .padding(top = 24.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_openvm),
-            contentDescription = "OpenVM",
+        Box(
             modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(20.dp))
-        )
+                .size(96.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_openvm_aurora),
+                contentDescription = "OpenVM",
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(20.dp))
+            )
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -197,7 +212,8 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
+            fontFamily = DisplayFamily,
+            letterSpacing = (-0.2).sp,
             textAlign = TextAlign.Center
         )
 
@@ -218,7 +234,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -234,9 +250,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
             onClick = onAddContainer,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accentColor,
-                contentColor = Color.White
+                contentColor = if (darkTheme) TextWhite else TextOnAccent
             ),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(25.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -245,7 +261,8 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
                 text = "Create environment",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Default
+                fontFamily = DisplayFamily,
+                letterSpacing = 0.1.sp
             )
         }
     }
@@ -257,9 +274,9 @@ private fun EmptyStep(number: String, title: String, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.16f)),
+                .size(32.dp)
+                .background(accent.copy(alpha = 0.12f), CircleShape)
+                .border(1.5.dp, accent.copy(alpha = 0.55f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -267,7 +284,7 @@ private fun EmptyStep(number: String, title: String, detail: String) {
                 color = accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default
+                fontFamily = DisplayFamily
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -277,7 +294,8 @@ private fun EmptyStep(number: String, title: String, detail: String) {
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Default
+                fontFamily = DisplayFamily,
+                letterSpacing = 0.1.sp
             )
             Text(
                 text = detail,

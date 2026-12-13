@@ -4,6 +4,39 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Features
+
+- **New visual identity** — refreshed branding, theming and accent colors across the
+  home screen, cards and settings.
+- **Session identity modes at creation** — new containers can be created as a regular
+  user with `sudo`, as `root`, or as a restricted user; the choice applies to both
+  terminal and desktop sessions of that container.
+- **Clone environment** — duplicate an installed container (filesystem and settings)
+  straight from its card to experiment safely or stage a second environment.
+- **Import / export environment via the Android file picker** — backups are portable
+  `.ovbk` archives (optionally password-protected with AES-256-GCM) picked through the
+  system file picker (SAF); importing always creates a new container and never wipes
+  existing ones.
+- **Terminal sessions survive swipe-away** — the new "Keep sessions running in
+  background" toggle (default on) leaves PTYs alive when the app is swiped away from
+  Recents, so long-running jobs keep going; the persistent session notification now
+  reflects reality ("Debian · terminal only" / "… · desktop only") and keeps its
+  Terminate action.
+
+### Privacy & permissions
+
+- **Permissions center in Settings** — one place for the keep-alive toggle, the
+  battery-optimization (Doze) exemption and the notification permission.
+- **Storage permissions removed** — `MANAGE_EXTERNAL_STORAGE`, legacy
+  `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` and the `requestLegacyExternalStorage`
+  flag are gone; backup/restore now go through the Android file picker. The also-unused
+  `RECEIVE_BOOT_COMPLETED` permission was dropped. The manifest now declares only what
+  the app really uses, each with a comment explaining why.
+- **Google Play Protect documentation** — the README gained a permissions table and a
+  Play Protect warning section explaining why a sideloaded self-signed APK triggers a
+  reputation-based warning (not a malware finding), how to install anyway, how to
+  verify the SHA-256 checksum and the long-term developer-verification fix.
+
 ### Releases
 
 - Release APKs now take their **version name from `v*` tags**: tagging `v1.1.0` produces

@@ -143,7 +143,7 @@ class LegalDocumentsTest {
             "GPL-2.0",
             "OpenVM is free software: no ads, no tracking",
             "does not send automatic usage or crash analytics",
-            "OpenVM Backup",
+            "Android file picker",
             LegalDocuments.CONTACT_URL,
             "Agree and continue",
             "legally binding",

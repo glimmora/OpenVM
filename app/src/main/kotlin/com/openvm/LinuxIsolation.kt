@@ -3,15 +3,20 @@ package com.openvm
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import androidx.preference.PreferenceManager
 import androidx.core.content.ContextCompat
 
 /**
  * Phone-storage bind into Linux is a product choice, not a PRoot requirement.
- * Bind /sdcard only when the user asked and Android storage access is granted.
+ * Bind /sdcard only when the user asked and Android still grants legacy
+ * external-storage access (pre-R devices only — the app ships without
+ * MANAGE_EXTERNAL_STORAGE, so R+ always reports the SAF model).
  */
 object LinuxIsolation {
+
+    /** Storage model reported by diagnostics: SAF-only, no all-files grant. */
+    const val STORAGE_MODEL = "saf"
+
     const val PREF_BIND_PHONE_STORAGE = "bind_phone_storage"
 
     fun hasExplicitBindChoice(context: Context): Boolean {
@@ -32,15 +37,16 @@ object LinuxIsolation {
     }
 
     fun hasStorageAccess(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // SAF storage model: no MANAGE_EXTERNAL_STORAGE grant exists, so
+            // broad shared-storage access (and the /sdcard bind) is unavailable.
+            return false
+        }
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Environment.isExternalStorageManager()
-            } else {
-                ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                ) == PackageManager.PERMISSION_GRANTED
-            }
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
         } catch (_: Exception) {
             false
         }

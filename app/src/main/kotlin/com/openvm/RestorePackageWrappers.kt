@@ -611,38 +611,101 @@ internal fun ContainerRestoreEngine.softPatchBaseFilesPostinst(rootfs: File) {
 internal fun ContainerRestoreEngine.isOurSudoShim(file: File): Boolean =
     com.openvm.restore.isOurSudoShim(file)
 
-fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit = {}) {
-    val shim = """
-        #!/bin/sh
-        # OpenVM: under Android PRoot the session should already have root
-        # capabilities (proot -0). Real setuid sudo cannot work (NO_NEW_PRIVS).
-        while [ ${'$'}# -gt 0 ]; do
-          case "${'$'}1" in
-            -E|-H|-k|-K|-l|-n|-P|-S|-v|-h|--help|--version) shift ;;
-            -u|--user|-g|--group|-p|--prompt|-r|--role|-t|--type|-C|--close-from|-T|--command-timeout|--host|-U)
-              shift
-              [ ${'$'}# -gt 0 ] && shift
-              ;;
-            --) shift; break ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        if [ ${'$'}# -eq 0 ]; then
-          echo "usage: sudo command [args...]" >&2
-          exit 1
-        fi
-        # Desktop + Terminal both use proot -0 (root caps) so apt/dpkg work.
-        # Real setuid elevation is impossible on Android (NO_NEW_PRIVS).
-        if [ "${'$'}(id -u)" != "0" ]; then
-          echo "sudo: session is not root (id=${'$'}(id -u))." >&2
-          echo "Restart the desktop from OpenVM (or open a new Terminal tab)." >&2
-          exit 1
-        fi
-        export DEBIAN_FRONTEND="${'$'}{DEBIAN_FRONTEND:-noninteractive}"
-        # Never force LD_PRELOAD on all sudo commands — breaks coreutils.
-        exec "${'$'}@"
+/**
+ * No-op sudo pass-through shim for sudo / root identity modes: the session
+ * itself is already fake-root (proot -0), so `sudo cmd` just execs `cmd`.
+ */
+fun buildSudoNoopShimScript(): String = """
+    #!/bin/sh
+    # OpenVM: under Android PRoot the session should already have root
+    # capabilities (proot -0). Real setuid sudo cannot work (NO_NEW_PRIVS).
+    while [ ${'$'}# -gt 0 ]; do
+      case "${'$'}1" in
+        -E|-H|-k|-K|-l|-n|-P|-S|-v|-h|--help|--version) shift ;;
+        -u|--user|-g|--group|-p|--prompt|-r|--role|-t|--type|-C|--close-from|-T|--command-timeout|--host|-U)
+          shift
+          [ ${'$'}# -gt 0 ] && shift
+          ;;
+        --) shift; break ;;
+        -*) shift ;;
+        *) break ;;
+      esac
+    done
+    if [ ${'$'}# -eq 0 ]; then
+      echo "usage: sudo command [args...]" >&2
+      exit 1
+    fi
+    # Desktop + Terminal both use proot -0 (root caps) so apt/dpkg work.
+    # Real setuid elevation is impossible on Android (NO_NEW_PRIVS).
+    if [ "${'$'}(id -u)" != "0" ]; then
+      echo "sudo: session is not root (id=${'$'}(id -u))." >&2
+      echo "Restart the desktop from OpenVM (or open a new Terminal tab)." >&2
+      exit 1
+    fi
+    export DEBIAN_FRONTEND="${'$'}{DEBIAN_FRONTEND:-noninteractive}"
+    # Never force LD_PRELOAD on all sudo commands — breaks coreutils.
+    exec "${'$'}@"
     """.trimIndent() + "\n"
+
+/**
+ * Re-exec sudo wrapper for the restricted-user identity mode ("user").
+ *
+ * The session itself runs under proot -i uid:gid, so package managers refuse
+ * to operate. This wrapper re-executes ONE command under a fake-root proot
+ * (-0) using host paths the app injects into every session:
+ *  - OPENVM_PROOT_ROOTFS  host rootfs path
+ *  - OPENVM_PROOT_BIN     host proot binary (classic proot CLI)
+ *  - OPENVM_HOST_TMP      host directory bound as guest /tmp
+ *
+ * Flag order mirrors ProotRunner.prootCommand (classic proot branch) — keep
+ * the two in sync when the command builder changes.
+ */
+fun buildSudoReexecScript(): String = """
+    #!/bin/sh
+    # OpenVM: restricted-user session sudo — re-exec one command as fake-root.
+    # The session runs proot -i uid:gid; this re-runs the command under proot -0
+    # for the duration of a single sudo call. Real setuid elevation is
+    # impossible on Android (NO_NEW_PRIVS).
+    if [ -z "${'$'}OPENVM_PROOT_ROOTFS" ] || [ -z "${'$'}OPENVM_PROOT_BIN" ] || [ -z "${'$'}OPENVM_HOST_TMP" ]; then
+      echo "sudo: only available inside an OpenVM session" >&2
+      exit 1
+    fi
+    exec "${'$'}OPENVM_PROOT_BIN" \
+      --link2symlink \
+      -0 \
+      -r "${'$'}OPENVM_PROOT_ROOTFS" \
+      -b /dev \
+      -b /dev/urandom:/dev/urandom \
+      -b /dev/null:/dev/null \
+      -b /proc \
+      -b /sys \
+      --sysvipc \
+      -b "${'$'}OPENVM_HOST_TMP":/tmp \
+      -w /root \
+      /usr/bin/env -i \
+      HOME=/root \
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+      TERM="${'$'}TERM" \
+      "${'$'}@"
+    """.trimIndent() + "\n"
+
+/**
+ * Install the guest `sudo` wrapper matching the container's session identity:
+ *  - sudo / root modes: [buildSudoNoopShimScript] (sessions already fake-root)
+ *  - user mode: [buildSudoReexecScript] (single-command fake-root re-exec)
+ */
+fun ContainerRestoreEngine.installSudoWrapperForUserType(
+    rootfs: File,
+    userType: String?,
+    onLog: (String) -> Unit = {}
+) {
+    val mode = userType?.takeIf { ContainerConfig.isKnownUserType(it) }
+        ?: ContainerConfig.USER_TYPE_SUDO
+    val shim = if (mode == ContainerConfig.USER_TYPE_USER) {
+        buildSudoReexecScript()
+    } else {
+        buildSudoNoopShimScript()
+    }
 
     val localBin = File(rootfs, "usr/local/bin").apply { mkdirs() }
     File(localBin, "sudo").writeText(shim)
@@ -656,11 +719,20 @@ fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit
         }
         binSudo.writeText(shim)
         binSudo.setExecutable(true, false)
-        onLog("✓ Configured sudo shim")
+        if (mode == ContainerConfig.USER_TYPE_USER) {
+            onLog("✓ Configured sudo re-exec wrapper (restricted-user mode)")
+        } else {
+            onLog("✓ Configured sudo shim")
+        }
     } catch (e: Exception) {
         Log.w(ContainerRestoreEngine.TAG, "Could not replace /usr/bin/sudo: ${e.message}")
         onLog("! Could not replace /usr/bin/sudo: ${e.message}")
     }
+}
+
+fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit = {}) {
+    // Identity-aware: restricted-user containers get the re-exec wrapper.
+    installSudoWrapperForUserType(rootfs, sessionUserTypeForRootfs(rootfs), onLog)
 }
 
 /**

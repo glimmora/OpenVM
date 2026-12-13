@@ -37,7 +37,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.openvm.ui.components.SpecialKeysBar
+import com.openvm.ui.theme.BackgroundCard
 import com.openvm.ui.theme.Cyan
+import com.openvm.ui.theme.GuiKeyBarBg
+import com.openvm.ui.theme.SurfaceElevated
 import com.openvm.ui.utils.performLightHaptic
 import kotlin.math.roundToInt
 
@@ -361,7 +364,7 @@ internal fun WaylandActivity.showKeyBarPopup() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .background(ComposeColor(0xFF1A1A1A)),
+                    .background(GuiKeyBarBg),
                 onKeyPressed = { onSpecialKeyPressed(it) },
                 ctrlActive = isCtrlActive,
                 altActive = isAltActive,
@@ -418,8 +421,8 @@ internal fun WaylandActivity.WaylandDraggablePill(
     onKeyboardToggle: () -> Unit,
     onGoHome: () -> Unit
 ) {
-    val pillColor = ComposeColor(0xFF333333).copy(alpha = 0.85f)
-    val buttonBgColor = ComposeColor(0xFF222222)
+    val pillColor = SurfaceElevated.copy(alpha = 0.85f)
+    val buttonBgColor = BackgroundCard
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isDragging) {

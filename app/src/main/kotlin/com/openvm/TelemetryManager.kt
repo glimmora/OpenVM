@@ -268,27 +268,13 @@ object TelemetryManager {
     }
 
     /**
-     * All-files / legacy external storage.
-     * Values: "granted" | "denied" | "not_required"
+     * Storage access model. Backups import/export through SAF and the app no
+     * longer requests MANAGE_EXTERNAL_STORAGE or legacy external storage, so
+     * there is nothing to grant or deny.
+     * Values: "not_required (SAF)"
      */
     fun storagePermissionStatus(context: Context): String {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                if (Environment.isExternalStorageManager()) "granted" else "denied"
-            } else {
-                if (ContextCompat.checkSelfPermission(
-                        context,
-                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    "granted"
-                } else {
-                    "denied"
-                }
-            }
-        } catch (_: Exception) {
-            "denied"
-        }
+        return "not_required (SAF)"
     }
 
     private fun prefs(context: Context) =

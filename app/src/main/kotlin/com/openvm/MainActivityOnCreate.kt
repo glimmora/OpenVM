@@ -598,6 +598,7 @@ internal fun MainActivity.performOnCreateSetup() {
                     onDeleteConfirmed = { handleOnDeleteConfirmed(it) },
                     onBackupClick = { confirmBackup() },
                     onRestoreClick = { confirmRestore() },
+                    onExportClick = { requestExportBackup(it) },
                     onToggleSetupLogs = {
                         if (logCardView.visibility == View.VISIBLE) {
                             logCardView.visibility = View.GONE

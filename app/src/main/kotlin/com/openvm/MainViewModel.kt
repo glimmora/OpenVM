@@ -1,6 +1,8 @@
 package com.openvm
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import androidx.preference.PreferenceManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,14 @@ import com.openvm.ui.onboarding.DistroPackageTips
 import com.openvm.ui.screens.ChecklistItemState
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        /** Cross-thread cancel flag for the running clone worker. */
+        private val cloneCancelFlag = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
+
+    /** Main-thread poster for clone progress ticks; lazy so plain unit tests can construct this VM. */
+    private val mainThreadHandler by lazy { Handler(Looper.getMainLooper()) }
 
     // ── Observable Views for Jetpack Compose Bridge ────────────────────────
     var currentScreen by mutableStateOf(Screen.HOME)
@@ -153,6 +163,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Generic Compose confirm (delete / abort / stop session). */
     var appConfirmRequest by mutableStateOf<AppConfirmRequest?>(null)
+
+    // ── Clone environment (duplicating an installed container) ──────────────
+
+    /** True while a rootfs copy for a clone is running on a worker thread. */
+    var cloneProgressActive by mutableStateOf(false)
+
+    /** Display name of the container being cloned (shown in the dialog). */
+    var cloneProgressName by mutableStateOf("")
+
+    /** Copy progress 0..100 by entry count. */
+    var cloneProgressPercent by mutableStateOf(0)
+
+    /** When non-null, MainScreen shows a clone failure dialog with this text. */
+    var cloneProgressError by mutableStateOf<String?>(null)
+
+    /**
+     * Starts tracking a clone. Call on the main thread before the worker
+     * starts; resets any previous cancel request.
+     */
+    fun beginClone(displayName: String) {
+        cloneCancelFlag.set(false)
+        cloneProgressName = displayName
+        cloneProgressPercent = 0
+        cloneProgressError = null
+        cloneProgressActive = true
+    }
+
+    /**
+     * Progress tick from the clone worker. Safe to call from any thread;
+     * the state write is posted to the main thread.
+     */
+    fun updateCloneProgress(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        mainThreadHandler.post {
+            if (cloneProgressActive) {
+                cloneProgressPercent = clamped
+            }
+        }
+    }
+
+    /**
+     * Ends clone tracking; a non-null [errorMessage] surfaces the failure
+     * dialog. Call (or post) on the main thread.
+     */
+    fun endClone(errorMessage: String?) {
+        cloneProgressActive = false
+        cloneProgressPercent = 0
+        cloneProgressError = errorMessage
+    }
+
+    /** User tapped Cancel in the clone progress dialog. */
+    fun requestCloneCancel() {
+        cloneCancelFlag.set(true)
+    }
+
+    /** True once cancel was requested for the running clone. */
+    fun isCloneCancelRequested(): Boolean = cloneCancelFlag.get()
 
     /** Install failure message shown as Compose confirm (OK only). */
     var installFailedMessage by mutableStateOf<String?>(null)

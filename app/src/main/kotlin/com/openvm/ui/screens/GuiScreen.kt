@@ -68,8 +68,11 @@ import com.openvm.ui.theme.Black
 import com.openvm.ui.theme.Cyan
 import com.openvm.ui.theme.CyanDark
 import com.openvm.ui.theme.CyanLight
+import com.openvm.ui.theme.DividerDark
+import com.openvm.ui.theme.DisplayFamily
 import com.openvm.ui.theme.GuiKeyBarBg
 import com.openvm.ui.theme.GuiLoadingBg
+import com.openvm.ui.theme.SurfaceElevated
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.utils.performLightHaptic
 import kotlin.math.cos
@@ -252,9 +255,9 @@ fun FancyGuiLoadingOverlay(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF1A2A32),
+                        Color(0xFF1A1E3C),
                         GuiLoadingBg,
-                        Color(0xFF0A0A0C)
+                        Color(0xFF0B0E14)
                     )
                 )
             ),
@@ -356,7 +359,7 @@ fun FancyGuiLoadingOverlay(
                 color = Cyan,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DisplayFamily,
                 letterSpacing = 0.3.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 28.dp)
@@ -377,7 +380,7 @@ fun FancyGuiLoadingOverlay(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = hintText,
-                    color = Color(0xFFE8C98A),
+                    color = Color(0xFFFFD9A0),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Default,
                     textAlign = TextAlign.Center,
@@ -454,7 +457,7 @@ private fun DraggableFabMenu(
                 .coerceIn(0f, (screenHPx - stripHPx).coerceAtLeast(0f))
         }
 
-        val pillColor = Color(0xFF333333).copy(alpha = 0.85f)
+        val pillColor = SurfaceElevated.copy(alpha = 0.88f)
 
         Box(
             modifier = Modifier
@@ -537,7 +540,7 @@ private fun DraggableFabMenu(
                     .width(52.dp)
                     .shadow(8.dp, RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF222222)),
+                    .background(SurfaceElevated),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Box(
@@ -562,7 +565,7 @@ private fun DraggableFabMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color(0xFF444444))
+                        .background(DividerDark)
                 )
                 Box(
                     modifier = Modifier

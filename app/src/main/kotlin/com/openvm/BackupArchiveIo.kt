@@ -13,6 +13,7 @@ object BackupArchiveIo {
      */
     const val MAX_SIDECAR_BYTES = 64L * 1024L
 
+    /** True for archive file names this app can export/restore. Pure string check. */
     fun isBackupFileName(name: String): Boolean {
         val n = name.lowercase()
         return n.endsWith(".tar.gz") || n.endsWith(".tgz") ||
@@ -82,7 +83,9 @@ object BackupArchiveIo {
 
     /**
      * Copy [stagedTar] to [backupDir]/[name].tar.gz, or encrypt to [name].ovbk when
-     * [password] is non-blank.
+     * [password] is non-blank. The caller picks the destination directory (the
+     * production export flow streams to a SAF uri instead — this helper backs the
+     * crypto unit tests and any future file-target publishing).
      */
     fun publishStagedArchive(
         stagedTar: File,

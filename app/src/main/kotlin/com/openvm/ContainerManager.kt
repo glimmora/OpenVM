@@ -318,7 +318,8 @@ class ContainerManager(private val context: Context) {
         username: String = "OpenVM",
         customName: String? = null,
         installRecommends: Boolean = false,
-        guiMode: String = "x11"
+        guiMode: String = "x11",
+        userType: String = ContainerConfig.USER_TYPE_SUDO
     ): ContainerConfig {
         val id = UUID.randomUUID().toString().take(8)
         val name = customName ?: "${ContainerConfig.distroLabel(distro)} / ${ContainerConfig.deLabel(de)}"
@@ -333,8 +334,98 @@ class ContainerManager(private val context: Context) {
             createdAt = System.currentTimeMillis(),
             isInstalled = false,
             installRecommends = installRecommends,
-            guiMode = guiMode
+            guiMode = guiMode,
+            userType = userType
         )
+    }
+
+    // ── Clone an existing container ────────────────────────────────────────
+
+    /**
+     * Clone an installed container: copy the rootfs tree and per-container
+     * settings into a fresh container entry. The heavy file-tree copy is
+     * delegated to [ContainerCloneOps] (progress + disk-space gate + cleanup).
+     *
+     * Refuses when the source is missing, not installed, currently running a
+     * session, or when the container limit ([MAX_CONTAINERS]) is reached.
+     *
+     * @param sourceId id of the installed container to clone
+     * @param customName display name for the clone (null → "<source name> (copy)")
+     * @param onProgress 0f..1f copy progress, invoked from the worker thread
+     * @return the new [ContainerConfig], or null when the clone was refused/failed
+     */
+    fun cloneContainer(
+        sourceId: String,
+        customName: String? = null,
+        onProgress: (Float) -> Unit
+    ): ContainerConfig? {
+        val source = getContainer(sourceId) ?: return null
+        if (!source.isInstalled || !isContainerInstalled(sourceId)) return null
+        if (!canAddMore()) return null
+
+        // Never clone a container whose session is live — the rootfs would be
+        // mutated while we walk it.
+        val statePrefs = context.getSharedPreferences("openvm_state", Context.MODE_PRIVATE)
+        if (statePrefs.getString("active_container_id", null) == sourceId) return null
+
+        val clone = ContainerConfig(
+            id = UUID.randomUUID().toString().take(8),
+            distro = source.distro,
+            de = source.de,
+            wm = source.wm,
+            name = customName ?: "${source.name} (copy)",
+            username = source.username,
+            software = source.software,
+            createdAt = System.currentTimeMillis(),
+            isInstalled = true,
+            installRecommends = source.installRecommends,
+            guiMode = source.guiMode,
+            userType = source.userType
+        )
+
+        // Copy the rootfs tree first; only register the clone when the copy succeeded.
+        val ok = try {
+            ContainerCloneOps.copyRootfs(
+                File(getContainerRootfsPath(sourceId)),
+                File(getContainerRootfsPath(clone.id)),
+                onProgress
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "cloneContainer: rootfs copy failed", t)
+            false
+        }
+        if (!ok) {
+            safeDeleteRecursively(File(getContainerBasePath(clone.id)))
+            return null
+        }
+
+        // Copy per-container settings (display name, GPU driver, resolution, …)
+        val sourcePrefs = context.getSharedPreferences("container_${source.id}_settings", Context.MODE_PRIVATE)
+        val clonePrefs = context.getSharedPreferences("container_${clone.id}_settings", Context.MODE_PRIVATE)
+        val sourceEntries = sourcePrefs.all
+        if (sourceEntries.isNotEmpty()) {
+            val editor = clonePrefs.edit()
+            for ((key, value) in sourceEntries) {
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> ->
+                        @Suppress("UNCHECKED_CAST")
+                        (value as? Set<String>)?.let { editor.putStringSet(key, it) }
+                    else -> {}
+                }
+            }
+            editor.commit()
+        }
+
+        if (!addContainer(clone)) {
+            safeDeleteRecursively(File(getContainerBasePath(clone.id)))
+            return null
+        }
+        return clone
     }
 
     // ── Internal ─────────────────────────────────────────────────────────────

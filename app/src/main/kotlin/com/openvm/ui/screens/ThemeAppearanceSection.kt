@@ -59,7 +59,7 @@ internal fun ThemeAppearanceSection(
     sharedPrefs: SharedPreferences
 ) {
     val view = LocalView.current
-    val trackBg = if (isDarkTheme) Color(0xFF2A2A2E) else Color(0xFFE8E8ED)
+    val trackBg = if (isDarkTheme) Color(0xFF232A3C) else Color(0xFFE9ECF5)
     val titleColor = MaterialTheme.colorScheme.onSurface
     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     val dividerColor = settingsRowDividerColor(isDarkTheme)
@@ -217,8 +217,12 @@ private data class ThemeOption(
     val icon: ImageVector
 )
 
-/** Featured accents from the mockup, then the rest of the app palette. */
+/**
+ * Accent swatches: Aurora indigo first (brand default), then the rest of
+ * the app palette. Ordered as displayed in the horizontal scroller.
+ */
 internal val THEME_ACCENT_COLORS: List<String> = listOf(
+    "#7C6CFF",
     "#5C94FF",
     "#4CAF50",
     "#9C27B0",

@@ -1,7 +1,5 @@
 package com.openvm.ui.screens
 
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -108,7 +106,7 @@ internal fun SettingsScrollContent(
     SettingsSectionLabel("DATA & PERMISSIONS")
     SettingsGroupCard {
         Text(
-            text = "Backup & restore",
+            text = "Import / export environment",
             fontFamily = FontFamily.Default,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -116,7 +114,7 @@ internal fun SettingsScrollContent(
             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
         )
         Text(
-            text = "Backups go to shared storage as .tar.gz. They can contain SSH keys, browser data, and shell history. Set a password when you back up if you want them encrypted.",
+            text = "Backups are portable .ovbk files picked with the Android file picker. They can contain SSH keys, browser data, and shell history. Set a password when you back up if you want them encrypted.",
             fontFamily = FontFamily.Default,
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,7 +198,7 @@ internal fun SettingsScrollContent(
             subtitle = if (bindPhoneStorage && isStorageGranted) {
                 "On — Linux can read photos and downloads at /sdcard. Software you install inside can too."
             } else if (bindPhoneStorage) {
-                "On, but All files access is off — nothing is mounted until you grant it."
+                "On, but storage access is off — nothing is mounted right now."
             } else {
                 "Off — Linux cannot see phone files. Needed separately from backups."
             },
@@ -211,87 +209,12 @@ internal fun SettingsScrollContent(
             },
             isDarkTheme = isDarkTheme
         )
-        PermissionRowItem(
-            title = "All files access",
-            subtitle = "Needed for backups and for mounting phone files",
-            granted = isStorageGranted,
-            onGrantClick = {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    try {
-                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                            data = android.net.Uri.parse("package:${context.packageName}")
-                        }
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        try {
-                            val intent = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                            context.startActivity(intent)
-                        } catch (ex: Exception) {
-                            Toast.makeText(context, "Could not request storage permission", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    (context as? android.app.Activity)?.let {
-                        androidx.core.app.ActivityCompat.requestPermissions(
-                            it,
-                            arrayOf(
-                                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                android.Manifest.permission.READ_EXTERNAL_STORAGE
-                            ),
-                            1001
-                        )
-                    }
-                }
-            },
-            onRevokeClick = {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    try {
-                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                            data = android.net.Uri.parse("package:${context.packageName}")
-                        }
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        try {
-                            val intent = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                            context.startActivity(intent)
-                        } catch (ex: Exception) {
-                            Toast.makeText(context, "Could not open permission settings", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = android.net.Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                }
-            },
+        // Permissions center: keep-alive toggle, battery-optimization exemption and
+        // notification permission (storage permission rows are gone — SAF only).
+        PermissionsCenterSection(
+            context = context,
+            isNotificationGranted = isNotificationGranted,
             accentColor = accentColor,
-            showDivider = true,
-            isDarkTheme = isDarkTheme
-        )
-        PermissionRowItem(
-            title = "Notifications",
-            subtitle = "Background & terminal status",
-            granted = isNotificationGranted,
-            onGrantClick = {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    (context as? android.app.Activity)?.let {
-                        androidx.core.app.ActivityCompat.requestPermissions(
-                            it,
-                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                            1002
-                        )
-                    }
-                }
-            },
-            onRevokeClick = {
-                val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                }
-                context.startActivity(intent)
-            },
-            accentColor = accentColor,
-            showDivider = false,
             isDarkTheme = isDarkTheme
         )
     }

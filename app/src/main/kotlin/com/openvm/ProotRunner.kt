@@ -34,12 +34,54 @@ class ProotRunner(
             val root = File(rootFsPath)
             return TarHardlinkSafeExtract.hasGuestShell(root)
         }
+
+        /** Guest env: host rootfs path of the current session (sudo re-exec wrapper). */
+        const val ENV_PROOT_ROOTFS = "OPENVM_PROOT_ROOTFS"
+
+        /** Guest env: host proot binary path with the classic proot CLI. */
+        const val ENV_PROOT_BIN = "OPENVM_PROOT_BIN"
+
+        /** Guest env: host directory bound as guest /tmp for this session. */
+        const val ENV_HOST_TMP = "OPENVM_HOST_TMP"
+
+        /**
+         * Session identity → proot identity arguments.
+         *
+         *  - sudo / root modes: fake root ("-0") so package managers keep working.
+         *  - user mode: "-i uid:gid" from the guest passwd ([uidGid]); falls back to
+         *    "-0" when the uid cannot be resolved or resolves to 0:0.
+         *
+         * Callers append the result right after --link2symlink, mirroring the
+         * [-i uid:gid | -0] position in [prootCommand].
+         */
+        fun prootIdentityArgs(userType: String?, uidGid: Pair<Int, Int>?): List<String> {
+            val mode = userType?.takeIf { ContainerConfig.isKnownUserType(it) }
+                ?: ContainerConfig.USER_TYPE_SUDO
+            if (mode == ContainerConfig.USER_TYPE_USER && uidGid != null &&
+                !(uidGid.first == 0 && uidGid.second == 0)
+            ) {
+                return listOf("-i", "${uidGid.first}:${uidGid.second}")
+            }
+            return listOf("-0")
+        }
     }
 
     /** Resolved at construction so a single setup/launch uses one runtime consistently. */
     private val runtime: ProotBinary.Runtime = ProotBinary.resolve(context, purpose)
     private val nativeLibDir: String = runtime.nativeLibDir
     private val prootPath: String = runtime.launcherPath
+
+    /**
+     * Host proot binary path to advertise in the guest env ([ENV_PROOT_BIN]).
+     * The guest sudo re-exec wrapper speaks the CLASSIC proot CLI, so tawcroot
+     * sessions must point at the bundled libproot.so, not the systrap runtime.
+     */
+    val guestIdentityProotBinPath: String
+        get() = if (runtime.useTawcroot) {
+            ProotBinary.classic(context).launcherPath
+        } else {
+            prootPath
+        }
 
     @Volatile var activeProcess: Process? = null
         private set
@@ -123,10 +165,9 @@ class ProotRunner(
      *                    calls in /tmp, fixing Xvnc lock file creation.
      */
     /**
-     * @param changeId guest credentials as "uid:gid" (proot -i). When set and not
-     *   "0:0", the guest appears as that user instead of root (-0). Required for
-     *   XFCE/GUI so getuid/getpwuid report the real desktop user. Terminal keeps -0
-     *   so apt/sudo still work under Android NO_NEW_PRIVS.
+     * @param changeId guest credentials as "uid:gid" (proot -i). Null → fake
+     *   root (-0). Sudo/root identity modes pass null; the restricted-user
+     *   mode passes the guest passwd uid:gid (see [prootIdentityArgs]).
      */
     private fun prootCommand(
         rootFsPath: String,
@@ -230,6 +271,13 @@ class ProotRunner(
             "LANG=C.UTF-8",
             "PWD=${guestExtraEnv["PWD"] ?: workingDir}"
         ))
+        // Session identity env for the guest sudo re-exec wrapper (restricted-user
+        // mode). Host paths; callers that already pass them win (no duplicates).
+        if (!guestExtraEnv.containsKey(ENV_PROOT_ROOTFS)) cmd.add("$ENV_PROOT_ROOTFS=$rootFsPath")
+        if (!guestExtraEnv.containsKey(ENV_PROOT_BIN)) cmd.add("$ENV_PROOT_BIN=$guestIdentityProotBinPath")
+        hostTmpBind?.let {
+            if (!guestExtraEnv.containsKey(ENV_HOST_TMP)) cmd.add("$ENV_HOST_TMP=$it")
+        }
         val hybrisEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv)
         for ((key, value) in hybrisEnv) {
             cmd.add("$key=$value")
@@ -346,6 +394,14 @@ class ProotRunner(
         cmd.add("PWD=$pwd")
         // Launch script uses this to pick tawcroot-stable DE paths (mini-session).
         cmd.add("OPENVM_RUNTIME=tawcroot")
+        // Session identity env for the guest sudo re-exec wrapper (restricted-user
+        // mode). OPENVM_PROOT_BIN always points at the classic proot binary because
+        // the wrapper speaks the classic proot CLI.
+        if (!guestExtraEnv.containsKey(ENV_PROOT_ROOTFS)) cmd.add("$ENV_PROOT_ROOTFS=$rootAbs")
+        if (!guestExtraEnv.containsKey(ENV_PROOT_BIN)) cmd.add("$ENV_PROOT_BIN=$guestIdentityProotBinPath")
+        hostTmpBind?.let {
+            if (!guestExtraEnv.containsKey(ENV_HOST_TMP)) cmd.add("$ENV_HOST_TMP=$it")
+        }
         // Inject caller vars; skip empty values and avoid clobbering TMPDIR with "".
         val hybrisEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv)
         for ((key, value) in hybrisEnv) {

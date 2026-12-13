@@ -154,6 +154,18 @@ fun GuiSessionManager.startNativeX11Window() {
             } catch (_: Exception) {
                 "proot"
             }
+            // Host proot binary advertised to the guest sudo re-exec wrapper.
+            // tawcroot sessions point at the classic libproot.so because the
+            // wrapper speaks the classic proot CLI.
+            val guestProotBinPath = if (runtimeHint == "tawcroot") {
+                ProotBinary.classic(activity).launcherPath
+            } else {
+                try {
+                    ProotBinary.resolve(activity, ProotBinary.Purpose.DESKTOP).launcherPath
+                } catch (_: Exception) {
+                    ProotBinary.classic(activity).launcherPath
+                }
+            }
             // Alpine + tawcroot: copy host static apk into rootfs (no file binds).
             if (runtimeHint == "tawcroot" && TawcrootAlpineSupport.isAlpineRootfs(rootFsDir)) {
                 val staged = TawcrootAlpineSupport.stageApkStatic(activity, rootFsDir)
@@ -197,6 +209,11 @@ fun GuiSessionManager.startNativeX11Window() {
                     if (isArchRootfs || runtimeHint == "tawcroot") "1" else "0"
                 )
                 put("OPENVM_RUNTIME", runtimeHint)
+                // Host paths for the guest sudo re-exec wrapper (restricted-user
+                // identity mode). GUI itself stays fake-root — see changeId below.
+                put(ProotRunner.ENV_PROOT_ROOTFS, rootFsDir.absolutePath)
+                put(ProotRunner.ENV_PROOT_BIN, guestProotBinPath)
+                put(ProotRunner.ENV_HOST_TMP, hostTmpDir.absolutePath)
                 putAll(gpuEnvPairs)
             }
 
@@ -234,7 +251,11 @@ fun GuiSessionManager.startNativeX11Window() {
                 extraEnv,
                 bindGpuDevices = bindGpu,
                 workingDir = sessionHome,
-                // null → proot -0 so dpkg/apt have superuser privilege in GUI too
+                // GUI stays proot -0 in EVERY identity mode (sudo/root/user):
+                // DE first-boot fixups (apt/dpkg state, fontconfig caches, XDG
+                // dirs) and in-desktop package installs need a root-backed uid;
+                // proot -i was tried for getuid cosmetics and broke installs.
+                // Restricted-user identity applies to Terminal sessions only.
                 changeId = null
             )
 

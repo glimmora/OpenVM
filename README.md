@@ -30,6 +30,33 @@ compositor, native C shims, and PulseAudio audio bridging.
 - **Multiple containers** — several distros side by side, each with its own settings, terminal sessions and stats.
 - **Backups** — save and restore containers as portable `.ovbk` archives (optionally password-protected with AES-256-GCM); older `.plbk` backups remain readable.
 
+### Session identity modes
+
+When you create a container you choose the identity the guest runs as: a **regular user
+with sudo**, **root**, or a **restricted user**. The regular-user mode keeps desktops
+comfortable while still allowing package management; root is there for workflows that
+truly need it; the restricted user is the safest choice for handing an environment to
+someone else. The choice applies to both terminal and desktop sessions of that container.
+
+### Clone & move environments
+
+Any installed container can be cloned from its card — the copy includes the guest
+filesystem and the container's settings, so you can experiment safely or stage a second
+environment from a known-good state. Environments move between devices as `.ovbk`
+archives exported through the Android file picker; set a password during export to encrypt
+the archive (AES-256-GCM). Importing an archive always creates a new container and never
+wipes existing ones.
+
+### Sessions that survive swipe-away
+
+The **Keep sessions running in background** toggle (Settings → Data & permissions, on by
+default) keeps terminal and desktop sessions alive after you leave the app — swiping the
+app away from Recents no longer kills your shells, so long-running jobs (builds, downloads,
+`apt upgrade`) keep going. While a session runs, a persistent notification shows what is
+live (e.g. "Debian · terminal only") with a **Terminate** action to stop everything
+cleanly. Turn the toggle off to return to the classic behavior where leaving the app ends
+the session.
+
 ## Repository structure
 
 ```
@@ -80,6 +107,52 @@ The Gradle wrapper (Gradle 9.5, AGP 9.3.0, Kotlin 2.3.21) is included.
 ./gradlew assembleRelease
 # → app/build/outputs/apk/release/
 ```
+
+## Google Play Protect warning
+
+OpenVM ships as a self-signed APK from GitHub Releases. When you sideload it, Google Play
+Protect may warn that it "doesn't recognise this app's developer" or label it an
+"unsafe app". **This is not a malware finding** — it is a reputation heuristic: Play
+Protect has no install history for an unknown developer signature, so it flags any
+sideloaded APK it cannot vouch for.
+
+If you trust the source, you can continue:
+
+1. Tap **More details** on the Play Protect dialog.
+2. Tap **Install anyway (unsafe)** (wording varies between Android versions).
+3. The installation completes normally.
+
+If your dialog offers no such option, you can temporarily disable the scanner: open the
+**Play Store**, tap your **profile icon → Play Protect → the settings gear**, turn off
+**Scan apps with Play Protect**, install OpenVM, and **turn the scanner back on** —
+leaving Play Protect disabled is not recommended.
+
+Before installing, verify what you downloaded:
+
+- Compare the file's **SHA-256** checksum against `checksums.txt` on the
+  [release page](https://github.com/glimmora/OpenVM/releases)
+  (`sha256sum OpenVM-<version>-arm64-v8a-release.apk`).
+- For third-party proof, upload the APK to [VirusTotal](https://www.virustotal.com) and
+  check the report yourself.
+
+The long-term fix is on the project side: registering the release signing identity via
+[Android developer verification](https://developer.android.com/developer-verification)
+and/or publishing OpenVM on Google Play so Play Protect can recognise the developer.
+
+## Permissions
+
+OpenVM requests only what it really needs — no storage permission, no location, no
+telephony. Backup/restore and file import/export use the Android system file picker
+(SAF), so the app never needs access to your files.
+
+| Permission | Why it is needed |
+| --- | --- |
+| `INTERNET` | Downloads of distro rootfs images and GPU drivers |
+| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` / `FOREGROUND_SERVICE_SPECIAL_USE` | Background container install and backup/restore (`dataSync`); session keep-alive and the embedded X server (`specialUse`) |
+| `POST_NOTIFICATIONS` | Install progress and the persistent session notification (runtime request on Android 13+) |
+| `WAKE_LOCK` + `ACCESS_WIFI_STATE` | PARTIAL wake locks keep long installs and sessions running with the screen off; a WifiLock keeps the Wi-Fi radio up during downloads |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Optional Doze exemption so long installs finish with the screen off |
+| `VIBRATE` | Haptic feedback on UI touches |
 
 ## Native runtime engines
 

@@ -15,14 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,8 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,24 +39,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.openvm.ContainerConfig
 import com.openvm.FeatureGates
 import com.openvm.MainViewModel
-import com.openvm.R
 import com.openvm.Screen
 import com.openvm.TerminalSession
 import com.openvm.ui.components.ContainerCardsGrid
+import com.openvm.ui.components.OpenVMBottomBar
 import com.openvm.ui.components.clampFontWidthScale
 import com.openvm.ui.onboarding.DistroPackageTips
 import com.openvm.ui.onboarding.DistroTipsChooserSheet
 import com.openvm.ui.onboarding.DistroTipsSheet
 import com.openvm.ui.onboarding.LearnMoreScreen
 import com.openvm.ui.onboarding.OnboardingScreen
+import com.openvm.ui.sheets.CloneFailedDialog
+import com.openvm.ui.sheets.CloneProgressDialog
 import com.openvm.ui.sheets.ContainerSettingsSheet
 import com.openvm.ui.sheets.FeedbackAndSuggestionsSheet
 import com.openvm.ui.sheets.GlobalSettingsSheet
 import com.openvm.ui.sheets.NewContainerSheet
 import com.openvm.ui.theme.OpenVMTheme
-import com.openvm.ui.theme.TextLightSecondary
-import com.openvm.ui.theme.TextSecondary
-import com.openvm.ui.utils.performClickHaptic
 import com.openvm.util.HomeFeedbackStripPrefs
 import com.openvm.x11.LorieView
 
@@ -117,7 +109,9 @@ data class MainScreenActions(
     val onGlobalSettingsSaved: () -> Unit,
     val onContainerSettingsSaved: () -> Unit,
     val onTerminalPrefsChanged: () -> Unit,
-    val onStatusBarThemeRefresh: () -> Unit
+    val onStatusBarThemeRefresh: () -> Unit,
+    /** Container Settings → Export to file (.ovbk) — password prompt + SAF picker. */
+    val onExportClick: (ContainerConfig) -> Unit = {}
 )
 
 @Composable
@@ -138,7 +132,7 @@ fun MainScreen(
         mutableStateOf(sharedPrefs.getString("openvm_theme", "system") ?: "system")
     }
     var accentHexState by remember {
-        mutableStateOf(sharedPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3")
+        mutableStateOf(sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF")
     }
     var terminalThemeState by remember {
         mutableStateOf(sharedPrefs.getString("terminal_theme", "default") ?: "default")
@@ -171,7 +165,7 @@ fun MainScreen(
                     appThemeState = sharedPrefs.getString("openvm_theme", "system") ?: "system"
                 }
                 "openvm_accent" -> {
-                    accentHexState = sharedPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3"
+                    accentHexState = sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF"
                 }
                 "terminal_theme" -> {
                     terminalThemeState = sharedPrefs.getString("terminal_theme", "default") ?: "default"
@@ -280,6 +274,10 @@ fun MainScreen(
     val showExperimentalSettingsState = viewModel.showExperimentalSettingsState
     val showDistroTipsForDistro = viewModel.showDistroTipsForDistro
     val showDistroTipsChooserState = viewModel.showDistroTipsChooserState
+    // Clone environment progress (dialog shown while the rootfs copy runs).
+    val cloneProgressActive = viewModel.cloneProgressActive
+    val cloneProgressPercent = viewModel.cloneProgressPercent
+    val cloneProgressError = viewModel.cloneProgressError
 
     // Bumps when tips are dismissed so the bottom tips bar hides permanently.
     var packageTipsHintEpoch by remember { mutableStateOf(0) }
@@ -692,17 +690,12 @@ fun MainScreen(
                         }
                     }
 
-                    if (!coverBottomNav && (
-                        currentScreen == Screen.HOME ||
-                        currentScreen == Screen.SETUP ||
-                        currentScreen == Screen.SETTINGS
-                    )) {
-                        BottomNavigationBar(
-                            currentScreen = currentScreen,
-                            onNavigate = actions.onNavigate,
-                            isDarkTheme = isDarkTheme
-                        )
-                    }
+                    OpenVMBottomBar(
+                        current = currentScreen,
+                        onSelect = { actions.onNavigate(it) },
+                        visible = currentScreen != Screen.GUI && currentScreen != Screen.TERMINAL,
+                        covered = coverBottomNav
+                    )
                 }
 
                 if (showNewContainerWizardState) {
@@ -743,7 +736,8 @@ fun MainScreen(
                         },
                         onViewLogs = { cid -> actions.onViewLogs(cid) },
                         onSettingsSaved = actions.onContainerSettingsSaved,
-                        isDarkTheme = isDarkTheme
+                        isDarkTheme = isDarkTheme,
+                        onExport = { container -> actions.onExportClick(container) }
                     )
                 }
 
@@ -843,6 +837,24 @@ fun MainScreen(
                     onLaunchShell = actions.onLaunchShell,
                     onViewLogs = actions.onViewLogs,
                 )
+
+                // Clone environment: progress + failure dialogs.
+                if (cloneProgressActive) {
+                    CloneProgressDialog(
+                        percent = cloneProgressPercent,
+                        isDarkTheme = isDarkTheme,
+                        accentColor = accentColor,
+                        onCancel = { viewModel.requestCloneCancel() }
+                    )
+                }
+                if (cloneProgressError != null) {
+                    CloneFailedDialog(
+                        message = cloneProgressError,
+                        isDarkTheme = isDarkTheme,
+                        accentColor = accentColor,
+                        onOk = { viewModel.cloneProgressError = null }
+                    )
+                }
                 } // end !showOnboardingState
             }
         }
@@ -905,82 +917,5 @@ private fun openPackageTipsForInstalled(
             viewModel.distroTipsTerminalContainerId = installed.first().id
             viewModel.showDistroTipsChooserState = true
         }
-    }
-}
-
-@Composable
-fun BottomNavigationBar(
-    currentScreen: Screen,
-    onNavigate: (Screen) -> Unit,
-    isDarkTheme: Boolean
-) {
-    val selectedColor = MaterialTheme.colorScheme.primary
-    val unselectedColor = if (isDarkTheme) TextSecondary else TextLightSecondary
-    val view = LocalView.current
-
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        NavigationBarItem(
-            selected = currentScreen == Screen.HOME,
-            onClick = {
-                view.performClickHaptic()
-                onNavigate(Screen.HOME)
-            },
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_home),
-                    contentDescription = "Home",
-                    modifier = Modifier.size(24.dp)
-                )
-            },
-            label = {
-                Text(
-                    text = "Home",
-                    fontFamily = FontFamily.Default,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = selectedColor,
-                selectedTextColor = selectedColor,
-                unselectedIconColor = unselectedColor,
-                unselectedTextColor = unselectedColor,
-                indicatorColor = selectedColor.copy(alpha = 0.15f)
-            )
-        )
-
-        NavigationBarItem(
-            selected = currentScreen == Screen.SETTINGS,
-            onClick = {
-                view.performClickHaptic()
-                onNavigate(Screen.SETTINGS)
-            },
-            icon = {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_settings_gear),
-                    contentDescription = "Settings",
-                    modifier = Modifier.size(24.dp)
-                )
-            },
-            label = {
-                Text(
-                    text = "Settings",
-                    fontFamily = FontFamily.Default,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = selectedColor,
-                selectedTextColor = selectedColor,
-                unselectedIconColor = unselectedColor,
-                unselectedTextColor = unselectedColor,
-                indicatorColor = selectedColor.copy(alpha = 0.15f)
-            )
-        )
     }
 }

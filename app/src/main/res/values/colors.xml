@@ -1,0 +1,7 @@
+<resources>
+    <!-- Aurora launcher / splash colors (kept out of code so themes.xml can reference them). -->
+    <!-- Splash background (API 31+ windowSplashScreenBackground). -->
+    <color name="aurora_splash_bg">#FF101318</color>
+    <!-- Adaptive launcher icon background behind the OV monogram foreground. -->
+    <color name="ic_launcher_background">#FF101318</color>
+</resources>

@@ -79,7 +79,7 @@ fun BigScreenSettingsScreen(
     val background = if (isDarkTheme) BackgroundDark else BackgroundLight
     val codeBg = if (isDarkTheme) Color(0xFF16161A) else Color(0xFFF2F2F5)
 
-    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3" }
+    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
     val accentColor = remember(accentHex) {
         try {
             Color(android.graphics.Color.parseColor(accentHex))

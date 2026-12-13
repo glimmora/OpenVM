@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.openvm.ContainerConfig
 import com.openvm.ui.utils.performClickHaptic
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -100,7 +101,12 @@ internal fun Step1Content(
     catalogError: String? = null,
     catalogMode: Boolean = false,
     recommendedDistroId: String = "debian",
-    onRetryCatalog: () -> Unit = {}
+    onRetryCatalog: () -> Unit = {},
+    // Catalog (prebuilt) path shows the identity picker directly on step 1;
+    // the advanced wizard shows it on its identity step instead.
+    showIdentitySection: Boolean = false,
+    selectedUserType: String = ContainerConfig.USER_TYPE_SUDO,
+    onUserTypeSelected: (String) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -339,6 +345,17 @@ internal fun Step1Content(
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
             }
+        }
+
+        // SESSION IDENTITY (catalog/prebuilt path only; advanced wizard has it on its
+        // identity step). Same radio cards as Step 2.
+        if (showIdentitySection) {
+            Spacer(modifier = Modifier.height(16.dp))
+            SessionIdentitySection(
+                selectedUserType = selectedUserType,
+                onUserTypeSelected = onUserTypeSelected,
+                accentColor = Color(ContainerConfig.distroColor(selectedDistro))
+            )
         }
 
         // Info section — only when there is something useful to show (legacy / errors)

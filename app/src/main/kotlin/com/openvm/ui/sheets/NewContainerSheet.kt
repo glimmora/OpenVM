@@ -62,6 +62,19 @@ fun NewContainerSheet(
     var containerName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("OpenVM") }
     var installRecommends by remember { mutableStateOf(false) }
+    // Session identity mode chosen at creation time (sudo default).
+    var selectedUserType by remember { mutableStateOf(ContainerConfig.USER_TYPE_SUDO) }
+    // Username the user had before switching to the root identity (auto-fill).
+    var preRootUsername by remember { mutableStateOf("OpenVM") }
+    val onUserTypeSelected = { type: String ->
+        if (type == ContainerConfig.USER_TYPE_ROOT) {
+            if (username != "root") preRootUsername = username
+            username = "root"
+        } else if (username == "root") {
+            username = preRootUsername.ifBlank { "OpenVM" }
+        }
+        selectedUserType = type
+    }
     var selectedGuiMode by remember {
         mutableStateOf(com.openvm.FeatureGates.defaultGuiMode(context))
     }
@@ -257,10 +270,12 @@ fun NewContainerSheet(
             } else {
                 null
             }
-            val finalUsername = if (showAdvancedWizard) {
-                username.trim().takeIf { it.isNotEmpty() } ?: "OpenVM"
-            } else {
-                "OpenVM"
+            // Root identity mode pins the stored username to root; other modes
+            // keep the wizard value (prebuilt path defaults to OpenVM).
+            val finalUsername = when {
+                selectedUserType == ContainerConfig.USER_TYPE_ROOT -> "root"
+                showAdvancedWizard -> username.trim().takeIf { it.isNotEmpty() } ?: "OpenVM"
+                else -> "OpenVM"
             }
             // Prebuilt: use selected distro/DE from catalog so Bootstrap fetches the right image
             val de = selectedDE
@@ -275,7 +290,8 @@ fun NewContainerSheet(
                 username = finalUsername,
                 customName = customName,
                 installRecommends = recommends,
-                guiMode = if (waylandEnabled) selectedGuiMode else "x11"
+                guiMode = if (waylandEnabled) selectedGuiMode else "x11",
+                userType = selectedUserType
             )
 
             if (containerManager.addContainer(config)) {
@@ -376,7 +392,12 @@ fun NewContainerSheet(
                             recommendedDistroId = recommendedDistro,
                             onRetryCatalog = {
                                 if (!showAdvancedWizard) catalogReloadToken++
-                            }
+                            },
+                            // Catalog path: identity picker lives on this step;
+                            // the advanced wizard shows it on its identity step.
+                            showIdentitySection = !showAdvancedWizard,
+                            selectedUserType = selectedUserType,
+                            onUserTypeSelected = onUserTypeSelected
                         )
                         1 -> if (showAdvancedWizard) {
                             Step2Content(
@@ -386,7 +407,9 @@ fun NewContainerSheet(
                                 onUsernameChanged = { username = it },
                                 installRecommends = installRecommends,
                                 onInstallRecommendsChanged = { installRecommends = it },
-                                distroColor = Color(ContainerConfig.distroColor(selectedDistro))
+                                distroColor = Color(ContainerConfig.distroColor(selectedDistro)),
+                                userType = selectedUserType,
+                                onUserTypeSelected = onUserTypeSelected
                             )
                         }
                     }

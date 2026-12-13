@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.TextOnAccent
+import com.openvm.ui.theme.TextWhite
 import com.openvm.ui.utils.performClickHaptic
 
 /**
@@ -48,6 +52,9 @@ fun InstallCompleteDialog(
     val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
     val outlineBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    // Dark surfaces keep white ink; light surfaces use dark ink on accent fills.
+    val darkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val onAccentInk = if (darkSurface) TextWhite else TextOnAccent
     // Local guard: one button only (pairs with ViewModel.consumeInstallCompleteContainerId).
     var handled by remember { mutableStateOf(false) }
     fun once(action: () -> Unit) {
@@ -68,7 +75,7 @@ fun InstallCompleteDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(24.dp),
             color = cardBg,
             shadowElevation = 12.dp,
         ) {
@@ -80,9 +87,10 @@ fun InstallCompleteDialog(
                 Text(
                     text = "Environment ready",
                     color = textPrimary,
-                    fontSize = 18.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DisplayFamily,
+                    letterSpacing = (-0.2).sp,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -101,9 +109,9 @@ fun InstallCompleteDialog(
                     enabled = !handled,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color.White,
+                        contentColor = onAccentInk,
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -113,7 +121,8 @@ fun InstallCompleteDialog(
                         text = "Launch desktop",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Default,
+                        fontFamily = DisplayFamily,
+                        letterSpacing = 0.1.sp,
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -128,7 +137,7 @@ fun InstallCompleteDialog(
                         containerColor = Color.Transparent,
                         contentColor = textPrimary,
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -138,7 +147,8 @@ fun InstallCompleteDialog(
                         text = "Open terminal",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Default,
+                        fontFamily = DisplayFamily,
+                        letterSpacing = 0.1.sp,
                     )
                 }
                 if (onShowTips != null) {
@@ -156,7 +166,8 @@ fun InstallCompleteDialog(
                             color = accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default,
+                            fontFamily = DisplayFamily,
+                            letterSpacing = 0.1.sp,
                         )
                     }
                 }

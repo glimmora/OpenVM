@@ -264,6 +264,7 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
             containerManager = containerManager,
             containerAdapterProvider = { if (::containerAdapter.isInitialized) containerAdapter else null },
             pickBackupLauncher = pickBackupLauncher,
+            exportBackupLauncher = exportBackupLauncher,
             onLogToMini = { msg -> logToMini(msg) },
             onSetupCompleteCall = { onSetupComplete() }
         )
@@ -580,6 +581,11 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         uri?.let { backupRestoreController.performRestoreFromUri(it) }
     }
 
+    /** SAF CreateDocument target for environment exports (.ovbk / .tar.gz). */
+    internal val exportBackupLauncher: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { backupRestoreController.onExportTargetSelected(it) }
+    }
+
     internal lateinit var downloadLogLauncher: ActivityResultLauncher<String>
 
     internal val loadingHandler = Handler(Looper.getMainLooper())
@@ -688,6 +694,17 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         audioReceiver?.stop()
         audioReceiver = null
         super.onDestroy()
+        // Keep-alive: when enabled and a real session (GUI or terminal) is still
+        // live, leave the PTYs open so terminal shells survive the user swiping
+        // the app away — SessionKeepAliveService holds the process up in the
+        // foreground and the evidence-based rehydrate machinery reattaches the
+        // session on the next launch. Explicit stop paths (Terminate action,
+        // in-app Stop, container switch) clear the evidence gate first, so
+        // those still fall through to the closePty() teardown below.
+        if (SessionKeepAlivePrefs.isKeepAliveEnabled(this) && hasLiveSessionEvidence()) {
+            Log.i("MainActivity", "onDestroy: keep-alive enabled — PTYs left running for background session")
+            return
+        }
         closePty()
     }
 
@@ -776,6 +793,11 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     internal fun confirmBackup() {
         backupRestoreController.confirmBackup()
+    }
+
+    /** Container Settings “Export to file (.ovbk)”: password prompt + SAF picker. */
+    internal fun requestExportBackup(container: ContainerConfig) {
+        backupRestoreController.showExportDialog(container)
     }
 
     internal fun confirmRestore() {

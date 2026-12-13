@@ -9,8 +9,58 @@ import java.util.ArrayDeque
 
 /** Session identity, passwd/uid, metadata, username detect. */
 
-fun ContainerRestoreEngine.applySessionIdentity(rootfs: File, username: String, onLog: (String) -> Unit = {}) {
-    val user = username.trim().ifBlank { "OpenVM" }
+/**
+ * .../files/containers/<id>/rootfs → container id, else null (legacy rootfs).
+ */
+fun sessionIdentityContainerIdFromRootfs(rootfs: File): String? {
+    if (rootfs.name != "rootfs") return null
+    val parent = rootfs.parentFile ?: return null
+    if (parent.parentFile?.name != "containers") return null
+    return parent.name
+}
+
+/**
+ * Session identity mode ([ContainerConfig.userType]) stored for the container
+ * that owns [rootfs]. Resolves sudo when there is no container entry (legacy
+ * rootfs or fresh install) so existing behavior is unchanged.
+ */
+fun ContainerRestoreEngine.sessionUserTypeForRootfs(rootfs: File): String {
+    val containerId = sessionIdentityContainerIdFromRootfs(rootfs)
+        ?: return ContainerConfig.USER_TYPE_SUDO
+    return try {
+        ContainerManager(context).getContainer(containerId)?.userType
+            ?.takeIf { ContainerConfig.isKnownUserType(it) }
+            ?: ContainerConfig.USER_TYPE_SUDO
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "sessionUserTypeForRootfs: ${e.message}")
+        ContainerConfig.USER_TYPE_SUDO
+    }
+}
+
+/**
+ * Apply the session identity for [rootfs].
+ *
+ * Mode handling (auto-resolved from the container config when [userType] is null,
+ * so every existing call site stays mode-consistent):
+ *  - sudo: username + uid0 passwd alias (getpwuid(0) → username under proot -0).
+ *  - root: forces username "root", removes any uid0 alias, no sudo shim.
+ *  - user: username WITHOUT the uid0 alias — terminal sessions run proot -i
+ *    uid:gid, so the real passwd entry is already the correct identity.
+ */
+fun ContainerRestoreEngine.applySessionIdentity(
+    rootfs: File,
+    username: String,
+    onLog: (String) -> Unit = {},
+    userType: String? = null
+) {
+    val mode = userType?.takeIf { ContainerConfig.isKnownUserType(it) }
+        ?: sessionUserTypeForRootfs(rootfs)
+    val user = if (mode == ContainerConfig.USER_TYPE_ROOT) {
+        // Root mode pins the whole session identity to root regardless of caller.
+        "root"
+    } else {
+        username.trim().ifBlank { "OpenVM" }
+    }
     if (user == "root") {
         // Still write a file so tools know intentionally-root
         try {
@@ -33,9 +83,11 @@ fun ContainerRestoreEngine.applySessionIdentity(rootfs: File, username: String, 
 
     // Critical for GUI: getpwuid(0) / whoami / \u must not say "root"
     // while euid stays 0 so apt/dpkg still work.
-    installPasswdUid0Alias(rootfs, user, homeGuest, onLog)
-    // Prefer files NSS so libnss_systemd cannot map uid 0 → "root" for Qt/LXQt.
-    ensureNssFilesFirst(rootfs)
+    if (mode != ContainerConfig.USER_TYPE_USER) {
+        installPasswdUid0Alias(rootfs, user, homeGuest, onLog)
+        // Prefer files NSS so libnss_systemd cannot map uid 0 → "root" for Qt/LXQt.
+        ensureNssFilesFirst(rootfs)
+    }
 
     val profileD = File(rootfs, "etc/profile.d").apply { mkdirs() }
     // Normal-Linux model: system-wide only (/etc/profile.d + /etc/bash.bashrc).
@@ -156,8 +208,17 @@ fun ContainerRestoreEngine.applySessionIdentity(rootfs: File, username: String, 
         Log.w(ContainerRestoreEngine.TAG, "hostname repair: ${e.message}")
     }
 
-    onLog("✓ Session identity: $user ($homeGuest) [uid0 alias + prompt]")
-    Log.i(ContainerRestoreEngine.TAG, "applySessionIdentity: user=$user rootfs=${rootfs.absolutePath}")
+    onLog(
+        if (mode == ContainerConfig.USER_TYPE_USER) {
+            "✓ Session identity: $user ($homeGuest) [proot -i uid + prompt]"
+        } else {
+            "✓ Session identity: $user ($homeGuest) [uid0 alias + prompt]"
+        }
+    )
+    Log.i(
+        ContainerRestoreEngine.TAG,
+        "applySessionIdentity: user=$user mode=$mode rootfs=${rootfs.absolutePath}"
+    )
 }
 
 /**
@@ -711,6 +772,21 @@ fun ContainerRestoreEngine.syncContainerUsername(
     onLog: (String) -> Unit = {}
 ): String {
     val current = containerManager.getContainer(containerId)
+    val userType = current?.userType?.takeIf { ContainerConfig.isKnownUserType(it) }
+        ?: ContainerConfig.USER_TYPE_SUDO
+
+    // Root identity mode: the finalized config must present classic root —
+    // no username detection, no uid0 alias, proot -0 everywhere.
+    if (userType == ContainerConfig.USER_TYPE_ROOT) {
+        if (current != null && current.username != "root") {
+            containerManager.updateContainer(current.copy(username = "root"))
+            onLog("ℹ Guest user set to 'root' (config had '${current.username}')")
+            Log.i(ContainerRestoreEngine.TAG, "syncContainerUsername $containerId: root mode → root")
+        }
+        applySessionIdentity(rootfs, "root", onLog, userType = userType)
+        return "root"
+    }
+
     val detected = detectGuestUsername(rootfs)
     val configUser = current?.username?.trim().orEmpty()
 
@@ -727,7 +803,7 @@ fun ContainerRestoreEngine.syncContainerUsername(
         Log.i(ContainerRestoreEngine.TAG, "syncContainerUsername $containerId: ${current.username} → $resolved (detected=$detected)")
     }
     // Always (re)install guest identity files so restore/install cannot leave root@ prompts.
-    applySessionIdentity(rootfs, resolved, onLog)
+    applySessionIdentity(rootfs, resolved, onLog, userType = userType)
     return resolved
 }
 

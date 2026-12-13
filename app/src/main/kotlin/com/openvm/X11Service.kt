@@ -255,7 +255,7 @@ class X11Service : Service() {
     private fun buildMinimalNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Session")
+            .setContentTitle(SessionNotificationManager.NOTIFICATION_TITLE)
             .setContentText("Starting display…")
             .setOngoing(true)
             .setSilent(true)
@@ -291,7 +291,7 @@ class X11Service : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(icon)
-            .setContentTitle("Linux Session is running")
+            .setContentTitle(SessionNotificationManager.NOTIFICATION_TITLE)
             .setContentText("Session is active")
             .setOngoing(true)
             .setOnlyAlertOnce(true)

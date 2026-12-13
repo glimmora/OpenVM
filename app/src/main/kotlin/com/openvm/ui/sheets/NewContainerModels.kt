@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import com.openvm.R
+import com.openvm.ContainerConfig
 import com.openvm.ContainerImageCatalog
 import com.openvm.ui.theme.*
 
@@ -331,6 +332,41 @@ internal val windowManagers = listOf(
 
 /** SharedPreferences key: when true, install uses live package bootstrap instead of golden image. */
 const val PREF_LEGACY_PACKAGE_INSTALL = "legacy_package_install"
+
+/**
+ * Session identity option card for the New Container wizard (SESSION IDENTITY).
+ * Ids map 1:1 to [ContainerConfig.userType] values.
+ */
+internal data class IdentityOption(
+    val id: String,
+    val label: String,
+    val desc: String,
+    /** Extra hint shown while this option is selected (nullable). */
+    val hint: String? = null
+)
+
+/**
+ * Wizard picker options for the session identity picked at creation time.
+ * Order = wizard display order; first entry is the default (sudo mode).
+ */
+internal val identityOptions: List<IdentityOption> = listOf(
+    IdentityOption(
+        id = ContainerConfig.USER_TYPE_SUDO,
+        label = "Standard user + sudo (recommended)",
+        desc = "Session runs as your username with full admin rights through sudo."
+    ),
+    IdentityOption(
+        id = ContainerConfig.USER_TYPE_ROOT,
+        label = "Root (full access)",
+        desc = "Classic root shell; maximum compatibility with all package managers."
+    ),
+    IdentityOption(
+        id = ContainerConfig.USER_TYPE_USER,
+        label = "Restricted user (no sudo)",
+        desc = "Least privilege. Software installs are unavailable in this mode.",
+        hint = "Uses the Linux user already present in the image"
+    ),
+)
 
 internal sealed class CatalogUiState {
     data object Loading : CatalogUiState()

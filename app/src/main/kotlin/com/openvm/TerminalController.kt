@@ -123,6 +123,12 @@ class TerminalController(
         val hostShmDir = File(context.filesDir, "container_shm").apply { if (!exists()) mkdirs() }
 
         val container = containerId?.let { containerManager.getContainer(it) }
+        // Session identity mode picked at environment creation:
+        //  - sudo (default): fake-root terminal + cosmetic username + no-op sudo
+        //  - root: classic root shell, no uid0 alias
+        //  - user: proot -i uid:gid, least privilege (sudo re-execs fake-root)
+        val userType = container?.userType?.takeIf { ContainerConfig.isKnownUserType(it) }
+            ?: ContainerConfig.USER_TYPE_SUDO
         val restoreEngine = ContainerRestoreEngine(context)
         val rootfsFile = File(rootfs)
         // Prefer real /home + passwd over a stale "root" config so new installs
@@ -139,14 +145,26 @@ class TerminalController(
         }
         val homeDir = if (username == "root") "/root" else "/home/$username"
         val workDir = if (startDir.isNotBlank()) startDir else homeDir
+        // Restricted-user sessions run under proot -i uid:gid so getuid() is the
+        // real guest user. Sudo/root modes stay fake-root (proot -0).
+        val sessionUidGid = if (userType == ContainerConfig.USER_TYPE_USER && !runtime.useTawcroot) {
+            restoreEngine.detectGuestUidGid(rootfsFile, username)
+        } else {
+            null
+        }
+        val identityArgs = ProotRunner.prootIdentityArgs(userType, sessionUidGid)
+        if (userType == ContainerConfig.USER_TYPE_USER && runtime.useTawcroot) {
+            Log.w("TerminalController", "tawcroot has no -i support: restricted-user session stays fake-root")
+        }
 
         val isHardwareAccel = bootstrap?.wantsHardwareGpuDrivers() ?: false
 
-        // Ensure guest sudo shim + durable session identity (whoami/PS1) exist.
-        // Nested host libproot.so cannot be exec'd from inside the guest on Android.
+        // Ensure guest sudo wrapper + durable session identity (whoami/PS1) exist.
+        // The wrapper is identity-aware: user mode installs the sudo re-exec,
+        // sudo/root modes keep the no-op pass-through shim.
         try {
             restoreEngine.installProotHelpers(rootfsFile)
-            restoreEngine.applySessionIdentity(rootfsFile, username)
+            restoreEngine.applySessionIdentity(rootfsFile, username, userType = userType)
             ArchPacmanSecurity.applySecureMirrorlist(rootfsFile)
         } catch (e: Exception) {
             android.util.Log.w("TerminalController", "installProotHelpers/identity: ${e.message}")
@@ -194,6 +212,14 @@ class TerminalController(
                 .toTypedArray()
         }
         val hostRuntimeEnv = ProotBinary.hostEnvPairs(context, runtime)
+        // Host proot binary the guest sudo re-exec wrapper should re-exec.
+        // tawcroot sessions must point at the classic libproot.so because the
+        // wrapper speaks the classic proot CLI.
+        val guestProotBin = if (runtime.useTawcroot) {
+            ProotBinary.classic(context).launcherPath
+        } else {
+            proot
+        }
         // Guest-safe session vars (no Android host LD_LIBRARY_PATH).
         // Do not set PS1 here — bashrc / starship / oh-my own the prompt (same as xfce4-terminal).
         val guestEnvPairs = arrayOf(
@@ -204,6 +230,10 @@ class TerminalController(
             "USER=$username",
             "LOGNAME=$username",
             "OPENVM_USERNAME=$username",
+            // Host paths for the guest sudo re-exec wrapper (restricted-user mode).
+            "${ProotRunner.ENV_PROOT_ROOTFS}=$rootfs",
+            "${ProotRunner.ENV_PROOT_BIN}=$guestProotBin",
+            "${ProotRunner.ENV_HOST_TMP}=${hostTmpDir.absolutePath}",
             "PWD=$workDir",
             "TMPDIR=/tmp",
             "PATH=${ContainerRestoreEngine.buildGuestPath(rootfsFile, homeDir)}",
@@ -257,13 +287,23 @@ class TerminalController(
             // Host process env only: static tawcroot needs nothing special.
             a.toTypedArray() to arrayOf("TMPDIR=${context.cacheDir.absolutePath}")
         } else {
-            val a = mutableListOf(
-                "--link2symlink",
-                "-0", "-r", rootfs,
-                "-b", b("/dev"), "-b", b("/proc"), "-b", b("/sys"),
-                "-b", "${hostTmpDir.absolutePath}:/tmp",
-                "-b", "${hostShmDir.absolutePath}:/dev/shm"
-            )
+            val a = mutableListOf("--link2symlink")
+            // Identity: -i uid:gid for restricted-user mode, -0 otherwise
+            // (same position/order as ProotRunner.prootCommand).
+            a.addAll(identityArgs)
+            a.add("-r")
+            a.add(rootfs)
+            // Core binds in prootCommand order: /dev, /proc, /sys, /tmp, /dev/shm.
+            listOf(
+                b("/dev"),
+                b("/proc"),
+                b("/sys"),
+                "${hostTmpDir.absolutePath}:/tmp",
+                "${hostShmDir.absolutePath}:/dev/shm"
+            ).forEach { spec ->
+                a.add("-b")
+                a.add(spec)
+            }
             LinuxIsolation.phoneStorageBindSpec(context)?.let { spec ->
                 a.add("-b")
                 a.add(spec)

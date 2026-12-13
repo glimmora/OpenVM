@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openvm.ContainerConfig
 import com.openvm.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -26,7 +27,9 @@ internal fun Step2Content(
     onUsernameChanged: (String) -> Unit,
     installRecommends: Boolean,
     onInstallRecommendsChanged: (Boolean) -> Unit,
-    distroColor: Color
+    distroColor: Color,
+    userType: String = ContainerConfig.USER_TYPE_SUDO,
+    onUserTypeSelected: (String) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -82,6 +85,13 @@ internal fun Step2Content(
             fontSize = 10.sp,
             fontFamily = FontFamily.Default,
             modifier = Modifier.padding(bottom = 20.dp)
+        )
+
+        SessionIdentitySection(
+            selectedUserType = userType,
+            onUserTypeSelected = onUserTypeSelected,
+            accentColor = distroColor,
+            modifier = Modifier.padding(bottom = 4.dp)
         )
 
         Text(
@@ -161,6 +171,82 @@ internal fun Step2Content(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight.Medium
                 )
+            }
+        }
+    }
+}
+
+/**
+ * SESSION IDENTITY picker (New Container wizard): how sessions log in.
+ * Radio behavior — exactly one of [identityOptions] is selected at a time.
+ * Mirrors the wizard card idiom (border highlight + accent title).
+ */
+@Composable
+internal fun SessionIdentitySection(
+    selectedUserType: String,
+    onUserTypeSelected: (String) -> Unit,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+    ) {
+        Text(
+            text = "SESSION IDENTITY",
+            color = TextSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Default,
+            letterSpacing = 0.05.sp,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        identityOptions.forEachIndexed { index, option ->
+            val isSelected = option.id == selectedUserType
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (index == identityOptions.lastIndex) 20.dp else 8.dp)
+                    .clickable { onUserTypeSelected(option.id) },
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isSelected) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
+                ),
+                border = BorderStroke(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.outline
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = option.label,
+                        color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Default,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    Text(
+                        text = option.desc,
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Default,
+                        modifier = Modifier.padding(bottom = if (isSelected && option.hint != null) 4.dp else 0.dp)
+                    )
+                    if (isSelected && option.hint != null) {
+                        Text(
+                            text = option.hint,
+                            color = accentColor.copy(alpha = 0.8f),
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Default,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
     }

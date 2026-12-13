@@ -2,21 +2,22 @@ package com.openvm.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ── Primary Brand Colors ────────────────────────────────────────────
-val Cyan = Color(0xFF00E5FF)
-val CyanDark = Color(0xFF00B8D4)
-val CyanLight = Color(0xFFA0E5FF)
-val CyanAlpha20 = Color(0x3300E5FF)
-val PrimaryBlue = Color(0xFF2D88FF)
+// ── Primary Brand Colors (Aurora: indigo-violet core) ───────────────
+// Legacy token names kept; values are now the Aurora brand ramp.
+val Cyan = Color(0xFF8B7CFF)
+val CyanDark = Color(0xFF5B4FD8)
+val CyanLight = Color(0xFFC9C0FF)
+val CyanAlpha20 = Color(0x338B7CFF)
+val PrimaryBlue = Color(0xFF7C6CFF)
 
 // ── Accent Colors ───────────────────────────────────────────────────
-val Magenta = Color(0xFF2196F3)
-val Yellow = Color(0xFFFFD600)
-val YellowAlpha20 = Color(0x33FFD600)
+val Magenta = Color(0xFF7C6CFF)
+val Yellow = Color(0xFFFFB454)
+val YellowAlpha20 = Color(0x33FFB454)
 val Red = Color(0xFFFF5252)
 val RedAlpha15 = Color(0x26FF5252)
 val RedClose = Color(0xFFFF3B30)
-val InstallBlue = Color(0xFF4FC3F7)
+val InstallBlue = Color(0xFF9C8CFF)
 
 // ── Distro Accent Colors ────────────────────────────────────────────
 val DistroAlpine = Color(0xFF00E5FF)
@@ -68,40 +69,40 @@ val DistroOpenwrt = Color(0xFF005A9C)
 val DistroNixosFull = Color(0xFF7EB8E8)
 
 // ── Backgrounds ─────────────────────────────────────────────────────
-val BackgroundDark = Color(0xFF121213)
-val BackgroundDarker = Color(0xFF0E0E0F)
-val BackgroundCard = Color(0xFF222226)
-val SurfaceDark = Color(0xFF1B1B1F)
-val SurfaceElevated = Color(0xFF353539)
-val BackgroundLight = Color(0xFFF6F6F9)
+val BackgroundDark = Color(0xFF101318)
+val BackgroundDarker = Color(0xFF0B0E14)
+val BackgroundCard = Color(0xFF1A1E28)
+val SurfaceDark = Color(0xFF161A24)
+val SurfaceElevated = Color(0xFF252B3A)
+val BackgroundLight = Color(0xFFF4F5FA)
 val BackgroundLightCard = Color(0xFFFFFFFF)
-val SurfaceLightElevated = Color(0xFFEAEAEE)
-val TerminalBackground = Color(0xFF121216)
-val TerminalTabBar = Color(0xFF0E0E12)
-val GuiLoadingBg = Color(0xFF1B1B1F)
-val GuiKeyBarBg = Color(0xE616161A)
+val SurfaceLightElevated = Color(0xFFE9ECF5)
+val TerminalBackground = Color(0xFF101216)
+val TerminalTabBar = Color(0xFF0D0F14)
+val GuiLoadingBg = Color(0xFF14161F)
+val GuiKeyBarBg = Color(0xE614161F)
 
 // ── Text Colors ─────────────────────────────────────────────────────
-val TextPrimary = Color(0xFFE0E0E0)
+val TextPrimary = Color(0xFFECEEF6)
 val TextWhite = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFA0A0A0)
-val TextTertiary = Color(0xFF757575)
-val TextDimmed = Color(0xFF555555)
-val TextDark = Color(0xFF333333)
-val TextTerminal = Color(0xFFABB2BF)
-val TextMuted = Color(0xFFB8B8B8)
+val TextSecondary = Color(0xFF99A0B8)
+val TextTertiary = Color(0xFF6E7690)
+val TextDimmed = Color(0xFF4A5168)
+val TextDark = Color(0xFF1B1E2B)
+val TextTerminal = Color(0xFFA6ADC2)
+val TextMuted = Color(0xFFC3C9DB)
 
 // ── Light Theme Text ────────────────────────────────────────────────
-val TextLightPrimary = Color(0xFF1C1C1E)
-val TextLightSecondary = Color(0xFF555555)
+val TextLightPrimary = Color(0xFF1B1E2B)
+val TextLightSecondary = Color(0xFF5A6076)
 
 // ── Stroke / Divider Colors ─────────────────────────────────────────
-val StrokeDark = Color(0xFF1A1A1A)
+val StrokeDark = Color(0xFF232A3C)
 val StrokeLight = Color(0x33FFFFFF)
-val DividerLight = Color(0xFFE5E5EA)
-val DividerDark = Color(0xFF27272D)
-val TrackColor = Color(0xFF44444A)
-val IconBgDark = Color(0xFF333339)
+val DividerLight = Color(0xFFE3E6F0)
+val DividerDark = Color(0xFF2A2F40)
+val TrackColor = Color(0xFF2E3550)
+val IconBgDark = Color(0xFF2A3042)
 
 // ── Status Badge Colors ─────────────────────────────────────────────
 val StatusReady = Cyan
@@ -109,6 +110,13 @@ val StatusPending = Yellow
 val StatusInstalling = InstallBlue
 
 // ── Misc ────────────────────────────────────────────────────────────
-val DeviceProgressGray = Color(0xFF555555)
+val DeviceProgressGray = Color(0xFF454E68)
 val Transparent = Color.Transparent
 val Black = Color(0xFF000000)
+
+// ── Aurora additions ──────────────────────────────────────────────
+/** Deep indigo container tint for brand-tinted surfaces in the dark scheme. */
+val PrimaryContainerTint = Color(0xFF3B3373)
+
+/** Dark ink for text placed on filled accent surfaces in light theme. */
+val TextOnAccent = Color(0xFF17102E)

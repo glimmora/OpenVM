@@ -20,8 +20,21 @@ data class ContainerConfig(
     val isInstalled: Boolean, // true when setup is complete
     val installRecommends: Boolean = false, // true to install recommended packages
     // "x11" or "wayland"
-    val guiMode: String = "x11"
+    val guiMode: String = "x11",
+    // Session identity mode picked at creation time:
+    //  USER_TYPE_SUDO - default; session runs root-backed with a cosmetic username
+    //                   and a working `sudo` shim (best package-manager compatibility)
+    //  USER_TYPE_ROOT - clean root identity, no username alias
+    //  USER_TYPE_USER - restricted unprivileged session (proot -i uid:gid); no direct
+    //                   package installs; `sudo` re-execs the command as fake-root
+    val userType: String = USER_TYPE_SUDO
 ) {
+    /** Session runs as the restricted non-root user (proot -i uid:gid). */
+    fun isUserMode(): Boolean = userType == USER_TYPE_USER
+
+    /** Session presents as classic root (no uid0 passwd alias, no sudo shim). */
+    fun isRootMode(): Boolean = userType == USER_TYPE_ROOT
+
     fun toJson(): JSONObject {
         return JSONObject().apply {
             put("id", id)
@@ -35,10 +48,18 @@ data class ContainerConfig(
             put("isInstalled", isInstalled)
             put("installRecommends", installRecommends)
             put("guiMode", guiMode)
+            put("userType", userType)
         }
     }
 
     companion object {
+        const val USER_TYPE_SUDO = "sudo"
+        const val USER_TYPE_ROOT = "root"
+        const val USER_TYPE_USER = "user"
+
+        fun isKnownUserType(value: String?): Boolean =
+            value == USER_TYPE_SUDO || value == USER_TYPE_ROOT || value == USER_TYPE_USER
+
         fun fromJson(json: JSONObject): ContainerConfig {
             val softwareArray = json.optJSONArray("software") ?: JSONArray()
             val softwareList = mutableListOf<String>()
@@ -56,7 +77,8 @@ data class ContainerConfig(
                 createdAt = json.optLong("createdAt", System.currentTimeMillis()),
                 isInstalled = json.optBoolean("isInstalled", false),
                 installRecommends = json.optBoolean("installRecommends", false),
-                guiMode = json.optString("guiMode", "x11")
+                guiMode = json.optString("guiMode", "x11"),
+                userType = json.optString("userType", USER_TYPE_SUDO)
             )
         }
 

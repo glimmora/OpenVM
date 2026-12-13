@@ -160,7 +160,7 @@ fun ContainerCard(
             }
         },
         enabled = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         border = activeBorder,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -190,7 +190,7 @@ fun ContainerCard(
                     .padding(bottom = if (isInstalling || (container.isInstalled && stats != null)) 12.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val iconBg = if (isDarkTheme) IconBgDark else Color(0xFFE5E5EA)
+                val iconBg = if (isDarkTheme) IconBgDark else DividerLight
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -216,8 +216,8 @@ fun ContainerCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Default,
-                        letterSpacing = 0.3.sp,
+                        fontFamily = DisplayFamily,
+                        letterSpacing = 0.2.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -261,7 +261,7 @@ fun ContainerCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(RedAlpha15)
                             .border(1.dp, Red.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
@@ -284,9 +284,9 @@ fun ContainerCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(statusColor.copy(alpha = 0.12f))
-                            .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                            .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -294,8 +294,9 @@ fun ContainerCard(
                             text = statusText,
                             color = statusColor,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = DisplayFamily,
+                            letterSpacing = 0.18.sp,
                             maxLines = 1
                         )
                     }
@@ -406,10 +407,10 @@ fun ContainerCard(
                         Text(
                             text = "INSTALLING",
                             color = secondaryTextColor,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp
+                            fontSize = 11.sp,
+                            fontFamily = DisplayFamily,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.18.sp
                         )
                         Text(
                             text = if (installProgressPercent in 0..100) {
@@ -460,12 +461,12 @@ fun ContainerCard(
                             view.performClickHaptic()
                             onAbortInstall()
                         },
-                        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF44444A) else DividerDark),
+                        border = BorderStroke(1.dp, if (isDarkTheme) TrackColor else DividerLight),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = Color.Transparent,
                             contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -504,9 +505,9 @@ fun ContainerCard(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = mutedAccent,
-                            contentColor = Color.White
+                            contentColor = if (isDarkTheme) TextWhite else TextOnAccent
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
@@ -529,12 +530,12 @@ fun ContainerCard(
                             view.performClickHaptic()
                             onLaunchShell()
                         },
-                        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF44444A) else DividerDark),
+                        border = BorderStroke(1.dp, if (isDarkTheme) TrackColor else DividerLight),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = Color.Transparent,
                             contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
@@ -560,9 +561,9 @@ fun ContainerCard(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accentColor,
-                        contentColor = Color.White
+                        contentColor = if (isDarkTheme) TextWhite else TextOnAccent
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
@@ -715,7 +716,7 @@ private fun DualProgressBar(
     isDarkTheme: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val trackColor = if (isDarkTheme) TrackColor else Color(0xFFE5E5EA)
+    val trackColor = if (isDarkTheme) TrackColor else DividerLight
     val systemFillColor = if (isDarkTheme) systemColor else systemColor.copy(alpha = 0.35f)
     val containerFillColor = if (isDarkTheme) containerColor else containerColor.copy(alpha = 0.5f)
     val barHeight = 12.dp

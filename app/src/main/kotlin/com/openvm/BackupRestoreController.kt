@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.EditText
@@ -16,17 +15,42 @@ import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.io.FileOutputStream
 
+/**
+ * Backup / restore UX coordinator. All file access goes through SAF
+ * (Storage Access Framework) — the app never touches /sdcard directly.
+ */
 class BackupRestoreController(
     private val activity: Activity,
     private val containerManager: ContainerManager,
     private val containerAdapterProvider: () -> ContainerCardController?,
     private val pickBackupLauncher: ActivityResultLauncher<Array<String>>,
+    private val exportBackupLauncher: ActivityResultLauncher<String>,
     private val onLogToMini: (String) -> Unit,
     private val onSetupCompleteCall: () -> Unit
 ) {
 
+    companion object {
+        /** SAF picker accepts .ovbk / .plbk / .tar.gz / .tar backup files. */
+        private val RESTORE_PICK_TYPES = arrayOf(
+            "application/octet-stream",
+            "application/gzip",
+            "application/x-gzip",
+            "application/x-tar",
+            "application/tar",
+            "application/x-compressed-tar"
+        )
+    }
+
+    /** Container + password the user confirmed; the SAF target comes next. */
+    private data class PendingExport(
+        val containerId: String,
+        val displayName: String,
+        val password: String?
+    )
+
+    private var pendingExport: PendingExport? = null
+
     fun confirmBackup() {
-        if (!checkStoragePermission()) return
         val installedContainers = containerManager.getContainers().filter { it.isInstalled }
 
         if (installedContainers.isEmpty()) {
@@ -35,133 +59,114 @@ class BackupRestoreController(
         }
 
         if (installedContainers.size == 1) {
-            showBackupNameDialog(installedContainers[0])
+            showExportDialog(installedContainers[0])
             return
         }
 
         // Show selection dialog
         val names = installedContainers.map { it.name }.toTypedArray()
         AlertDialog.Builder(activity)
-            .setTitle("Select Container to Backup")
+            .setTitle("Select Container to Export")
             .setItems(names) { _, which ->
-                showBackupNameDialog(installedContainers[which])
+                showExportDialog(installedContainers[which])
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    fun showBackupNameDialog(container: ContainerConfig) {
-        val cleanDefault = container.name.replace(Regex("[^a-zA-Z0-9_]"), "_")
+    /**
+     * Export flow: optional password, then the SAF CreateDocument picker
+     * (suggested name "OpenVM_<container>.ovbk"). The chosen target is
+     * streamed by [BackupRestoreService] — no shared-storage paths involved.
+     */
+    fun showExportDialog(container: ContainerConfig) {
         val pad = (16 * activity.resources.displayMetrics.density).toInt()
 
-        val nameInput = EditText(activity).apply {
-            setText(cleanDefault)
-            hint = "Backup filename"
-        }
         val passwordInput = EditText(activity).apply {
             hint = "Password (recommended)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val warning = TextView(activity).apply {
-            text = "Saved to /sdcard/OpenVM Backup/. Without a password this is a plain archive. " +
-                "It can contain SSH keys, browser profiles, Git credentials, and shell history."
+            text = "You will choose where to save the file. Without a password this is a plain " +
+                "archive. It can contain SSH keys, browser profiles, Git credentials, and shell history."
             textSize = 13f
         }
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
             addView(warning)
-            addView(nameInput, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = pad })
             addView(passwordInput, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = pad / 2 })
+            ).apply { topMargin = pad })
         }
 
         AlertDialog.Builder(activity)
-            .setTitle("Backup: ${container.name}")
+            .setTitle("Export: ${container.name}")
             .setView(layout)
-            .setPositiveButton("Backup") { _, _ ->
-                val name = nameInput.text.toString().trim().ifEmpty { cleanDefault }
+            .setPositiveButton("Export") { _, _ ->
                 val password = passwordInput.text.toString()
                 if (password.isEmpty()) {
-                    confirmUnencryptedBackup(container.id, name)
+                    confirmUnencryptedExport(container.id, container.name)
                 } else {
-                    performBackup(container.id, name, password)
+                    beginExport(container.id, container.name, password)
                 }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun confirmUnencryptedBackup(containerId: String, name: String) {
+    private fun confirmUnencryptedExport(containerId: String, displayName: String) {
         AlertDialog.Builder(activity)
             .setTitle("Save without encryption?")
             .setMessage(
-                "This archive is not encrypted. Anyone who can read shared storage can open it, " +
+                "This archive is not encrypted. Anyone who can open the file can read it, " +
                     "including SSH keys and browser data inside the distro."
             )
-            .setPositiveButton("Save anyway") { _, _ ->
-                performBackup(containerId, name, null)
+            .setPositiveButton("Export anyway") { _, _ ->
+                beginExport(containerId, displayName, null)
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /**
+     * Stores the pending export and opens the SAF save picker. The SAF result
+     * lands in [onExportTargetSelected] which hands the target to the service.
+     */
+    fun beginExport(containerId: String, displayName: String, password: String? = null) {
+        val container = containerManager.getContainer(containerId)
+        if (container == null) {
+            Toast.makeText(activity, "Environment not found", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingExport = PendingExport(containerId, displayName, password)
+        exportBackupLauncher.launch(suggestedExportFileName(container.name))
+    }
+
+    /** SAF CreateDocument result — starts the streaming backup to the picked URI. */
+    fun onExportTargetSelected(uri: Uri) {
+        val pending = pendingExport ?: return
+        pendingExport = null
+        BackupRestoreService.startBackupToUri(
+            context = activity,
+            containerId = pending.containerId,
+            displayName = pending.displayName,
+            password = pending.password,
+            target = uri
+        )
+    }
+
+    /** Legacy bridge used by MainActivity — now routes into the SAF export flow. */
+    fun performBackup(containerId: String, name: String, password: String? = null) {
+        beginExport(containerId, name, password)
     }
 
     fun confirmRestore() {
-        if (!checkStoragePermission()) return
-
-        val sdcard = Environment.getExternalStorageDirectory()
-        val backupDir = File(sdcard, "OpenVM Backup")
-        if (!backupDir.exists()) {
-            backupDir.mkdirs()
-        }
-
-        val localFiles = if (backupDir.exists()) {
-            backupDir.listFiles()?.filter { BackupArchiveIo.isBackupFileName(it.name) } ?: emptyList()
-        } else {
-            emptyList()
-        }
-
-        val options = localFiles.map { it.name }.toMutableList()
-        options.add("📁 BROWSE...")
-
-        AlertDialog.Builder(activity)
-            .setTitle("Restore System")
-            .setItems(options.toTypedArray()) { _, which ->
-                if (which == options.size - 1) {
-                    pickBackupLauncher.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream"))
-                } else {
-                    // Restore always creates a new container — never wipes existing ones.
-                    restoreAskingPasswordIfNeeded(localFiles[which])
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    fun performBackup(containerId: String, name: String, password: String? = null) {
-        if (!checkStoragePermission()) return
-        val intent = Intent(activity, BackupRestoreService::class.java).apply {
-            action = BackupRestoreService.ACTION_START_BACKUP
-            putExtra(BackupRestoreService.EXTRA_CONTAINER_ID, containerId)
-            putExtra(BackupRestoreService.EXTRA_BACKUP_NAME, name)
-            if (!password.isNullOrEmpty()) {
-                putExtra(
-                    BackupRestoreService.EXTRA_BACKUP_PASSWORD_TOKEN,
-                    BackupPasswordStore.put(activity, password)
-                )
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            activity.startForegroundService(intent)
-        } else {
-            activity.startService(intent)
-        }
+        // SAF import: go straight to the document picker (.ovbk / .plbk / .tar.gz).
+        // Restore always creates a new container — never wipes existing ones.
+        pickBackupLauncher.launch(RESTORE_PICK_TYPES)
     }
 
     fun restoreAskingPasswordIfNeeded(backupFile: File, originalName: String? = null) {
@@ -198,7 +203,6 @@ class BackupRestoreController(
     }
 
     fun performRestore(backupFile: File, originalName: String? = null, password: String? = null) {
-        if (!checkStoragePermission()) return
         val intent = Intent(activity, BackupRestoreService::class.java).apply {
             action = BackupRestoreService.ACTION_START_RESTORE
             putExtra(BackupRestoreService.EXTRA_BACKUP_FILE_PATH, backupFile.absolutePath)
@@ -265,33 +269,13 @@ class BackupRestoreController(
         return name
     }
 
-    fun checkStoragePermission(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                try {
-                    val intent = Intent(
-                        android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:${activity.packageName}")
-                    )
-                    activity.startActivity(intent)
-                    Toast.makeText(activity, "Please grant 'All Files Access' to take backups.", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    try {
-                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                        activity.startActivity(intent)
-                        Toast.makeText(activity, "Please grant 'All Files Access' to take backups.", Toast.LENGTH_LONG).show()
-                    } catch (ex: Exception) {
-                        Toast.makeText(activity, "Unable to open storage settings.", Toast.LENGTH_LONG).show()
-                    }
-                }
-                return false
-            }
-        } else {
-            if (activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                activity.requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 1002)
-                return false
-            }
-        }
-        return true
+    private fun suggestedExportFileName(containerName: String): String {
+        // "OpenVM <container name>.ovbk" with spaces (and unsafe characters) sanitized.
+        val clean = containerName.trim()
+            .replace(Regex("[^A-Za-z0-9._()-]"), "_")
+            .replace(Regex("_+"), "_")
+            .trim('_', '.')
+            .ifEmpty { "environment" }
+        return "OpenVM_$clean.ovbk"
     }
 }

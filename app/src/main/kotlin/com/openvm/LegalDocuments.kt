@@ -155,8 +155,8 @@ object LegalDocuments {
                 "• Uninstall the app\n" +
                 "• Clear the app’s data\n" +
                 "• Experience a failed install, restore, or device failure\n\n" +
-                "Backups you create are written only to shared storage you choose (typically " +
-                "/sdcard/OpenVM Backup/). The app does not upload backups. Without a " +
+                "Backups you create are written only to a storage location you choose " +
+                "through the Android file picker. The app does not upload backups. Without a " +
                 "password, a backup is an ordinary archive of the environment. With a " +
                 "password, the archive is encrypted on the device before it is saved. TO THE " +
                 "MAXIMUM EXTENT PERMITTED BY LAW, WE ARE NOT LIABLE FOR DATA LOSS."
@@ -276,12 +276,13 @@ object LegalDocuments {
         ),
         Section(
             "6. Backups",
-            "Backups you create are written to shared storage " +
-                "(/sdcard/OpenVM Backup/). They are not uploaded by the app.\n\n" +
+            "Backups you create are written to a storage location you choose with the " +
+                "Android file picker (for example a .ovbk file in your Downloads folder). " +
+                "They are not uploaded by the app.\n\n" +
                 "• Without a password, a backup is an ordinary archive and can contain " +
                 "anything inside the environment\n" +
                 "• With a password, the archive is encrypted on the device before it is saved\n" +
-                "• Anyone with access to that shared-storage file can read an unencrypted backup"
+                "• Anyone with access to that file can read an unencrypted backup"
         ),
         Section(
             "7. Linux isolation",

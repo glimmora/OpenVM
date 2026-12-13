@@ -108,6 +108,35 @@ fun exclusiveDesktopEvidence(
  */
 fun isAppProcessSuffixProbe(name: String): Boolean = name.startsWith(":")
 
+/**
+ * Live terminal shells derived from the number of guest launcher processes
+ * (libproot.so / libtawcroot.so) found on the host. A desktop session runs its
+ * own single guest launcher in the main process, so when a desktop is active
+ * that launcher is not a terminal shell.
+ */
+fun liveTerminalShellCount(guestLauncherCount: Int, desktopActive: Boolean): Int =
+    (guestLauncherCount - if (desktopActive) 1 else 0).coerceAtLeast(0)
+
+/**
+ * Content line of the persistent "session active" notification, reflecting what
+ * is really running for [envName].
+ *
+ * Desktop and terminal guests are exclusive per container (see
+ * [exclusiveSessionConflict]), so the combined branch is defensive — it keeps
+ * the label honest if evidence ever shows both.
+ */
+fun sessionNotificationText(
+    envName: String,
+    desktopActive: Boolean,
+    terminalCount: Int
+): String = when {
+    desktopActive && terminalCount > 0 -> "$envName · desktop + $terminalCount terminal(s)"
+    desktopActive -> "$envName · desktop only"
+    terminalCount > 1 -> "$envName · $terminalCount terminals"
+    terminalCount == 1 -> "$envName · terminal only"
+    else -> "$envName · session active"
+}
+
 fun exclusiveSessionConflict(
     launchingDesktop: Boolean,
     desktopLive: Boolean,

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aurora display type: Space Grotesk (SIL OFL 1.1, google/fonts).
+  The variable TTF (space_grotesk.ttf) is the single source file; this family
+  exposes two named instances via the 'wght' axis for API 26+ resource loading.
+  Named space_grotesk_family because the raw TTF already owns the
+  "space_grotesk" resource name (aapt2 forbids two resources of the same
+  type/name in one source set).
+-->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="400"
+        android:font="@font/space_grotesk"
+        android:fontVariationSettings="'wght' 400" />
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="700"
+        android:font="@font/space_grotesk"
+        android:fontVariationSettings="'wght' 700" />
+</font-family>

@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -60,12 +61,21 @@ import androidx.compose.ui.window.DialogProperties
 import com.openvm.LegalDocuments
 import com.openvm.R
 import com.openvm.ui.legal.LegalDocumentScreen
+import com.openvm.ui.theme.BackgroundCard
 import com.openvm.ui.theme.BackgroundDark
 import com.openvm.ui.theme.BackgroundLight
+import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.DividerLight
+import com.openvm.ui.theme.PrimaryContainerTint
+import com.openvm.ui.theme.StrokeDark
 import com.openvm.ui.theme.TextLightPrimary
 import com.openvm.ui.theme.TextLightSecondary
+import com.openvm.ui.theme.TextOnAccent
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.TextTertiary
+import com.openvm.ui.theme.TextWhite
+import com.openvm.ui.theme.TrackColor
 import kotlinx.coroutines.launch
 
 private enum class OnboardingPageKind {
@@ -154,9 +164,9 @@ fun OnboardingScreen(
     val bg = if (isDarkTheme) BackgroundDark else BackgroundLight
     val textPrimary = if (isDarkTheme) TextPrimary else TextLightPrimary
     val textSecondary = if (isDarkTheme) TextSecondary else TextLightSecondary
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C20) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2A2A30) else Color(0xFFE5E5EA)
-    val dotInactive = if (isDarkTheme) Color(0xFF44444A) else Color(0xFFD0D0D5)
+    val cardBg = if (isDarkTheme) BackgroundCard else Color.White
+    val cardBorder = if (isDarkTheme) StrokeDark else DividerLight
+    val dotInactive = if (isDarkTheme) TrackColor else TextTertiary.copy(alpha = 0.4f)
 
     Dialog(
         onDismissRequest = { /* require explicit finish */ },
@@ -174,8 +184,14 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            listOf(accentColor.copy(alpha = 0.12f), Color.Transparent)
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.18f),
+                                PrimaryContainerTint.copy(alpha = 0.08f),
+                                Color.Transparent
+                            ),
+                            start = Offset.Zero,
+                            end = Offset.Infinite
                         )
                     )
                     .statusBarsPadding()
@@ -241,27 +257,33 @@ fun OnboardingScreen(
                         pages.indices.forEach { index ->
                             val selected = pagerState.currentPage == index
                             val width by animateDpAsState(
-                                targetValue = if (selected) 20.dp else 8.dp,
+                                targetValue = if (selected) 24.dp else 8.dp,
                                 label = "dotWidth"
                             )
                             val color by animateColorAsState(
                                 targetValue = if (selected) accentColor else dotInactive,
                                 label = "dotColor"
                             )
+                            // 48dp touch target with an 8dp-tall pill indicator inside.
                             Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .height(8.dp)
-                                    .width(width)
-                                    .clip(CircleShape)
-                                    .background(color)
+                                    .size(48.dp)
                                     .clickable {
                                         view.performClickHaptic()
                                         scope.launch {
                                             pagerState.animateScrollToPage(index)
                                         }
-                                    }
-                            )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(8.dp)
+                                        .width(width)
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(color)
+                                )
+                            }
                         }
                     }
 
@@ -308,9 +330,9 @@ fun OnboardingScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
-                                contentColor = Color.White
+                                contentColor = if (isDarkTheme) TextWhite else TextOnAccent
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(25.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -324,7 +346,8 @@ fun OnboardingScreen(
                                 },
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Default
+                                fontFamily = DisplayFamily,
+                                letterSpacing = 0.1.sp
                             )
                         }
 
@@ -394,13 +417,23 @@ private fun OnboardingPageContent(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Image(
-            painter = painterResource(R.drawable.ic_openvm),
-            contentDescription = null,
+        Box(
             modifier = Modifier
-                .size(if (topAligned) 56.dp else 72.dp)
-                .clip(RoundedCornerShape(if (topAligned) 14.dp else 18.dp))
-        )
+                .padding(bottom = 4.dp)
+                .size(if (topAligned) 68.dp else 88.dp)
+                .clip(RoundedCornerShape(if (topAligned) 18.dp else 24.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(1.dp, accentColor.copy(alpha = 0.32f), RoundedCornerShape(if (topAligned) 18.dp else 24.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_openvm_aurora),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(if (topAligned) 56.dp else 72.dp)
+                    .clip(RoundedCornerShape(if (topAligned) 14.dp else 18.dp))
+            )
+        }
 
         if (page.emoji.isNotEmpty()) {
             Spacer(modifier = Modifier.height(28.dp))
@@ -421,7 +454,8 @@ private fun OnboardingPageContent(
             color = textPrimary,
             fontSize = if (topAligned) 22.sp else 24.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
+            fontFamily = DisplayFamily,
+            letterSpacing = (-0.2).sp,
             textAlign = TextAlign.Center
         )
 
@@ -470,9 +504,9 @@ private fun OnboardingPageContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(cardBg)
-                            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -481,17 +515,17 @@ private fun OnboardingPageContent(
                                 Box(
                                     modifier = Modifier
                                         .padding(top = 2.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(accentColor.copy(alpha = 0.18f)),
+                                        .size(32.dp)
+                                        .background(accentColor.copy(alpha = 0.12f), CircleShape)
+                                        .border(1.5.dp, accentColor.copy(alpha = 0.55f), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = "${index + 1}",
                                         color = accentColor,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Default
+                                        fontFamily = DisplayFamily
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))

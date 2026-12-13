@@ -170,7 +170,7 @@ fun FeedbackAndSuggestionsSheet(
                 CategoryChip(
                     label = "Feedback",
                     selected = category == "feedback",
-                    accent = Color(0xFF2196F3),
+                    accent = Color(0xFF7C6CFF),
                     isDarkTheme = isDarkTheme,
                     onClick = {
                         view.performClickHaptic()
@@ -219,11 +219,11 @@ fun FeedbackAndSuggestionsSheet(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = textPrimaryColor,
                     unfocusedTextColor = textPrimaryColor,
-                    focusedBorderColor = Color(0xFF2196F3),
+                    focusedBorderColor = Color(0xFF7C6CFF),
                     unfocusedBorderColor = strokeColor,
                     focusedContainerColor = fieldBg,
                     unfocusedContainerColor = fieldBg,
-                    cursorColor = Color(0xFF2196F3)
+                    cursorColor = Color(0xFF7C6CFF)
                 ),
                 shape = RoundedCornerShape(10.dp)
             )
@@ -269,7 +269,7 @@ fun FeedbackAndSuggestionsSheet(
                     onDismiss()
                 },
                 enabled = !saving,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C6CFF)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()

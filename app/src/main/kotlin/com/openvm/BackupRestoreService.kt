@@ -3,8 +3,10 @@ package com.openvm
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -12,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
 
 class BackupRestoreService : Service() {
 
@@ -21,7 +25,7 @@ class BackupRestoreService : Service() {
         const val CHANNEL_BACKUP_RESTORE = "openvm_backup_restore"
         const val NOTIF_ID = 2001
 
-        const val ACTION_START_BACKUP = "com.openvm.action.START_BACKUP"
+        const val ACTION_BACKUP_TO_URI = "com.openvm.action.BACKUP_TO_URI"
         const val ACTION_START_RESTORE = "com.openvm.action.START_RESTORE"
         const val ACTION_ABORT = "com.openvm.action.ABORT"
 
@@ -38,6 +42,38 @@ class BackupRestoreService : Service() {
         const val EXTRA_BACKUP_FILE_PATH = "backup_file_path"
         const val EXTRA_ORIGINAL_NAME = "original_name"
         const val EXTRA_BACKUP_PASSWORD_TOKEN = "backup_password_token"
+        const val EXTRA_TARGET_URI = "target_uri"
+
+        /** Buffer used to stream the staged archive into the SAF target. */
+        const val EXPORT_BUFFER_BYTES = 64 * 1024
+
+        /**
+         * Starts a backup that streams the (optionally encrypted) archive
+         * straight into the SAF [target] URI the user picked. No shared-storage
+         * path is ever touched.
+         */
+        fun startBackupToUri(
+            context: Context,
+            containerId: String,
+            displayName: String,
+            password: String?,
+            target: Uri
+        ) {
+            val intent = Intent(context, BackupRestoreService::class.java).apply {
+                action = ACTION_BACKUP_TO_URI
+                putExtra(EXTRA_CONTAINER_ID, containerId)
+                putExtra(EXTRA_BACKUP_NAME, displayName)
+                putExtra(EXTRA_TARGET_URI, target.toString())
+                if (!password.isNullOrEmpty()) {
+                    putExtra(EXTRA_BACKUP_PASSWORD_TOKEN, BackupPasswordStore.put(context, password))
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
 
         @Volatile var isRunning = false
 
@@ -64,6 +100,10 @@ class BackupRestoreService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeProcess: Process? = null
     private var backupFile: File? = null
+
+    /** SAF URI receiving the current export (for abort cleanup). */
+    private var targetUri: Uri? = null
+
     private var rootfsDir: File? = null
     private var metadataFile: File? = null
     private var serviceThread: Thread? = null
@@ -119,17 +159,22 @@ class BackupRestoreService : Service() {
             ACTION_ABORT -> {
                 abortOperation()
             }
-            ACTION_START_BACKUP -> {
+            ACTION_BACKUP_TO_URI -> {
                 if (isRunning) {
                     sendToast("An operation is already in progress.")
                 } else {
                     val containerId = intent.getStringExtra(EXTRA_CONTAINER_ID) ?: ""
                     val name = intent.getStringExtra(EXTRA_BACKUP_NAME) ?: "backup"
+                    val target = intent.getStringExtra(EXTRA_TARGET_URI)
                     val password = BackupPasswordStore.take(
                         this,
                         intent.getStringExtra(EXTRA_BACKUP_PASSWORD_TOKEN)
                     )
-                    startBackup(containerId, name, password)
+                    if (target.isNullOrBlank()) {
+                        completeOperation(false, "Export failed: no target file was picked.")
+                    } else {
+                        startBackupToUri(containerId, name, password, Uri.parse(target))
+                    }
                 }
             }
             ACTION_START_RESTORE -> {
@@ -166,7 +211,7 @@ class BackupRestoreService : Service() {
         }
     }
 
-    private fun startBackup(containerId: String, name: String, password: String? = null) {
+    private fun startBackupToUri(containerId: String, name: String, password: String?, target: Uri) {
         isRunning = true
         currentOperation = "backup"
         lastProgress = 0
@@ -175,9 +220,10 @@ class BackupRestoreService : Service() {
         lastCompleteMessage = ""
         lastCompleteOperation = null
         lastCompleteContainerId = null
+        targetUri = target
         notifUpdater.reset()
 
-        publishProgressNotificationNow("Preparing backup...", 0)
+        publishProgressNotificationNow("Preparing export...", 0)
         LocalBroadcastManager.getInstance(this).sendBroadcast(Intent(BROADCAST_START).putExtra(EXTRA_OPERATION, "backup"))
 
         serviceThread = Thread {
@@ -191,15 +237,6 @@ class BackupRestoreService : Service() {
                 }
                 rootfsDir = rootfs
 
-                val sdcard = android.os.Environment.getExternalStorageDirectory()
-                val backupDir = File(sdcard, "OpenVM Backup")
-                if (!backupDir.exists()) {
-                    if (!backupDir.mkdirs()) {
-                        Log.e(TAG, "Failed to create backup directory: ${backupDir.absolutePath}")
-                        completeOperation(false, "Failed to create backup directory: ${backupDir.absolutePath}. Please check permissions.")
-                        return@Thread
-                    }
-                }
                 val toybox = ensureToyboxInFiles()
                 val toyboxFile = File(toybox)
 
@@ -209,7 +246,7 @@ class BackupRestoreService : Service() {
                 }
                 toyboxFile.setExecutable(true, false)
 
-                logToMini("Starting robust system backup to ${backupDir.absolutePath}...")
+                logToMini("Starting system export of \"$name\" to the file you picked...")
                 logToMini("Checking engine: ${toyboxFile.exists()} | Exe: ${toyboxFile.canExecute()}")
 
                 val restoreEngine = ContainerRestoreEngine(this)
@@ -291,20 +328,17 @@ class BackupRestoreService : Service() {
                     }
                 }
                 if (meta == null) {
-                    logToMini("! Warning: Could not embed metadata in rootfs (will use sidecar)")
+                    logToMini("! Warning: Could not embed metadata in rootfs (restore will rely on filename hints)")
                 }
 
-                // Sidecar next to the final backup — always, for restore distro detection
-                try {
-                    File(backupDir, "${name}.openvm.json").writeText(metadataText)
-                } catch (e: Exception) {
-                    Log.w(TAG, "sidecar metadata: ${e.message}")
-                }
+                // No sidecar file: the SAF target is the single archive the user
+                // picked; restore reads the .openvm_config.json embedded above.
 
                 broadcastProgress("Compressing filesystem image...", 5)
 
-                // Stage archive in app cache (reliable), then copy to shared storage.
-                // Writing gzip streams directly to FUSE/sdcard has corrupted Arch backups.
+                // Stage archive in app cache (reliable), then stream it into the SAF
+                // target. Writing gzip streams directly to FUSE/sdcard has corrupted
+                // Arch backups.
                 val staged = File(cacheDir, "backup_stage_${System.currentTimeMillis()}.tar.gz")
                 backupFile = staged // abort deletes staged if cancelled mid-run
 
@@ -415,31 +449,24 @@ class BackupRestoreService : Service() {
                     return@Thread
                 }
 
-                broadcastProgress("Saving to shared storage...", 95)
-                val published: File
+                broadcastProgress("Writing to selected file...", 95)
+                var written = 0L
                 try {
-                    published = BackupArchiveIo.publishStagedArchive(
-                        stagedTar = staged,
-                        backupDir = backupDir,
-                        name = name,
-                        password = password,
-                        onLog = { logToMini(it) }
-                    )
+                    written = streamStagedToUri(staged, target, password)
                 } catch (t: Throwable) {
-                    staged.delete()
-                    completeOperation(false, "Failed to save backup: ${t.message}")
+                    Log.e(TAG, "Export to $target failed", t)
+                    completeOperation(false, "Failed to save the export: ${t.message}")
                     return@Thread
                 } finally {
                     staged.delete()
                 }
-                backupFile = published
 
-                val sizeMB = published.length() / 1024 / 1024
+                val sizeMB = written / 1024 / 1024
                 val status = if (exitCode == 0) "successful" else "completed with warnings"
                 val locked = if (!password.isNullOrEmpty()) " (password-encrypted)" else " (not encrypted)"
                 completeOperation(
                     true,
-                    "Backup $status$locked — ${sizeMB} MB saved to ${published.absolutePath}",
+                    "Export $status$locked — $sizeMB MB saved to the file you picked",
                     containerId = containerId
                 )
             } catch (t: Throwable) {
@@ -448,6 +475,111 @@ class BackupRestoreService : Service() {
             }
         }
         serviceThread?.start()
+    }
+
+    /**
+     * Streams the staged tarball into the SAF [target], encrypting with
+     * [password] when set. Prefers a writable [ParcelFileDescriptor] so the
+     * bytes can be fsynced before success is reported; falls back to
+     * [contentResolver] OutputStream for providers without file descriptors.
+     *
+     * @return the number of bytes written to the target
+     */
+    private fun streamStagedToUri(staged: File, target: Uri, password: String?): Long {
+        var pfd: ParcelFileDescriptor? = null
+        var raw: OutputStream? = null
+        try {
+            pfd = try {
+                contentResolver.openFileDescriptor(target, "wt")
+            } catch (e: Exception) {
+                Log.w(TAG, "openFileDescriptor(wt) failed for $target: ${e.message}")
+                null
+            }
+            raw = if (pfd != null) {
+                FileOutputStream(pfd.fileDescriptor)
+            } else {
+                contentResolver.openOutputStream(target)
+                    ?: throw Exception("Cannot open the selected file for writing")
+            }
+            val counting = CountingOutputStream(raw)
+            val total = staged.length().coerceAtLeast(1L)
+            if (password.isNullOrEmpty()) {
+                staged.inputStream().use { input ->
+                    val buffer = ByteArray(EXPORT_BUFFER_BYTES)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        counting.write(buffer, 0, read)
+                        reportWriteProgress(counting.count, total)
+                    }
+                }
+            } else {
+                logToMini("Encrypting the export with your password…")
+                staged.inputStream().use { input ->
+                    BackupCrypto.encrypt(input, counting, password)
+                }
+            }
+            counting.flush()
+            raw.flush()
+            // Best-effort fsync so the provider commits bytes before success.
+            try {
+                (raw as? FileOutputStream)?.fd?.sync()
+            } catch (e: Exception) {
+                Log.w(TAG, "Export fsync skipped: ${e.message}")
+            }
+            val written = counting.count
+            if (written <= 0L) {
+                throw Exception("Nothing was written to the file")
+            }
+            if (password.isNullOrEmpty() && written != staged.length()) {
+                throw Exception("Copy size mismatch ($written of ${staged.length()} bytes)")
+            }
+            if (!password.isNullOrEmpty() && written < staged.length()) {
+                throw Exception("Encrypted export is incomplete")
+            }
+            return written
+        } finally {
+            try {
+                raw?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                pfd?.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Maps bytes written onto the 95–99 band of the backup progress bar. */
+    private fun reportWriteProgress(written: Long, total: Long) {
+        val band = (95 + ((written * 4L) / total).toInt().coerceAtMost(4)).coerceIn(95, 99)
+        if (band != lastProgress) {
+            broadcastProgress("Writing... ${written / (1024L * 1024L)} MB", band)
+        }
+    }
+
+    /** Counts bytes so the export can verify and report the written size. */
+    private class CountingOutputStream(private val delegate: OutputStream) : OutputStream() {
+        var count = 0L
+            private set
+
+        override fun write(b: Int) {
+            delegate.write(b)
+            count++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            delegate.write(b, off, len)
+            count += len
+        }
+
+        override fun flush() {
+            delegate.flush()
+        }
+
+        override fun close() {
+            delegate.close()
+        }
     }
 
     private fun startRestore(file: File, originalName: String?, password: String? = null) {
@@ -526,6 +658,8 @@ class BackupRestoreService : Service() {
                 }
                 val metaName = peekConfig?.optString("name", "")?.takeIf { it.isNotBlank() }
                 val metaGui = peekConfig?.optString("guiMode", "")?.takeIf { it.isNotBlank() }
+                val metaUserType = peekConfig?.optString("userType", "")
+                    ?.takeIf { ContainerConfig.isKnownUserType(it) }
 
                 val distro = metaDistro
                     ?: engine.detectDistroFromName(rawName)
@@ -560,7 +694,8 @@ class BackupRestoreService : Service() {
                     software = emptyList(),
                     username = metaUser ?: "OpenVM",
                     customName = displayName,
-                    guiMode = metaGui ?: "x11"
+                    guiMode = metaGui ?: "x11",
+                    userType = metaUserType ?: ContainerConfig.USER_TYPE_SUDO
                 )
                 if (!containerManager.addContainer(config)) {
                     completeOperation(false, "Cannot restore: maximum number of containers reached.")
@@ -622,7 +757,7 @@ class BackupRestoreService : Service() {
                     }
                     // Force identity files even if installProotHelpers ran first with a
                     // placeholder — this is what makes whoami/PS1 show the backup user.
-                    engine.applySessionIdentity(rootfs, restoredUser) { logToMini(it) }
+                    engine.applySessionIdentity(rootfs, restoredUser, onLog = { logToMini(it) })
 
                     // Mark container installed and rewrite launch scripts as restored user
                     val container = containerManager.getContainer(containerId)
@@ -691,7 +826,17 @@ class BackupRestoreService : Service() {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to delete aborted backup file", e)
             }
+            // Best-effort removal of the half-written SAF export target.
+            targetUri?.let { uri ->
+                try {
+                    contentResolver.delete(uri, null, null)
+                    Log.d(TAG, "Deleted aborted export target: $uri")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not delete aborted export target: ${e.message}")
+                }
+            }
         }
+        targetUri = null
 
         completeOperation(false, "${currentOperation?.replaceFirstChar { it.uppercase() }} aborted")
     }
@@ -901,7 +1046,7 @@ class BackupRestoreService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_BACKUP_RESTORE)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(if (currentOperation == "backup") "OpenVM Backup" else "OpenVM Restore")
+            .setContentTitle(if (currentOperation == "backup") "OpenVM Export" else "OpenVM Restore")
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

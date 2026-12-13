@@ -35,8 +35,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ContainerConfig
-import com.openvm.ui.theme.DividerDark
+import com.openvm.ui.theme.DisplayFamily
 import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.TextTertiary
 import com.openvm.ui.theme.TrackColor
 
 /** Grid cell: either a real container card or the trailing "add" tile. */
@@ -217,13 +218,13 @@ fun AddContainerDashedTile(
     modifier: Modifier = Modifier,
     label: String = "Add environment"
 ) {
-    val strokeColor = if (isSystemInDarkTheme()) TrackColor else DividerDark
+    val strokeColor = if (isSystemInDarkTheme()) TrackColor else TextTertiary.copy(alpha = 0.5f)
     val accentColor = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.background)
             .drawBehind {
                 drawRoundRect(
@@ -235,7 +236,7 @@ fun AddContainerDashedTile(
                             0f
                         )
                     ),
-                    cornerRadius = CornerRadius(16.dp.toPx())
+                    cornerRadius = CornerRadius(24.dp.toPx())
                 )
             }
             .clickable(onClick = onAddContainer)
@@ -264,7 +265,8 @@ fun AddContainerDashedTile(
             color = TextSecondary,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Default
+            fontFamily = DisplayFamily,
+            letterSpacing = 0.18.sp
         )
     }
 }

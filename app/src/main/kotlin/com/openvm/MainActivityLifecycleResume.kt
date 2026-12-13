@@ -36,6 +36,9 @@ internal fun MainActivity.handleOnResume() {
 
     // After DeX disconnect / process recreate, rebind active container + Resume card.
     // No-op while user Stop is in progress (avoids resurrecting a just-stopped session).
+    // With background keep-alive on, terminal shells survive swiping the app away —
+    // the guest-runtime evidence inside rehydrateActiveSessionState() reattaches the
+    // active container and shows Resume after the next launch.
     try {
         rehydrateActiveSessionState()
         updateAdapterActiveState()

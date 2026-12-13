@@ -200,7 +200,7 @@ class SessionKeepAliveService : Service() {
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
-    private var lastTitle: String = "Linux Session is running"
+    private var lastTitle: String = SessionNotificationManager.NOTIFICATION_TITLE
     private var lastText: String = "Session is active"
     private var lastIconRes: Int = 0
     private var foregroundPromoted: Boolean = false
@@ -346,7 +346,7 @@ class SessionKeepAliveService : Service() {
             startForegroundCompat(
                 NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_notify_sync)
-                    .setContentTitle("Session")
+                    .setContentTitle(SessionNotificationManager.NOTIFICATION_TITLE)
                     .setOngoing(true)
                     .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                     .build()
@@ -437,7 +437,7 @@ class SessionKeepAliveService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(safeSmallIcon(iconRes))
-            .setContentTitle(title.ifBlank { "Linux Session is running" })
+            .setContentTitle(title.ifBlank { SessionNotificationManager.NOTIFICATION_TITLE })
             .setContentText(text.ifBlank { "Session is active" })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -455,7 +455,7 @@ class SessionKeepAliveService : Service() {
     private fun buildMinimalNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Linux Session is running")
+            .setContentTitle(SessionNotificationManager.NOTIFICATION_TITLE)
             .setContentText("Session is active")
             .setOngoing(true)
             .setOnlyAlertOnce(true)

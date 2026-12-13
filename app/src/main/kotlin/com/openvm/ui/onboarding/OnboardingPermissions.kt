@@ -1,13 +1,7 @@
 package com.openvm.ui.onboarding
 
 import android.Manifest
-import android.app.Activity
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,15 +37,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import com.openvm.LinuxIsolation
 import com.openvm.TelemetryManager
 import com.openvm.ui.utils.performClickHaptic
 import com.openvm.ui.utils.performWarningShakeHaptic
 
 /**
- * Copy for the permissions step: notifications keep the session FGS alive;
- * storage is optional for mounting/sharing files.
+ * Copy for the permissions step: notifications keep the session FGS alive.
+ * Storage is no longer requested — backups import/export through SAF
+ * (Storage Access Framework) pickers.
  */
 object OnboardingPermissionCopy {
     const val TITLE = "A couple of permissions"
@@ -66,12 +58,6 @@ object OnboardingPermissionCopy {
             "in the background."
     const val NOTIF_SKIP_REMINDER =
         "Notifications help keep your Linux session alive in the background. You can enable them later in Settings."
-
-    const val STORAGE_TITLE = "Storage access"
-    const val STORAGE_WHY =
-        "Optional. Needed to save backups to shared storage, and to mount phone files at /sdcard " +
-            "if you turn that on. Software you install in Linux can then read photos and downloads. " +
-            "Linux still works without it."
 }
 
 /**
@@ -81,12 +67,11 @@ fun isNotificationPermissionGranted(context: android.content.Context): Boolean {
     return TelemetryManager.notificationPermissionStatus(context) != "denied"
 }
 
-fun isStoragePermissionGranted(context: android.content.Context): Boolean {
-    return TelemetryManager.storagePermissionStatus(context) == "granted"
-}
-
 /**
- * Cards explaining why notification + storage are requested during onboarding.
+ * Cards explaining why notification permission is requested during onboarding.
+ * The storage card was removed with the all-files-access storage model (SAF
+ * needs no permission); [storageGranted] stays in the signature for existing
+ * call sites and is intentionally unused.
  */
 @Composable
 fun OnboardingPermissionCards(
@@ -96,7 +81,7 @@ fun OnboardingPermissionCards(
     cardBg: Color,
     cardBorder: Color,
     notificationGranted: Boolean,
-    storageGranted: Boolean
+    @Suppress("UNUSED_PARAMETER") storageGranted: Boolean
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -108,18 +93,6 @@ fun OnboardingPermissionCards(
             body = OnboardingPermissionCopy.NOTIF_WHY,
             statusLabel = if (notificationGranted) "On" else "Recommended",
             statusOk = notificationGranted,
-            accentColor = accentColor,
-            textPrimary = textPrimary,
-            textSecondary = textSecondary,
-            cardBg = cardBg,
-            cardBorder = cardBorder
-        )
-        PermissionExplainCard(
-            icon = Icons.Default.Folder,
-            title = OnboardingPermissionCopy.STORAGE_TITLE,
-            body = OnboardingPermissionCopy.STORAGE_WHY,
-            statusLabel = if (storageGranted) "On" else "Optional",
-            statusOk = storageGranted,
             accentColor = accentColor,
             textPrimary = textPrimary,
             textSecondary = textSecondary,
@@ -186,7 +159,8 @@ private fun PermissionExplainCard(
 }
 
 /**
- * Drives optional permission requests for the onboarding permissions page.
+ * Drives the optional notification permission request for the onboarding
+ * permissions page. Storage is not requested: backups import/export via SAF.
  * Call [requestRecommendedThen] from Agree and continue. Not now declines Terms
  * and stays on onboarding — it does not call [skipWithReminder].
  *
@@ -205,23 +179,12 @@ fun rememberOnboardingPermissionActions(
     var notificationGranted by remember {
         mutableStateOf(isNotificationPermissionGranted(context))
     }
-    var storageGranted by remember {
-        mutableStateOf(isStoragePermissionGranted(context))
-    }
     var pendingAfterNotif by remember { mutableStateOf<(() -> Unit)?>(null) }
     // When true, completion uses onContinueAfterAllow; otherwise onSkipFinished.
     var preferCreateContainer by remember { mutableStateOf(false) }
 
-    fun complete(
-        notificationDecision: String,
-        storageDecision: String,
-        skipReminded: Boolean
-    ) {
-        finishOnboardingPermissions(
-            context = context,
-            storageDecision = storageDecision,
-            onFinished = if (preferCreateContainer) onContinueAfterAllow else onSkipFinished
-        )
+    fun complete() {
+        if (preferCreateContainer) onContinueAfterAllow() else onSkipFinished()
     }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -233,79 +196,24 @@ fun rememberOnboardingPermissionActions(
         next?.invoke()
     }
 
-    val legacyStorageLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        storageGranted = isStoragePermissionGranted(context)
-        complete(
-            notificationDecision = when {
-                notificationGranted -> "granted"
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "not_required"
-                else -> "denied"
-            },
-            storageDecision = if (storageGranted) "granted" else "denied",
-            skipReminded = false
-        )
-    }
-
     fun refresh() {
         notificationGranted = isNotificationPermissionGranted(context)
-        storageGranted = isStoragePermissionGranted(context)
-    }
-
-    fun afterNotificationPrompt() {
-        if (storageGranted) {
-            complete(
-                notificationDecision = when {
-                    notificationGranted -> "granted"
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "not_required"
-                    else -> "denied"
-                },
-                storageDecision = "granted",
-                skipReminded = false
-            )
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Storage is optional; do not force All-files Settings here.
-            complete(
-                notificationDecision = when {
-                    notificationGranted -> "granted"
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "not_required"
-                    else -> "denied"
-                },
-                storageDecision = "not_prompted",
-                skipReminded = false
-            )
-        } else {
-            (context as? Activity)?.let {
-                legacyStorageLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                        Manifest.permission.READ_EXTERNAL_STORAGE
-                    )
-                )
-            } ?: complete(
-                notificationDecision = if (notificationGranted) "granted" else "denied",
-                storageDecision = "not_prompted",
-                skipReminded = false
-            )
-        }
     }
 
     return OnboardingPermissionActions(
         notificationGranted = notificationGranted,
-        storageGranted = storageGranted,
+        // SAF storage model: no storage permission exists, so nothing to grant.
+        storageGranted = false,
         refresh = { refresh() },
         requestRecommendedThen = {
             view.performClickHaptic()
             preferCreateContainer = true
             refresh()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
-                pendingAfterNotif = { afterNotificationPrompt() }
+                pendingAfterNotif = { complete() }
                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                afterNotificationPrompt()
+                complete()
             }
         },
         skipWithReminder = {
@@ -322,80 +230,16 @@ fun rememberOnboardingPermissionActions(
             } else {
                 view.performClickHaptic()
             }
-            complete(
-                notificationDecision = when {
-                    notifOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> "granted"
-                    notifOk -> "not_required"
-                    else -> "skipped"
-                },
-                storageDecision = when {
-                    storageGranted -> "granted"
-                    else -> "skipped"
-                },
-                skipReminded = !notifOk
-            )
-        },
-        openStorageSettings = {
-            view.performClickHaptic()
-            openStoragePermissionSettings(context)
+            complete()
         }
     )
 }
 
 data class OnboardingPermissionActions(
     val notificationGranted: Boolean,
+    /** Legacy storage flag; always false under the SAF storage model. */
     val storageGranted: Boolean,
     val refresh: () -> Unit,
     val requestRecommendedThen: () -> Unit,
-    val skipWithReminder: () -> Unit,
-    val openStorageSettings: () -> Unit
+    val skipWithReminder: () -> Unit
 )
-
-private fun finishOnboardingPermissions(
-    context: android.content.Context,
-    storageDecision: String,
-    onFinished: () -> Unit
-) {
-    when (storageDecision) {
-        "granted" -> LinuxIsolation.setBindPhoneStorage(context, true)
-        "skipped", "denied" -> LinuxIsolation.setBindPhoneStorage(context, false)
-    }
-    onFinished()
-}
-
-private fun openStoragePermissionSettings(context: android.content.Context) {
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } else {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-    } catch (_: Exception) {
-        Toast.makeText(context, "Open Settings → Apps → OpenVM → Permissions", Toast.LENGTH_LONG).show()
-    }
-}
-
-/** True when package has been granted WRITE_EXTERNAL_STORAGE (pre-R). */
-fun hasLegacyStoragePermission(context: android.content.Context): Boolean {
-    return ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE
-    ) == PackageManager.PERMISSION_GRANTED
-}
-
-/** True when MANAGE_EXTERNAL_STORAGE is held (R+). */
-fun hasAllFilesAccess(): Boolean {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
-    } else {
-        false
-    }
-}

@@ -275,8 +275,8 @@ fun GuiFreeRamChip(
     val isAlert = phase != LowRamPillPhase.None
     val chipBg = when (phase) {
         LowRamPillPhase.Critical -> Color(0xFF3A1212).copy(alpha = 0.95f)
-        LowRamPillPhase.Warning -> Color(0xFF3A3010).copy(alpha = 0.95f)
-        LowRamPillPhase.None -> Color(0xFF222222).copy(alpha = 0.95f)
+        LowRamPillPhase.Warning -> Color(0xFF3A2C10).copy(alpha = 0.95f)
+        LowRamPillPhase.None -> com.openvm.ui.theme.SurfaceElevated.copy(alpha = 0.95f)
     }
     val accent = when (phase) {
         LowRamPillPhase.None -> com.openvm.ui.theme.Cyan.copy(alpha = 0.9f)

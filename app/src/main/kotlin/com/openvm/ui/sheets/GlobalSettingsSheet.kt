@@ -45,7 +45,7 @@ fun GlobalSettingsSheet(
     val backgroundSheetColor = if (isDarkTheme) BackgroundDark else BackgroundLight
 
     // Accent Color loading from openvm settings
-    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3" }
+    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
     val accentColor = remember(accentHex) {
         try {
             Color(android.graphics.Color.parseColor(accentHex))

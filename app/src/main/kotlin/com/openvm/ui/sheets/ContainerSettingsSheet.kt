@@ -2,6 +2,9 @@ package com.openvm.ui.sheets
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import com.openvm.ui.utils.performClickHaptic
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -27,8 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.MainActivity
 import com.openvm.Bootstrap
+import com.openvm.ContainerCloneOps
+import com.openvm.ContainerConfig
 import com.openvm.ContainerManager
 import com.openvm.FeatureGates
+import com.openvm.R
 import com.openvm.gui.DISPLAY_SCALE_PCT_MAX
 import com.openvm.gui.DISPLAY_SCALE_PCT_MIN
 import com.openvm.gui.readDisplayScalePct
@@ -55,7 +62,8 @@ fun ContainerSettingsSheet(
     onDelete: () -> Unit,
     onViewLogs: (containerId: String) -> Unit = {},
     onSettingsSaved: () -> Unit,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    onExport: (ContainerConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val containerManager = remember { ContainerManager(context) }
@@ -69,7 +77,7 @@ fun ContainerSettingsSheet(
 
     // Accent Color loading from openvm settings
     val defaultPrefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
-    val accentHex = remember { defaultPrefs.getString("openvm_accent", "#2196F3") ?: "#2196F3" }
+    val accentHex = remember { defaultPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
     val accentColor = remember {
         try {
             Color(android.graphics.Color.parseColor(accentHex))
@@ -196,6 +204,48 @@ fun ContainerSettingsSheet(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deleteConfirmInput by remember { mutableStateOf("") }
+
+    // Clone environment flow state
+    var showCloneDialog by remember { mutableStateOf(false) }
+    var cloneNameInput by remember { mutableStateOf("") }
+
+    // Clone this container's rootfs into a fresh container entry. Runs the
+    // heavy copy on a worker thread; progress + cancel go through MainViewModel.
+    fun startContainerClone(sourceId: String, displayName: String) {
+        val activity = context as? MainActivity ?: return
+        val viewModel = activity.viewModel
+        val manager = containerManager
+        val mainHandler = Handler(Looper.getMainLooper())
+        // Click handlers run on the main thread: arm tracking before the worker.
+        viewModel.beginClone(displayName)
+        Thread {
+            val clone = try {
+                manager.cloneContainer(sourceId, displayName) { fraction ->
+                    // Cancel unwinds inside ContainerCloneOps, which cleans up the
+                    // partial target before returning false.
+                    if (viewModel.isCloneCancelRequested()) {
+                        throw ContainerCloneOps.CloneCancelledException()
+                    }
+                    viewModel.updateCloneProgress((fraction * 100f).toInt())
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            mainHandler.post {
+                if (clone != null) {
+                    viewModel.endClone(null)
+                    // Same registry-backed refresh the sheet uses after renames.
+                    activity.refreshContainers()
+                } else if (viewModel.isCloneCancelRequested()) {
+                    viewModel.endClone(null)
+                } else {
+                    viewModel.endClone(
+                        "Could not clone this environment. Stop its session first and check free space."
+                    )
+                }
+            }
+        }.start()
+    }
 
     // Save settings helper
     fun saveSettings(
@@ -356,6 +406,21 @@ fun ContainerSettingsSheet(
             },
             containerColor = backgroundSheetColor,
             shape = RoundedCornerShape(8.dp)
+        )
+    }
+
+    // Clone environment — name prompt before the rootfs copy starts.
+    if (showCloneDialog && containerId != null) {
+        CloneEnvNameDialog(
+            prefillName = cloneNameInput,
+            isDarkTheme = isDarkTheme,
+            accentColor = mutedAccent,
+            onConfirm = { name ->
+                showCloneDialog = false
+                val trimmed = name.trim()
+                if (trimmed.isNotEmpty()) startContainerClone(containerId, trimmed)
+            },
+            onDismiss = { showCloneDialog = false }
         )
     }
 
@@ -699,6 +764,78 @@ fun ContainerSettingsSheet(
 
             if (containerId != null) {
                 HorizontalDivider(thickness = 1.dp, color = dividerColor, modifier = Modifier.padding(bottom = 14.dp))
+
+                // Clone environment — full rootfs + settings copy into a new container.
+                val cloneInProgress = (context as? MainActivity)?.viewModel?.cloneProgressActive == true
+                OutlinedButton(
+                    onClick = {
+                        if (cloneInProgress) {
+                            Toast.makeText(context, "A clone is already in progress", Toast.LENGTH_SHORT).show()
+                            return@OutlinedButton
+                        }
+                        val cfg = containerManager.getContainer(containerId) ?: return@OutlinedButton
+                        cloneNameInput = "${cfg.name} (copy)"
+                        showCloneDialog = true
+                    },
+                    border = BorderStroke(1.dp, strokeColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = textPrimaryColor
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Clone environment",
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.05.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Export to file (.ovbk) — SAF save with optional password.
+                OutlinedButton(
+                    onClick = {
+                        val cfg = containerManager.getContainer(containerId) ?: return@OutlinedButton
+                        onExport(cfg)
+                    },
+                    border = BorderStroke(1.dp, strokeColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = textPrimaryColor
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_download),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Export to file (.ovbk)",
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.05.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // View logs — debug builds only (release hides install log surface)
                 if (FeatureGates.installLogsVisible()) {

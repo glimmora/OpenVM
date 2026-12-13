@@ -85,7 +85,7 @@ fun SessionAwarePillHandle(
     onClick: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
-    val defaultPill = Color(0xFF333333).copy(alpha = 0.85f)
+    val defaultPill = com.openvm.ui.theme.SurfaceElevated.copy(alpha = 0.85f)
     val pillColor = sessionLimitPillColor(phase, defaultPill)
     val accent = sessionLimitAccentColor(phase)
 
