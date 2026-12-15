@@ -527,19 +527,6 @@
       "notes": "aosc minimal \u2014 AOSC OS (14.0.3) (automated public build)"
     },
     {
-      "id": "guix-minimal",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-guix-minimal-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-guix-minimal-aarch64-1.0.0.tar.gz",
-      "sha256": "b2280a93070dd6a587287b56738f778fab865e336d2130f2607eb04afbb638ea",
-      "size_bytes": 233260134,
-      "arch": "aarch64",
-      "distro": "guix",
-      "desktop": "minimal",
-      "notes": "guix minimal \u2014 GNU Guix 1.5.0 (binary tarball, aarch64) (automated public build)"
-    },
-    {
       "id": "slackware-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -564,6 +551,19 @@
       "distro": "openwrt",
       "desktop": "minimal",
       "notes": "openwrt minimal \u2014 OpenWrt 25.12.6 (automated public build)"
+    },
+    {
+      "id": "guix-minimal",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-guix-minimal-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-guix-minimal-aarch64-1.0.1.tar.gz",
+      "sha256": "8658f301a64826584621142f47ff2ef725f83b1a3f3861706466842978d8e6bc",
+      "size_bytes": 233373939,
+      "arch": "aarch64",
+      "distro": "guix",
+      "desktop": "minimal",
+      "notes": "guix minimal \u2014 GNU Guix 1.5.0 (binary tarball, aarch64) (automated public build)"
     },
     {
       "id": "nixos-minimal",
@@ -774,5 +774,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-15T07:23:58Z"
+  "updated_at": "2026-12-15T07:25:02Z"
 }
