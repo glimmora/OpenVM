@@ -140,8 +140,12 @@ jobs:
           # tar exit code is the gzip integrity verdict; the listing below
           # walks the whole gzip stream a second time (CRC re-check).
           sudo tar -xzf rootfs.tar.gz -C rootfs
-          ENTRIES="$(tar -tzf rootfs.tar.gz | wc -l)"
-          if ! tar -tzf rootfs.tar.gz | grep -q '^\./etc'; then
+          # List ONCE into a file: `tar | grep -q` under pipefail is a SIGPIPE trap —
+          # grep exits on first match, tar gets SIGPIPE (exit 141) on big archives
+          # (debian: ~7k entries > 64KB pipe buffer) and pipefail fails the step.
+          tar -tzf rootfs.tar.gz > dm-logs/entries.txt
+          ENTRIES="$(wc -l < dm-logs/entries.txt)"
+          if ! grep -q '^\./etc' dm-logs/entries.txt; then
             echo "::error::${{ matrix.id }}: archive has no ./etc entries — not the layout the app extracts" >&2
             exit 1
           fi

@@ -95,16 +95,26 @@ GIT_SHA="$(git -C "$SRC" rev-parse HEAD)"
 [ "$GIT_SHA" = "$TOYBOX_COMMIT" ] || die "pinned toybox commit mismatch: got $GIT_SHA, expected $TOYBOX_COMMIT"
 log "toybox @ $TOYBOX_TAG ($GIT_SHA)"
 
-# ─── config: official android miniconfig + xzcat ─────────────────────────────
+# ─── config: official android miniconfig + xzcat, SELinux off ────────────────
 MINICONFIG="$WORK_DIR/openvm-toybox-miniconfig"
 cp "$SRC/scripts/android_miniconfig" "$MINICONFIG"
 # xzcat is used by ExtractionUtils.extractTarXz; absent from the stock
 # android_miniconfig. (CONFIG_XZ does not exist in 0.8.15 — only CONFIG_XZCAT.)
 grep -q '^CONFIG_XZCAT=y$' "$MINICONFIG" || printf 'CONFIG_XZCAT=y\n' >> "$MINICONFIG"
-
-log "generating .config (android_defconfig + XZCAT)"
+# The NDK sysroot has no selinux headers (lib/lsm.h includes <selinux/selinux.h>
+# when SELinux support is on) and the app never uses the SELinux applets —
+# disable the support explicitly.
+sed -i -E 's/^CONFIG_([A-Z0-9_]*SELINUX[A-Z0-9_]*)=y$/# CONFIG_\1 is not set/' "$MINICONFIG"
+grep -q '^# CONFIG_TOYBOX_SELINUX is not set' "$MINICONFIG" \
+    || printf '# CONFIG_TOYBOX_SELINUX is not set\n' >> "$MINICONFIG"
 ( cd "$SRC" && KCONFIG_ALLCONFIG="$MINICONFIG" scripts/genconfig.sh -n ) \
     || die "toybox genconfig failed"
+# Belt & suspenders: genconfig may re-enable selinux via defaults — scrub the
+# generated .config too before the build.
+sed -i -E 's/^CONFIG_([A-Z0-9_]*SELINUX[A-Z0-9_]*)=y$/# CONFIG_\1 is not set/' "$SRC/.config"
+grep -q 'SELINUX.*=y' "$SRC/.config" \
+    && die "toybox config still has SELinux enabled (no selinux headers in the NDK)" \
+    || log "SELinux support disabled"
 for applet in TAR GZIP XZCAT FIND CHMOD LN CP MV RM CAT SED; do
     grep -q "^CONFIG_${applet}=y$" "$SRC/.config" \
         || die "toybox config is missing the $applet applet (app requires it)"
