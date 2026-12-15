@@ -10,7 +10,12 @@
 #   boot (representative 14 / all 56, ~15-35 min each): smoke + qemu-user-static
 #     chroot boot — /etc/os-release, distro-ID assert, citest user creation,
 #     host-written probe file read back through the chroot, and a per-family
-#     package-manager install (`timeout 600`, soft-fail: exit code recorded).
+#     package-manager install (`timeout 600`, soft-fail: exit code recorded),
+#     plus (opt-in input `opencode`) the opencode.ai CLI terminal test: curl
+#     install via the distro pm, HTTPS download of the official arm64 tarball,
+#     install to /usr/local/bin and `opencode --version` execution (soft-fail,
+#     output in the dm artifact — qemu may not implement every Bun syscall;
+#     the authoritative gate for it is a real arm64 device).
 #   full = boot depth for every image id.
 #
 # Triggers:
@@ -47,6 +52,10 @@ on:
         description: "Optional comma-separated image-id filter applied to the scope selection (e.g. 'debian-minimal,ubuntu-xfce')"
         type: string
         default: ""
+      opencode:
+        description: "Also run the opencode.ai CLI terminal test (curl+ca-certificates via pm, download, install, opencode --version) — soft-fail, needs scope boot/full"
+        type: boolean
+        default: false
   schedule:
     # Weekly Monday 03:00 UTC — boot depth on the representative 14.
     - cron: "0 3 * * 1"
@@ -204,8 +213,10 @@ jobs:
           sudo chmod +x rootfs/usr/bin/qemu-aarch64-static
           echo "qemu-aarch64-static copied into rootfs/usr/bin" | tee -a dm-logs/steps.log
 
-      - name: "Boot test: chroot /etc/os-release + distro id + citest user/probe + package manager"
+      - name: "Boot test: chroot /etc/os-release + distro id + citest user/probe + package manager (+ opencode opt-in)"
         if: needs.prepare.outputs.scope != 'smoke'
+        env:
+          DM_OPCODE_TEST: ${{ inputs.opencode && '1' || '0' }}
         run: |
           set -euo pipefail
           bash scripts/distro-matrix/boot-test.sh rootfs "$DM_DISTRO" dm-logs

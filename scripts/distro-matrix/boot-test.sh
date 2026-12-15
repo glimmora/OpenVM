@@ -234,5 +234,85 @@ if [ -n "$PM_CMD" ]; then
   fi
 fi
 
+# --- (6b) opencode.ai CLI terminal test (opt-in via DM_OPCODE_TEST=1) -------
+# Proves a THIRD-PARTY aarch64 CLI — the opencode.ai coding agent (Bun binary,
+# ~130 MB) — can be downloaded over guest networking, installed through the
+# normal PATH and EXECUTED inside the container: `opencode --version` must run
+# and print a version string. This is the "terminal runs real CLI software"
+# gate: ca-certificates + curl via the distro's own package manager, HTTPS
+# download from GitHub releases, tar extraction, /usr/local/bin install.
+# SOFT result by design (exit code + full output recorded in opencode.log):
+# qemu-user emulation may not implement every Bun syscall — the authoritative
+# gate for this test is a real arm64 device (PRoot on the Android kernel); a
+# qemu failure is recorded, never silently dropped, and never counted as pass.
+if [ "${DM_OPCODE_TEST:-0}" = "1" ]; then
+  OPC_LOG="$LOGDIR/opencode.log"
+  : > "$OPC_LOG"
+  case "$DISTRO" in
+    nixos|nixos-full|guix|slackware|openwrt|gentoo)
+      log "opencode-test-skipped: $DISTRO (no usable package manager in the container)" ;;
+    *)
+      # (a) ensure curl + CA certificates through the distro's own package manager
+      CURL_DEPS=""
+      if ! guest_t 60 'command -v curl >/dev/null 2>&1'; then
+        log "opencode: curl missing — installing via package manager"
+        case "$DISTRO" in
+          debian|ubuntu|kali|pardus|deepin|trisquel|parrot|devuan|openkylin|aosc|alt)
+            CURL_DEPS="apt-get update && apt-get install -y --no-install-recommends ca-certificates curl" ;;
+          alpine|chimera|adelie|wolfi)
+            CURL_DEPS="apk update && apk add ca-certificates curl" ;;
+          archlinux|manjaro|artix)
+            CURL_DEPS="pacman -Sy --noconfirm curl" ;;
+          fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos)
+            CURL_DEPS="dnf -y install curl ca-certificates || microdnf -y install curl ca-certificates || tdnf -y install curl ca-certificates" ;;
+          photon|azurelinux)
+            CURL_DEPS="tdnf -y install curl ca-certificates || dnf -y install curl ca-certificates" ;;
+          opensuse|opensuse-tumbleweed)
+            CURL_DEPS="zypper -n install curl ca-certificates" ;;
+          void)
+            CURL_DEPS="xbps-install -Sy curl" ;;
+          *) log "opencode-test-skipped: no package-manager map for '$DISTRO'" ;;
+        esac
+        if [ -n "$CURL_DEPS" ]; then
+          if guest_t 300 "$CURL_DEPS" >> "$OPC_LOG" 2>&1; then
+            log "opencode: curl + ca-certificates installed"
+          else
+            log "opencode curl-install FAILED (exit $?, soft): cannot fetch without curl"
+            printf '::warning::%s: opencode curl-install failed (see opencode.log in the dm artifact)\n' "$DISTRO" >&2
+          fi
+        fi
+      else
+        log "opencode: curl already present in the image"
+      fi
+      # (b) HTTPS download of the official arm64 tarball through guest networking
+      if guest_t 60 'command -v curl >/dev/null 2>&1'; then
+        if guest_t 600 'curl -fSL --retry 3 --connect-timeout 20 -o /tmp/opencode.tgz https://github.com/sst/opencode/releases/latest/download/opencode-linux-arm64.tar.gz' >> "$OPC_LOG" 2>&1; then
+          SZ="$(guest_t 30 'wc -c < /tmp/opencode.tgz 2>/dev/null' 2>/dev/null | tr -d '[:space:]')"
+          log "opencode: tarball downloaded (${SZ:-?} bytes)"
+          # (c) extract, install on the standard PATH, execute --version
+          if guest_t 300 'mkdir -p /tmp/ocx && tar -xzf /tmp/opencode.tgz -C /tmp/ocx && cp /tmp/ocx/opencode /usr/local/bin/opencode && chmod 0755 /usr/local/bin/opencode' >> "$OPC_LOG" 2>&1; then
+            log "opencode: installed to /usr/local/bin/opencode"
+            VER="$(guest_t 300 'opencode --version' 2>&1)"
+            RC=$?
+            if [ $RC -eq 0 ] && [ -n "$VER" ]; then
+              log "opencode: EXECUTED OK — version: $(printf '%s' "$VER" | head -1)"
+            else
+              log "opencode --version FAILED (exit $RC, soft — qemu may lack a syscall; authoritative gate is a real arm64 device)"
+              printf '::warning::%s: opencode --version exited %s (see opencode.log in the dm artifact)\n' "$DISTRO" "$RC" >&2
+            fi
+            printf '%s\n' "$VER" > "$LOGDIR/opencode-version.txt"
+          else
+            log "opencode extract/install FAILED (exit $?, soft)"
+            printf '::warning::%s: opencode extract/install failed (see opencode.log in the dm artifact)\n' "$DISTRO" >&2
+          fi
+        else
+          log "opencode download FAILED (exit $?, soft — guest networking/repositories)"
+          printf '::warning::%s: opencode download failed (see opencode.log in the dm artifact)\n' "$DISTRO" >&2
+        fi
+      fi
+      ;;
+  esac
+fi
+
 log "boot test complete for $DISTRO (rootfs=$ROOTFS)"
 exit 0
