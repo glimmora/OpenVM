@@ -61,20 +61,42 @@ set(OPENVM_OBJCOPY ${OPENVM_LLVM_BIN}/llvm-objcopy)
 set(OPENVM_OBJDUMP ${OPENVM_LLVM_BIN}/llvm-objdump)
 set(OPENVM_STRIP   ${OPENVM_LLVM_BIN}/llvm-strip)
 
-# proot's GNUmakefile only appends "-Wall -Wextra -O2" via CFLAGS +=, and GNU
-# make IGNORES in-makefile "+=" when a variable is set on the command line
-# (verified: `make -f x.mk LDFLAGS=...` drops LDFLAGS += in the makefile).
-# So every override below re-states the full flag set explicitly.
+# CMAKE_C_COMPILER is the NDK's GENERIC clang driver — it needs --target
+# (plus the sysroot) to actually cross-compile. Recipes invoke $(CC) raw, so
+# the target flags CMake normally threads through CFLAGS never reach the
+# external builds, and everything silently comes out as x86_64 (verified
+# locally). Use the NDK's target-triple wrapper instead: it bakes in
+# --target=aarch64-linux-android<api> and the NDK sysroot.
+if(NOT ANDROID_PLATFORM)
+    set(OPENVM_PROOT_API 26) # = minSdk in app/build.gradle.kts
+else()
+    string(REGEX REPLACE "android-" "" OPENVM_PROOT_API "${ANDROID_PLATFORM}")
+    if(NOT OPENVM_PROOT_API MATCHES "^[0-9]+$")
+        set(OPENVM_PROOT_API 26)
+    endif()
+endif()
+set(OPENVM_PROOT_CC "${OPENVM_LLVM_BIN}/aarch64-linux-android${OPENVM_PROOT_API}-clang")
+if(NOT EXISTS "${OPENVM_PROOT_CC}")
+    # Fallback: generic driver + explicit target triple (same effect).
+    set(OPENVM_PROOT_CC "${CMAKE_C_COMPILER} --target=aarch64-linux-android${OPENVM_PROOT_API}")
+endif()
+
+# The makefile appends its own CFLAGS (line "CFLAGS += -Wall -Wextra -O2") and —
+# under `ifdef PROOT_UNBUNDLE_LOADER` — the quoted
+# `CFLAGS += "-DPROOT_UNBUNDLE_LOADER=\"$(PROOT_UNBUNDLE_LOADER)\""` define.
+# Overriding CFLAGS on the make command line would drop BOTH (GNU make ignores
+# makefile `+=` for command-line variables) — and re-stating the define from
+# CMake is impossible: any literal `\"` in an ExternalProject BUILD_COMMAND
+# argument SPLITS the generated stamp script's `set(command ...)` string into
+# separate ;-list elements (make then sees the path tail as a TARGET;
+# "No rule to make target"; verified locally against r28c). So CFLAGS is NOT
+# overridden at all — the makefile accumulates its flags itself.
 #
-# This includes the makefile's own `CFLAGS += "-DPROOT_UNBUNDLE_LOADER=\"...\""`
-# under `ifdef PROOT_UNBUNDLE_LOADER` — it is silently dropped for the same
-# reason, so the define MUST be folded in here or src/execve/enter.c compiles
-# extract_loader() (references _binary_loader_exe_* provided only by the
-# embedded loader-wrapped.o, which the ifdef excludes) and the link FAILS.
-# The value is only a compile-time fallback: at runtime proot resolves
-# getenv("PROOT_LOADER") first, which the app always sets
-# (ProotBinary.applyHostEnv → PROOT_LOADER=<nativeLibraryDir>/libprootloader.so).
-set(OPENVM_PROOT_CFLAGS "-O2 -Wall -Wextra -DARG_MAX=131072 -DPROOT_UNBUNDLE_LOADER=\"/data/local/tmp/openvm-proot\"")
+# CPPFLAGS *is* overridden, but its full makefile value is re-stated explicitly
+# (line 17: `-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I$(VPATH)`; VPATH is the
+# source dir itself and the build is in-source, so `-I.` covers it) plus the
+# talloc headers dir and the exec-args bound. No quotes anywhere in the value.
+set(OPENVM_PROOT_CPPFLAGS "-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -I. -I${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/include")
 # Full link line: -ltalloc/-noexecstack are what the makefile would have added,
 # plus the prefix we installed talloc into and the 16 KB alignment flags.
 set(OPENVM_PROOT_LDFLAGS "-L${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/lib -ltalloc -Wl,-z,noexecstack ${OPENVM_ALIGN_LDFLAGS}")
@@ -127,7 +149,7 @@ ExternalProject_Add(talloc
     LOG_BUILD         TRUE
     LOG_INSTALL       TRUE
     CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env
-                          CC=${CMAKE_C_COMPILER}
+                          CC=${OPENVM_PROOT_CC}
                           AR=${OPENVM_LLVM_BIN}/llvm-ar
                           STRIP=${OPENVM_STRIP}
                           LDFLAGS=${OPENVM_ALIGN_LDFLAGS}
@@ -167,14 +189,19 @@ ExternalProject_Add(termux_proot
     BUILD_IN_SOURCE   TRUE
     LOG_DOWNLOAD      TRUE
     LOG_BUILD         TRUE
+    # bionic (NDK) is strict about implicit declarations; upstream glibc gets
+    # strcmp/memset transitively. loader-info.awk uses gawk-only extensions —
+    # rewritten to POSIX awk for mawk-only images.
+    PATCH_COMMAND     git -C <SOURCE_DIR> apply ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-ashmem-string.patch
+                      COMMAND         git -C <SOURCE_DIR> apply ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-loader-awk-mawk.patch
     CONFIGURE_COMMAND ""
     BUILD_COMMAND     ${CMAKE_COMMAND} -E env
                           OBJCOPY=${OPENVM_OBJCOPY}
                           OBJDUMP=${OPENVM_OBJDUMP}
                           STRIP=${OPENVM_STRIP}
                       ${CMAKE_MAKE_PROGRAM} -C <SOURCE_DIR>/src V=1
-                          CC=${CMAKE_C_COMPILER}
-                          CFLAGS=${OPENVM_PROOT_CFLAGS}
+                          CC=${OPENVM_PROOT_CC}
+                          CPPFLAGS=${OPENVM_PROOT_CPPFLAGS}
                           LDFLAGS=${OPENVM_PROOT_LDFLAGS}
                           PROOT_UNBUNDLE_LOADER=/data/local/tmp/openvm-proot
                           HAS_LOADER_32BIT=

@@ -1,0 +1,36 @@
+Upstream loader-info.awk uses two gawk-only extensions (`\y` word
+boundaries and strtonum). CI images and minimal environments often only
+provide mawk/BusyBox awk, which fails the loader build with
+"function strtonum never defined". This rewrites the script in POSIX awk:
+hex parsing is done manually and symbol lines are matched on the exact
+last readelf column (stricter than \y boundaries).
+
+--- a/src/loader/loader-info.awk
++++ b/src/loader/loader-info.awk
+@@ -1,7 +1,19 @@
+-# Note: This file is included only for targets which have pokedata workaround
+-/\ypokedata_workaround\y/{pokedata_workaround=strtonum("0x" $2)}
+-/\y_start\y/{start=strtonum("0x" $2)}
+-END {
+-	print "#include <unistd.h>"
+-	print "const ssize_t offset_to_pokedata_workaround=" (pokedata_workaround-start) ";"
+-}
++# Note: This file is included only for targets which have pokedata workaround
++# OpenVM: rewritten in POSIX awk — gawk's \y word boundaries and strtonum
++# are not available in mawk/BusyBox awk on minimal build images. Symbol
++# lines are matched on the exact last readelf column instead.
++function hex2num(s,  i, n, d) {
++	n = 0
++	for (i = 1; i <= length(s); i++) {
++		d = index("0123456789abcdef", tolower(substr(s, i, 1)))
++		if (d < 1) break
++		n = n * 16 + d - 1
++	}
++	return n
++}
++$NF == "pokedata_workaround" { pokedata_workaround = hex2num($2) }
++$NF == "__start" { start = hex2num($2) }
++END {
++	print "#include <unistd.h>"
++	print "const ssize_t offset_to_pokedata_workaround=" (pokedata_workaround - start) ";"
++}

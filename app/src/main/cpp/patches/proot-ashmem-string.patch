@@ -1,0 +1,15 @@
+Upstream proot builds against glibc, where strcmp/memset sneak in via
+transitively-included headers. The NDK's bionic libc is strict about
+implicit declarations (hard errors since clang 16), so the __ANDROID__
+branch of extension/ashmem_memfd needs <string.h> explicitly.
+
+--- a/src/extension/ashmem_memfd/ashmem_memfd.c
++++ b/src/extension/ashmem_memfd/ashmem_memfd.c
+@@ -1,6 +1,7 @@
+ #if defined(__ANDROID__) || defined(__BIONIC__)
+
+ #include <stdlib.h>
++#include <string.h>      /* strcmp, memset (bionic is strict about implicit decls) */
+ #include <signal.h>
+ #include <unistd.h>
+ #include <sys/syscall.h>  /* __NR_memfd_create,  */
