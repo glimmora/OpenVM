@@ -92,6 +92,16 @@ GUEST_QEMU=/usr/bin/qemu-aarch64-static
 sudo test -x "$ROOTFS$GUEST_QEMU" \
   || fail "qemu-aarch64-static missing at $ROOTFS$GUEST_QEMU (workflow must copy it)"
 
+# NixOS-family images are not FHS: every tool lives under
+# /run/current-system/sw/bin (symlinks into /nix/store). A bare dash compiles in
+# a default PATH that does not exist there, so every guest command exits 127 —
+# pre-export the NixOS store PATH for those distros only.
+case "$DISTRO" in
+  nixos|nixos-full)
+    GUEST_PREP='export PATH=/run/current-system/sw/bin:/nix/var/nix/profiles/system/sw/bin:/usr/bin:/bin; ' ;;
+  *) GUEST_PREP='' ;;
+esac
+
 # _guest <seconds> '<command string>' — the actual chroot invocation.
 # `timeout` cannot wrap shell functions, so the wrapper is inlined here:
 # every guest run is bounded (pm 600 s, the quick probes 60-120 s) so a
@@ -100,9 +110,9 @@ _guest() {
   local secs="$1"; shift
   local -a cmd=(sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb chroot "$ROOTFS" "$GUEST_QEMU")
   if [ "$GUEST_SH" = "/bin/busybox" ]; then
-    cmd+=(/bin/busybox sh -c "$1")
+    cmd+=(/bin/busybox sh -c "${GUEST_PREP}$1")
   else
-    cmd+=("$GUEST_SH" -c "$1")
+    cmd+=("$GUEST_SH" -c "${GUEST_PREP}$1")
   fi
   if [ "$secs" -gt 0 ]; then
     timeout "$secs" "${cmd[@]}"
