@@ -199,12 +199,48 @@ internal class BootstrapDownloadOps(
 
     fun downloadFileMultiThreaded(urlString: String, outputFile: File, callback: Bootstrap.BootstrapCallback) {
         val tempFile = File(outputFile.absolutePath + ".tmp")
-        if (tempFile.exists()) tempFile.delete()
 
         val probe = probeDownload(urlString)
         val finalUrl = probe.url
         val contentLength = probe.contentLength
         val fileName = outputFile.name
+
+        // ── Resume interrupted downloads ────────────────────────────────────
+        // downloadFile() keeps its ".tmp" on failure, so an interrupted attempt
+        // leaves a contiguous partial file that can be continued with an HTTP
+        // Range request (probe already verified 206 support). Parallel chunks
+        // are scattered across a sparse file (".mtmp") and can never be
+        // resumed — those are deleted on failure instead.
+        if (tempFile.exists() && tempFile.length() > 0) {
+            val have = tempFile.length()
+            when {
+                contentLength > 0 && have >= contentLength -> {
+                    Log.i(tag, "Download already complete in .tmp ($have bytes) — finalizing")
+                    if (!tempFile.renameTo(outputFile)) {
+                        throw Exception("Failed to rename temp download file to target")
+                    }
+                    callback.onDownloadProgress(
+                        fileName,
+                        downloadOverallProgress(100),
+                        contentLength,
+                        contentLength
+                    )
+                    return
+                }
+                contentLength > 0 && probe.rangesSupported -> {
+                    Log.i(tag, "Resuming interrupted download: $have/$contentLength bytes kept")
+                    downloadFile(finalUrl, outputFile, callback)
+                    return
+                }
+                else -> {
+                    Log.w(
+                        tag,
+                        "Cannot resume .tmp (ranges=${probe.rangesSupported} len=$contentLength) — restarting"
+                    )
+                    tempFile.delete()
+                }
+            }
+        }
 
         if (!probe.rangesSupported || contentLength < DL_MIN_SIZE_FOR_PARALLEL) {
             Log.i(tag, "Single-stream download (ranges=${probe.rangesSupported} len=$contentLength)")
@@ -217,8 +253,11 @@ internal class BootstrapDownloadOps(
         val chunkSize = contentLength / numThreads
         val downloadExecutor = Executors.newFixedThreadPool(numThreads)
 
-        // Pre-allocate sparse file so each thread can seek independently
-        java.io.RandomAccessFile(tempFile, "rw").use { it.setLength(contentLength) }
+        // Pre-allocate sparse file so each thread can seek independently.
+        // ".mtmp" never resumes: scattered chunk holes are undetectable by size.
+        val partFile = File(outputFile.absolutePath + ".mtmp")
+        if (partFile.exists()) partFile.delete()
+        java.io.RandomAccessFile(partFile, "rw").use { it.setLength(contentLength) }
 
         val progressMap = java.util.concurrent.ConcurrentHashMap<Int, Long>()
         val lastProgressEmitMs = java.util.concurrent.atomic.AtomicLong(0L)
@@ -254,7 +293,7 @@ internal class BootstrapDownloadOps(
                             throw Exception("Server returned $code for range $start-$end")
                         }
                         java.io.BufferedInputStream(conn.inputStream, DL_BUFFER_SIZE).use { input ->
-                            java.io.RandomAccessFile(tempFile, "rw").use { raf ->
+                            java.io.RandomAccessFile(partFile, "rw").use { raf ->
                                 raf.seek(start)
                                 val channel = raf.channel
                                 val buffer = ByteArray(DL_BUFFER_SIZE)
@@ -295,13 +334,14 @@ internal class BootstrapDownloadOps(
             emitProgress(force = true)
         } catch (e: Exception) {
             downloadExecutor.shutdownNow()
-            if (tempFile.exists()) tempFile.delete()
+            // Sparse file has scattered holes — unusable, drop it.
+            if (partFile.exists()) partFile.delete()
             throw e
         }
         downloadExecutor.shutdown()
 
-        if (tempFile.exists()) {
-            if (!tempFile.renameTo(outputFile)) {
+        if (partFile.exists()) {
+            if (!partFile.renameTo(outputFile)) {
                 throw Exception("Failed to rename temp download file to target")
             }
         }
@@ -309,16 +349,23 @@ internal class BootstrapDownloadOps(
 
     fun downloadFile(urlString: String, outputFile: File, callback: Bootstrap.BootstrapCallback? = null) {
         val tempFile = File(outputFile.absolutePath + ".tmp")
-        if (tempFile.exists()) tempFile.delete()
+        val fileName = outputFile.name
+        var lastEmit = 0L
+
+        // Keep .tmp from an interrupted attempt: resume with an HTTP Range
+        // request instead of throwing away the already-downloaded bytes.
+        var resumeFrom = if (tempFile.exists()) tempFile.length() else 0L
+        if (resumeFrom == 0L && tempFile.exists()) tempFile.delete()
 
         var currentUrl = urlString
         var redirectCount = 0
-        val fileName = outputFile.name
-        var lastEmit = 0L
         try {
             while (redirectCount < 8) {
                 val connection = openHttp(currentUrl)
                 connection.requestMethod = "GET"
+                if (resumeFrom > 0) {
+                    connection.setRequestProperty("Range", "bytes=$resumeFrom-")
+                }
                 connection.connect()
 
                 val responseCode = connection.responseCode
@@ -342,9 +389,26 @@ internal class BootstrapDownloadOps(
                     )
                 }
 
-                val totalSize = connection.contentLengthLong
+                if (responseCode == 200 && resumeFrom > 0) {
+                    // Server ignored the Range header — restart from scratch.
+                    Log.w(tag, "Server ignored Range resume — restarting download from 0")
+                    tempFile.delete()
+                    resumeFrom = 0L
+                }
+
+                // 206 → Content-Length is the REMAINING bytes; the full size
+                // comes from Content-Range (or resumeFrom + remaining).
+                val remaining = connection.contentLengthLong
+                val totalSize = when {
+                    responseCode == 206 -> {
+                        val rangeTotal = parseContentRangeTotal(connection.getHeaderField("Content-Range"))
+                        if (rangeTotal > 0) rangeTotal else resumeFrom + remaining
+                    }
+                    remaining > 0 && resumeFrom > 0 -> resumeFrom + remaining
+                    else -> remaining
+                }
                 java.io.BufferedInputStream(connection.inputStream, DL_BUFFER_SIZE).use { input ->
-                    FileOutputStream(tempFile).use { output ->
+                    FileOutputStream(tempFile, responseCode == 206).use { output ->
                         val bufferedOut = java.io.BufferedOutputStream(output, DL_BUFFER_SIZE)
                         val buffer = ByteArray(DL_BUFFER_SIZE)
                         var bytesRead: Int
@@ -355,15 +419,16 @@ internal class BootstrapDownloadOps(
                             }
                             bufferedOut.write(buffer, 0, bytesRead)
                             totalRead += bytesRead
+                            val done = resumeFrom + totalRead
                             val now = System.currentTimeMillis()
                             if (now - lastEmit >= DL_PROGRESS_MIN_INTERVAL_MS) {
                                 lastEmit = now
                                 if (totalSize > 0) {
-                                    val filePercent = ((totalRead * 100) / totalSize).toInt()
+                                    val filePercent = ((done * 100) / totalSize).toInt()
                                     val overall = downloadOverallProgress(filePercent)
-                                    callback?.onDownloadProgress(fileName, overall, totalRead, totalSize)
+                                    callback?.onDownloadProgress(fileName, overall, done, totalSize)
                                 } else {
-                                    callback?.onDownloadProgress(fileName, downloadBandStart(), totalRead, -1)
+                                    callback?.onDownloadProgress(fileName, downloadBandStart(), done, -1)
                                 }
                             }
                         }
@@ -373,11 +438,16 @@ internal class BootstrapDownloadOps(
                             callback?.onDownloadProgress(
                                 fileName,
                                 downloadOverallProgress(100),
-                                totalRead,
+                                totalSize,
                                 totalSize
                             )
                         } else {
-                            callback?.onDownloadProgress(fileName, downloadBandStart(), totalRead, -1)
+                            callback?.onDownloadProgress(
+                                fileName,
+                                downloadBandStart(),
+                                resumeFrom + totalRead,
+                                -1
+                            )
                         }
                     }
                 }
@@ -391,7 +461,7 @@ internal class BootstrapDownloadOps(
                 }
             }
         } catch (e: Exception) {
-            if (tempFile.exists()) tempFile.delete()
+            // Keep .tmp on failure — the next attempt resumes via HTTP Range.
             throw e
         }
     }

@@ -3,29 +3,175 @@ package com.openvm
 import android.util.Log
 import java.io.File
 
+/** Serialize a catalog image (UI hand-off + offline cache round-trip). */
+internal fun catalogImageToJson(image: ContainerImageCatalog.Image): org.json.JSONObject =
+    org.json.JSONObject().apply {
+        put("id", image.id)
+        put("version", image.version)
+        put("tag", image.tag)
+        put("filename", image.filename)
+        put("url", image.url)
+        put("sha256", image.sha256)
+        put("size_bytes", image.sizeBytes)
+        put("arch", image.arch)
+        put("distro", image.distro)
+        put("desktop", image.desktop)
+    }
+
+/** Inverse of [catalogImageToJson]; null when the JSON is unusable. */
+internal fun catalogImageFromJson(json: org.json.JSONObject): ContainerImageCatalog.Image? {
+    return try {
+        val url = json.optString("url", "")
+        if (url.isBlank()) {
+            null
+        } else {
+            ContainerImageCatalog.Image(
+                id = json.optString("id", "default"),
+                version = json.optString("version", "0.0.0"),
+                tag = json.optString("tag", "v" + json.optString("version", "0.0.0")),
+                filename = json.optString("filename", url.substringAfterLast('/')),
+                url = url,
+                sha256 = json.optString("sha256", ""),
+                sizeBytes = json.optLong("size_bytes", 0L),
+                arch = json.optString("arch", "aarch64"),
+                distro = json.optString("distro", ""),
+                desktop = json.optString("desktop", "")
+            )
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+// ── Offline manifest cache ───────────────────────────────────────────────
+// GitHub rate-limits the catalog endpoints. Keep the last good manifest in
+// filesDir so installs can still start when every source is unreachable.
+
+private fun Bootstrap.manifestCacheFile(): File {
+    val dir = File(context.filesDir, "catalog_cache").apply { mkdirs() }
+    return File(dir, "manifest.json")
+}
+
+private fun Bootstrap.saveManifestToCache(manifest: ContainerImageCatalog.Manifest) {
+    try {
+        val arr = org.json.JSONArray()
+        manifest.images.forEach { arr.put(catalogImageToJson(it)) }
+        manifestCacheFile().writeText(
+            org.json.JSONObject().apply {
+                put("schema", manifest.schema)
+                put("images", arr)
+            }.toString()
+        )
+        Log.d(TAG, "Manifest cached for offline use (${manifest.images.size} images)")
+    } catch (e: Exception) {
+        Log.w(TAG, "Manifest cache save failed: ${e.message}")
+    }
+}
+
+private fun Bootstrap.loadCachedManifest(): ContainerImageCatalog.Manifest? {
+    return try {
+        val file = manifestCacheFile()
+        if (!file.isFile) null else ContainerImageCatalog.parse(file.readText())
+    } catch (e: Exception) {
+        Log.w(TAG, "Manifest cache read failed: ${e.message}")
+        null
+    }
+}
+
+/**
+ * Fetch the catalog, falling back to the offline copy when every source fails.
+ * Throws a clear error when neither is available.
+ */
+private fun Bootstrap.fetchManifestWithCache(
+    callback: Bootstrap.BootstrapCallback
+): ContainerImageCatalog.Manifest {
+    return try {
+        val manifest = ContainerImageCatalog.fetch()
+        saveManifestToCache(manifest)
+        manifest
+    } catch (e: Exception) {
+        Log.e(TAG, "Catalog fetch failed — trying offline cache", e)
+        val cached = loadCachedManifest()
+        if (cached != null && cached.images.isNotEmpty()) {
+            callback.onProgress("⚠ No connection — using saved container catalog")
+            cached
+        } else {
+            throw Exception(
+                "No container catalog available — check your connection and retry."
+            )
+        }
+    }
+}
+
+/**
+ * Delete orphan ".tmp"/".mtmp" partial downloads older than 24h from the shared
+ * image cache (interrupted installs leave them behind; they waste disk that
+ * later installs need for the free-space check).
+ */
+internal fun Bootstrap.gcOrphanDownloadTemps() {
+    try {
+        val cacheDir = File(context.filesDir, "rootfs_cache")
+        if (!cacheDir.isDirectory) return
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        cacheDir.listFiles()?.forEach { f ->
+            if (f.isFile &&
+                (f.name.endsWith(".tmp") || f.name.endsWith(".mtmp")) &&
+                f.lastModified() in 1..cutoff
+            ) {
+                if (f.delete()) Log.i(TAG, "GC orphan download temp: ${f.name}")
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "gcOrphanDownloadTemps: ${e.message}")
+    }
+}
+
 /**
  * Prebuilt-image and legacy package install pipelines for [Bootstrap].
  */
 internal fun Bootstrap.performPrebuiltImageInstall(
     callback: Bootstrap.BootstrapCallback,
     rootfsDir: File,
-    containerId: String
+    containerId: String,
+    selectedImage: ContainerImageCatalog.Image? = null
 ) {
-    callback.onProgress("Fetching container catalog…")
-    callback.onDownloadProgress("Catalog", 2, 2, 100)
+    gcOrphanDownloadTemps()
 
-    val manifest = try {
-        ContainerImageCatalog.fetch()
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to fetch image catalog", e)
-        throw Exception("Could not reach container catalog: ${e.message}")
+    // ── Resolve the image ─────────────────────────────────────────────
+    // The New Container sheet already fetched the catalog and picked an image;
+    // accept it instead of fetching a second time (GitHub rate limits). A
+    // re-fetch only happens to verify sha/size when the pick is incomplete.
+    val image = if (selectedImage != null) {
+        callback.onProgress(
+            "Installing ${selectedImage.distro.ifBlank { "Linux" }} ${selectedImage.desktop} " +
+                "${selectedImage.tag.ifBlank { selectedImage.version }}"
+        )
+        if (selectedImage.sha256.isBlank() || selectedImage.sizeBytes <= 0) {
+            val manifest = fetchManifestWithCache(callback)
+            val match = manifest.images.firstOrNull {
+                it.id == selectedImage.id && it.tag == selectedImage.tag
+            } ?: manifest.images.firstOrNull { it.filename == selectedImage.filename }
+            if (match != null && match.sha256.isNotBlank()) {
+                callback.onLogLine(
+                    "Catalog verification: ${match.filename} sha256=${match.sha256.take(12)}…"
+                )
+                match
+            } else {
+                selectedImage
+            }
+        } else {
+            selectedImage
+        }
+    } else {
+        callback.onProgress("Fetching container catalog…")
+        callback.onDownloadProgress("Catalog", 2, 2, 100)
+        val manifest = fetchManifestWithCache(callback)
+        ContainerImageCatalog.selectImage(
+            manifest,
+            preferredDistro = selectedDistro,
+            preferredDesktop = selectedDE
+        )
     }
-
-    val image = ContainerImageCatalog.selectImage(
-        manifest,
-        preferredDistro = selectedDistro,
-        preferredDesktop = selectedDE
-    )
     // Tag used in card progress status: "Downloading (v1.0.1): 320/780 MB" (% is bar-only)
     val versionLabel = image.tag.ifBlank {
         if (image.version.isNotBlank()) "v${image.version.removePrefix("v")}" else ""
@@ -41,101 +187,142 @@ internal fun Bootstrap.performPrebuiltImageInstall(
         "Catalog image: ${image.filename} $versionLabel sha256=${image.sha256.take(12)}…"
     )
 
-    // Free space: need compressed size + decrypted copy + ~2× for extract workspace
-    val needBytes = if (image.sizeBytes > 0) image.sizeBytes * 4 else 2L * 1024 * 1024 * 1024
-    val usable = context.filesDir.usableSpace
-    if (usable in 1 until needBytes) {
-        val needMb = needBytes / (1024 * 1024)
-        val haveMb = usable / (1024 * 1024)
-        throw Exception("Not enough free storage. Need ~${needMb} MB, have ${haveMb} MB.")
+    // ── Checkpoint resume (START_REDELIVER_INTENT after process death) ──
+    // download → resume the kept .tmp; extract → restart the extract stage;
+    // finalize → skip download/extract entirely and only re-run the idempotent
+    // finalize steps on the already-extracted rootfs.
+    val resumePhase = getCheckpoint(containerId)
+    val rootfsComplete = resumePhase.ordinal >= Bootstrap.InstallPhase.FINALIZE.ordinal &&
+        com.openvm.util.TarHardlinkSafeExtract.hasGuestShell(rootfsDir)
+    if (rootfsComplete) {
+        callback.onProgress("✓ Extracted image found — resuming finalize only")
+        callback.onDownloadProgress("Resume", 90, 90, 100)
+    } else if (resumePhase != Bootstrap.InstallPhase.NOT_STARTED) {
+        callback.onProgress("Resuming interrupted install (${resumePhase.label})…")
+        if (resumePhase == Bootstrap.InstallPhase.DOWNLOAD_ROOTFS) {
+            callback.onLogLine("Resume: continuing the interrupted image download")
+        }
     }
-
-    val cacheDir = File(context.filesDir, "rootfs_cache").apply { mkdirs() }
-    val cacheFile = File(cacheDir, image.filename.ifBlank { "container-${image.tag}.tar.gz" })
-
-    val shaOk = cacheFile.exists() &&
-        image.sha256.isNotBlank() &&
-        fileSha256(cacheFile).equals(image.sha256, ignoreCase = true)
-
-    if (shaOk) {
-        callback.onProgress("✓ Using cached image $versionLabel (${cacheFile.length() / (1024 * 1024)} MB)")
-        callback.onDownloadProgress(phaseLabel("Image cached"), 70, cacheFile.length(), cacheFile.length())
-    } else {
-        if (cacheFile.exists()) {
-            callback.onProgress("Cached image outdated — re-downloading $versionLabel…")
-            cacheFile.delete()
-        }
-        saveCheckpoint(containerId, Bootstrap.InstallPhase.DOWNLOAD_ROOTFS)
-        callback.onProgress("Downloading container image $versionLabel…")
-        // Prebuilt download occupies 3→70% of overall install progress (not legacy 0→35).
-        // downloadFile* report overall % via downloadOverallProgress once the band is set,
-        // so notification and container-card bars stay in lockstep.
-        setDownloadProgressBand(3, 70)
-        val relabel = object : Bootstrap.BootstrapCallback by callback {
-            override fun onDownloadProgress(
-                fileName: String,
-                progress: Int,
-                current: Long,
-                total: Long
-            ) {
-                // progress is already overall in the prebuilt download band
-                callback.onDownloadProgress(phaseLabel("Downloading"), progress, current, total)
-            }
-        }
-        try {
-            downloadFileMultiThreaded(image.url, cacheFile, relabel)
-        } finally {
-            resetDownloadProgressBandToLegacy()
-        }
-        callback.onDownloadProgress(phaseLabel("Downloading"), 70, cacheFile.length(), cacheFile.length())
-    }
-
-    // Verify checksum
-    if (image.sha256.isNotBlank()) {
-        callback.onProgress("Verifying image $versionLabel…")
-        callback.onDownloadProgress(phaseLabel("Verifying"), 72, 72, 100)
-        val actual = fileSha256(cacheFile)
-        if (!actual.equals(image.sha256, ignoreCase = true)) {
-            cacheFile.delete()
-            throw Exception(
-                "Image checksum mismatch. Expected ${image.sha256.take(12)}…, got ${actual.take(12)}… — please retry."
-            )
-        }
-        callback.onProgress("✓ Image verified $versionLabel")
-        callback.onDownloadProgress(phaseLabel("Verifying"), 75, 75, 100)
-    }
-
-    saveCheckpoint(containerId, Bootstrap.InstallPhase.EXTRACT_ROOTFS)
 
     // Same restore engine as Settings → Restore (toybox symlink + tar extract + validate)
     val engine = ContainerRestoreEngine(context)
     val containerManager = ContainerManager(context)
 
-    if (BackupCrypto.isEncryptedName(cacheFile.name) || BackupCrypto.isEncryptedFile(cacheFile)) {
-        throw Exception(
-            "Encrypted catalog images are not supported in this build. Use an unencrypted .tar.gz image."
+    if (!rootfsComplete) {
+        val cacheDir = File(context.filesDir, "rootfs_cache").apply { mkdirs() }
+        val cacheFile = File(cacheDir, image.filename.ifBlank { "container-${image.tag}.tar.gz" })
+
+        val shaOk = cacheFile.exists() &&
+            image.sha256.isNotBlank() &&
+            fileSha256(cacheFile).equals(image.sha256, ignoreCase = true)
+
+        if (shaOk) {
+            callback.onProgress("✓ Using cached image $versionLabel (${cacheFile.length() / (1024 * 1024)} MB)")
+            callback.onDownloadProgress(phaseLabel("Image cached"), 70, cacheFile.length(), cacheFile.length())
+        } else {
+            // Drop our own stale image first — targeted, always safe.
+            if (cacheFile.exists()) {
+                callback.onProgress("Cached image outdated — re-downloading $versionLabel…")
+                cacheFile.delete()
+            }
+            // Free space before download: compressed size + copy + ~2× for the
+            // extract workspace. usable == 0 must fail here.
+            val needBytes = if (image.sizeBytes > 0) {
+                image.sizeBytes * 4
+            } else {
+                2L * 1024 * 1024 * 1024
+            }
+            var usable = context.filesDir.usableSpace
+            if (usable < needBytes) {
+                // One-shot eviction of the shared image cache before giving up —
+                // stale downloads used to rot here until every retry failed.
+                // (ContainerManager skips the prune while an install is running;
+                // the post-failure cleanup in SetupForegroundService prunes for
+                // real once this install has ended.)
+                callback.onProgress("Low storage — clearing image cache…")
+                try {
+                    containerManager.pruneRootfsCache()
+                } catch (e: Exception) {
+                    Log.w(TAG, "pruneRootfsCache: ${e.message}")
+                }
+                usable = context.filesDir.usableSpace
+            }
+            if (usable < needBytes) {
+                val needMb = needBytes / (1024 * 1024)
+                val haveMb = usable / (1024 * 1024)
+                throw Exception("Not enough free storage. Need ~${needMb} MB, have ${haveMb} MB.")
+            }
+            saveCheckpoint(containerId, Bootstrap.InstallPhase.DOWNLOAD_ROOTFS)
+            callback.onProgress("Downloading container image $versionLabel…")
+            // Prebuilt download occupies 3→70% of overall install progress (not legacy 0→35).
+            // downloadFile* report overall % via downloadOverallProgress once the band is set,
+            // so notification and container-card bars stay in lockstep.
+            setDownloadProgressBand(3, 70)
+            val relabel = object : Bootstrap.BootstrapCallback by callback {
+                override fun onDownloadProgress(
+                    fileName: String,
+                    progress: Int,
+                    current: Long,
+                    total: Long
+                ) {
+                    // progress is already overall in the prebuilt download band
+                    callback.onDownloadProgress(phaseLabel("Downloading"), progress, current, total)
+                }
+            }
+            try {
+                downloadFileMultiThreaded(image.url, cacheFile, relabel)
+            } finally {
+                resetDownloadProgressBandToLegacy()
+            }
+            callback.onDownloadProgress(phaseLabel("Downloading"), 70, cacheFile.length(), cacheFile.length())
+        }
+
+        // Verify checksum
+        if (image.sha256.isNotBlank()) {
+            callback.onProgress("Verifying image $versionLabel…")
+            callback.onDownloadProgress(phaseLabel("Verifying"), 72, 72, 100)
+            val actual = fileSha256(cacheFile)
+            if (!actual.equals(image.sha256, ignoreCase = true)) {
+                cacheFile.delete()
+                throw Exception(
+                    "Image checksum mismatch. Expected ${image.sha256.take(12)}…, got ${actual.take(12)}… — please retry."
+                )
+            }
+            callback.onProgress("✓ Image verified $versionLabel")
+            callback.onDownloadProgress(phaseLabel("Verifying"), 75, 75, 100)
+        }
+
+        saveCheckpoint(containerId, Bootstrap.InstallPhase.EXTRACT_ROOTFS)
+
+        if (BackupCrypto.isEncryptedName(cacheFile.name) || BackupCrypto.isEncryptedFile(cacheFile)) {
+            throw Exception(
+                "Encrypted catalog images are not supported in this build. Use an unencrypted .tar.gz image."
+            )
+        }
+
+        callback.onProgress("Installing container $versionLabel…")
+        // current/total = -1: install phase is not a file download — card must not show MB.
+        callback.onDownloadProgress(phaseLabel("Installing"), 76, -1L, -1L)
+        engine.extractBackupIntoRootfs(
+            archive = cacheFile,
+            rootfsDir = rootfsDir,
+            onProgress = { fraction, message ->
+                val overall = overallProgress(76, 94, fraction)
+                // User-facing label: "Installing (vX.Y.Z)", not "Restoring"
+                callback.onDownloadProgress(phaseLabel("Installing"), overall, -1L, -1L)
+                if (fraction == 0f || fraction >= 1f ||
+                    message.startsWith("Preparing") ||
+                    message.startsWith("Installing")
+                ) {
+                    callback.onProgress(message)
+                }
+            },
+            isCancelled = { Thread.currentThread().isInterrupted },
+            // Catalog images come from the public release pipeline — verify every
+            // member path stays inside the rootfs before extracting.
+            scanMemberPaths = true
         )
     }
-
-    callback.onProgress("Installing container $versionLabel…")
-    // current/total = -1: install phase is not a file download — card must not show MB.
-    callback.onDownloadProgress(phaseLabel("Installing"), 76, -1L, -1L)
-    engine.extractBackupIntoRootfs(
-        archive = cacheFile,
-        rootfsDir = rootfsDir,
-        onProgress = { fraction, message ->
-            val overall = overallProgress(76, 94, fraction)
-            // User-facing label: "Installing (vX.Y.Z)", not "Restoring"
-            callback.onDownloadProgress(phaseLabel("Installing"), overall, -1L, -1L)
-            if (fraction == 0f || fraction >= 1f ||
-                message.startsWith("Preparing") ||
-                message.startsWith("Installing")
-            ) {
-                callback.onProgress(message)
-            }
-        },
-        isCancelled = { Thread.currentThread().isInterrupted }
-    )
 
     callback.onProgress("Finishing setup…")
     val ok = engine.validateAndFix(rootfsDir, containerId, containerManager) { line ->
@@ -242,6 +429,7 @@ internal fun Bootstrap.performLegacyPackageInstall(
     rootfsDir: File,
     containerId: String
 ) {
+    gcOrphanDownloadTemps()
     val lastPhase = getCheckpoint(containerId)
     // Alpine bin/sh is guest-absolute symlink to /bin/busybox — host exists() is false
     val hasExtractedRootfs = com.openvm.util.TarHardlinkSafeExtract.hasGuestShell(rootfsDir) ||

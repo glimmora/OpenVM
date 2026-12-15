@@ -10,57 +10,38 @@ import java.util.ArrayDeque
 /** Session identity, passwd/uid, metadata, username detect. */
 
 /**
- * .../files/containers/<id>/rootfs → container id, else null (legacy rootfs).
- */
-fun sessionIdentityContainerIdFromRootfs(rootfs: File): String? {
-    if (rootfs.name != "rootfs") return null
-    val parent = rootfs.parentFile ?: return null
-    if (parent.parentFile?.name != "containers") return null
-    return parent.name
-}
-
-/**
- * Session identity mode ([ContainerConfig.userType]) stored for the container
- * that owns [rootfs]. Resolves sudo when there is no container entry (legacy
- * rootfs or fresh install) so existing behavior is unchanged.
- */
-fun ContainerRestoreEngine.sessionUserTypeForRootfs(rootfs: File): String {
-    val containerId = sessionIdentityContainerIdFromRootfs(rootfs)
-        ?: return ContainerConfig.USER_TYPE_SUDO
-    return try {
-        ContainerManager(context).getContainer(containerId)?.userType
-            ?.takeIf { ContainerConfig.isKnownUserType(it) }
-            ?: ContainerConfig.USER_TYPE_SUDO
-    } catch (e: Exception) {
-        Log.w(ContainerRestoreEngine.TAG, "sessionUserTypeForRootfs: ${e.message}")
-        ContainerConfig.USER_TYPE_SUDO
-    }
-}
-
-/**
- * Apply the session identity for [rootfs].
+ * Apply session identity files for [username] on [rootfs], honoring the
+ * container's privilege mode (I-02).
  *
- * Mode handling (auto-resolved from the container config when [userType] is null,
- * so every existing call site stays mode-consistent):
- *  - sudo: username + uid0 passwd alias (getpwuid(0) → username under proot -0).
- *  - root: forces username "root", removes any uid0 alias, no sudo shim.
- *  - user: username WITHOUT the uid0 alias — terminal sessions run proot -i
- *    uid:gid, so the real passwd entry is already the correct identity.
+ * Modes (all are PRoot credential EMULATION — see GuestAccountManager):
+ *  - [ContainerConfig.IDENTITY_MODE_ROOT]      : legacy behavior — proot -0 fake
+ *    root + passwd uid0 display alias so whoami/PS1 show the guest name.
+ *  - [ContainerConfig.IDENTITY_MODE_SUDOER]    : sessions exec `su -l <user>`;
+ *    the uid0 alias is REMOVED (getpwnam must resolve the real account so the
+ *    su credential drop actually happens). whoami/id wrappers are not
+ *    installed — the real uid answers natively.
+ *  - [ContainerConfig.IDENTITY_MODE_RESTRICTED]: sessions run proot -i
+ *    uid:gid; same file layout as sudoer plus no sudo shim at all.
+ *
+ * [identityMode] overrides the container config when the caller already
+ * resolved it (TerminalController does); null = resolve from the config of the
+ * container owning [rootfs] (degrading to legacy root behavior until the real
+ * account is provisioned, so in-place upgrades never regress).
  */
 fun ContainerRestoreEngine.applySessionIdentity(
     rootfs: File,
     username: String,
     onLog: (String) -> Unit = {},
-    userType: String? = null
+    identityMode: String? = null
 ) {
-    val mode = userType?.takeIf { ContainerConfig.isKnownUserType(it) }
-        ?: sessionUserTypeForRootfs(rootfs)
-    val user = if (mode == ContainerConfig.USER_TYPE_ROOT) {
-        // Root mode pins the whole session identity to root regardless of caller.
-        "root"
-    } else {
-        username.trim().ifBlank { "OpenVM" }
+    var user = username.trim().ifBlank { "OpenVM" }
+    val config = try {
+        GuestAccountManager.findContainerByRootfs(context, rootfs)
+    } catch (_: Exception) {
+        null
     }
+    val mode = identityMode ?: GuestAccountManager.effectiveIdentityModeFor(context, config)
+
     if (user == "root") {
         // Still write a file so tools know intentionally-root
         try {
@@ -73,6 +54,27 @@ fun ContainerRestoreEngine.applySessionIdentity(
         return
     }
 
+    // Provision the real account (idempotent; marker file inside the rootfs).
+    // Runs for every mode so the account exists even in root mode, letting
+    // users switch modes later without reinstalling.
+    try {
+        val provisioned = provisionGuestAccounts(rootfs, onLog)
+        if (provisioned) {
+            val du = try {
+                GuestAccountManager.findContainerByRootfs(context, rootfs)
+                    ?.defaultUser?.takeIf { it.isNotBlank() }
+            } catch (_: Exception) {
+                null
+            }
+            if (!du.isNullOrBlank() && mode != ContainerConfig.IDENTITY_MODE_ROOT) {
+                user = du.trim().lowercase()
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "provisionGuestAccounts: ${e.message}")
+        onLog("! account provisioning failed: ${e.message}")
+    }
+
     val homeGuest = "/home/$user"
     try {
         File(rootfs, "etc/openvm").mkdirs()
@@ -81,13 +83,56 @@ fun ContainerRestoreEngine.applySessionIdentity(
         Log.w(ContainerRestoreEngine.TAG, "write username file: ${e.message}")
     }
 
+    // Hostname: wizard choice (config) wins; legacy default only when unset.
+    applyConfiguredHostname(rootfs, config, user)
+
+    if (mode == ContainerConfig.IDENTITY_MODE_SUDOER ||
+        mode == ContainerConfig.IDENTITY_MODE_RESTRICTED
+    ) {
+        // ── Real-account identity path ──────────────────────────────────
+        // The passwd uid0 alias must NOT exist here: getpwnam(user) has to
+        // resolve to uid>=1000 so `su -l <user>` performs the (emulated)
+        // credential drop instead of silently staying root. This also strips
+        // unmanaged `user:x:0:0` duplicates from older builds (I-02 req. 7).
+        restorePasswdRootIdentity(rootfs, user)
+        // Prefer files NSS so libnss_systemd cannot remap the real uid.
+        ensureNssFilesFirst(rootfs)
+
+        val profileD = File(rootfs, "etc/profile.d").apply { mkdirs() }
+        // USER/HOME exports stay useful for GUI shells still running as
+        // emulated root (desktop launched via proot -0 before its own su path).
+        File(profileD, "openvm-identity.sh").writeText(buildOpenVMIdentityScript(user))
+        // whoami/id wrappers are intentionally NOT installed in these modes:
+        // the session user has a real (emulated) uid and identity tools must
+        // answer natively — no fake-name aliases.
+
+        // Strip legacy managed identity blocks so upgrades converge cleanly.
+        stripLegacyBashrcIdentityBlocks(rootfs, user)
+
+        // Login → bashrc chain (su -l compat) + non-login shell hooks.
+        ensureLoginProfileSourcesBashrc(rootfs, user)
+        ensureSystemBashrcSourcesIdentity(rootfs)
+
+        // Ensure home exists
+        try {
+            File(rootfs, "home/$user").mkdirs()
+        } catch (_: Exception) {
+        }
+
+        onLog("✓ Session identity: $user ($homeGuest) [mode=$mode, real account]")
+        Log.i(
+            ContainerRestoreEngine.TAG,
+            "applySessionIdentity: user=$user mode=$mode rootfs=${rootfs.absolutePath}"
+        )
+        return
+    }
+
+    // ── Legacy root-mode identity path (previous behavior) ─────────────
     // Critical for GUI: getpwuid(0) / whoami / \u must not say "root"
     // while euid stays 0 so apt/dpkg still work.
-    if (mode != ContainerConfig.USER_TYPE_USER) {
-        installPasswdUid0Alias(rootfs, user, homeGuest, onLog)
-        // Prefer files NSS so libnss_systemd cannot map uid 0 → "root" for Qt/LXQt.
-        ensureNssFilesFirst(rootfs)
-    }
+    installPasswdUid0Alias(rootfs, user, homeGuest, onLog)
+    // Prefer files NSS so libnss_systemd cannot map uid 0 → "root" for Qt/LXQt.
+    ensureNssFilesFirst(rootfs)
 
     val profileD = File(rootfs, "etc/profile.d").apply { mkdirs() }
     // Normal-Linux model: system-wide only (/etc/profile.d + /etc/bash.bashrc).
@@ -181,8 +226,44 @@ fun ContainerRestoreEngine.applySessionIdentity(
     } catch (_: Exception) {
     }
 
-    // Alpine default hostname is "localhost". Prompt no longer uses \h, but
-    // keep a friendlier /etc/hostname for tools that read the file.
+    onLog("✓ Session identity: $user ($homeGuest) [uid0 alias + prompt]")
+    Log.i(ContainerRestoreEngine.TAG, "applySessionIdentity: user=$user rootfs=${rootfs.absolutePath}")
+}
+
+/**
+ * Hostname policy (I-02): the wizard's [ContainerConfig.hostname] wins when
+ * set (written to /etc/hostname + /etc/hosts 127.0.1.1); otherwise keep the
+ * legacy repair — a friendly "openvm" default when the image says
+ * "localhost"/nothing. Idempotent; safe to call per session.
+ */
+internal fun ContainerRestoreEngine.applyConfiguredHostname(
+    rootfs: File,
+    config: ContainerConfig?,
+    user: String
+) {
+    val configured = config?.hostname?.trim().orEmpty()
+    if (configured.isNotEmpty() && GuestAccountManager.isAcceptableHostname(configured)) {
+        try {
+            val hn = File(rootfs, "etc/hostname")
+            val current = if (hn.isFile) hn.readText().trim() else ""
+            if (current != configured) {
+                hn.parentFile?.mkdirs()
+                hn.writeText("$configured\n")
+            }
+            val hosts = File(rootfs, "etc/hosts")
+            if (hosts.isFile) {
+                var text = hosts.readText()
+                if (!text.contains(configured)) {
+                    text = text.trimEnd() + "\n127.0.1.1\t$configured\n"
+                    hosts.writeText(text)
+                }
+            }
+            return
+        } catch (e: Exception) {
+            Log.w(ContainerRestoreEngine.TAG, "configured hostname: ${e.message}")
+        }
+    }
+    // Legacy fallback (previous behavior): friendly default when unset.
     try {
         val hn = File(rootfs, "etc/hostname")
         val current = if (hn.isFile) hn.readText().trim() else ""
@@ -207,18 +288,231 @@ fun ContainerRestoreEngine.applySessionIdentity(
     } catch (e: Exception) {
         Log.w(ContainerRestoreEngine.TAG, "hostname repair: ${e.message}")
     }
+}
 
-    onLog(
-        if (mode == ContainerConfig.USER_TYPE_USER) {
-            "✓ Session identity: $user ($homeGuest) [proot -i uid + prompt]"
-        } else {
-            "✓ Session identity: $user ($homeGuest) [uid0 alias + prompt]"
+/**
+ * Provision the real guest account on [rootfs] (I-02 core).
+ *
+ * Idempotent via a marker file ([GuestAccountManager.PROVISION_MARKER], same
+ * one-shot pattern as the other `var/lib/openvm` markers). Steps, each logged
+ * with guest exit codes (GuiRootfsPrep style):
+ *  1. Resolve the account name: config.defaultUser (wizard) → detected
+ *     image-baked user (adopted, golden images keep their account) →
+ *     config.username → "openvm".
+ *  2. Create it via useradd → busybox adduser → adduser fallback chain
+ *     ([GuestAccountManager.buildCreateUserScript]); supplemental groups
+ *     wheel/users/audio/video when present.
+ *  3. Password: [password] param → container pref written by the wizard
+ *     ([GuestAccountManager.PREF_GUEST_PASSWORD], consumed then deleted) →
+ *     empty-password policy (hash cleared: passwordless `su`, honest and
+ *     functional under PRoot; rootPasswordSet=false). The SAME password is
+ *     mirrored onto root so `sudo`/`su root` elevation uses one credential.
+ *     chpasswd first; cryptpw/mkpasswd/openssl manual-hash fallback logged.
+ *  4. Minimal ~/.bashrc (only when missing) + login→bashrc chain so
+ *     `su -l <user>` behaves like a real desktop login.
+ *  5. Hostname from config when set (see [applyConfiguredHostname]).
+ *  6. Persist defaultUser/accountProvisioned/rootPasswordSet on the config.
+ *
+ * Returns true when a usable account exists afterwards (already provisioned
+ * fast-path included). Never throws.
+ */
+fun ContainerRestoreEngine.provisionGuestAccounts(
+    rootfs: File,
+    onLog: (String) -> Unit = {},
+    password: String? = null
+): Boolean {
+    val marker = File(rootfs, GuestAccountManager.PROVISION_MARKER)
+    val config = try {
+        GuestAccountManager.findContainerByRootfs(context, rootfs)
+    } catch (_: Exception) {
+        null
+    }
+
+    if (marker.isFile) {
+        // Fast path: make sure config flags match the provisioned rootfs
+        // (older backups can carry a pre-provisioning config JSON).
+        val cfg = config ?: return true
+        if (!cfg.accountProvisioned || cfg.defaultUser.isNullOrBlank()) {
+            val detected = detectGuestUsername(rootfs)
+            val du = cfg.defaultUser?.takeIf { it.isNotBlank() } ?: detected ?: cfg.username
+            if (!du.isNullOrBlank() && du != "root") {
+                try {
+                    val manager = ContainerManager(context)
+                    manager.getContainer(cfg.id)?.let {
+                        manager.updateContainer(it.copy(defaultUser = du, accountProvisioned = true))
+                    }
+                } catch (e: Exception) {
+                    Log.w(ContainerRestoreEngine.TAG, "provision flag sync: ${e.message}")
+                }
+            }
         }
-    )
-    Log.i(
-        ContainerRestoreEngine.TAG,
-        "applySessionIdentity: user=$user mode=$mode rootfs=${rootfs.absolutePath}"
-    )
+        return true
+    }
+
+    if (!File(rootfs, "etc/passwd").isFile) {
+        // Restore not finished yet (or legacy rootfs) — retry next session.
+        return false
+    }
+
+    // 1) Resolve account name.
+    val detected = detectGuestUsername(rootfs)
+    val desired = config?.defaultUser?.trim()?.takeIf { it.isNotEmpty() }
+        ?: detected
+        ?: config?.username?.takeIf { it.isNotBlank() && it != "root" }
+        ?: GuestAccountManager.DEFAULT_GUEST_USER
+    var user = desired.trim().lowercase()
+    if (!GuestAccountManager.isAcceptableUsername(user)) {
+        onLog("! provision: invalid user name '$user' — falling back to '${GuestAccountManager.DEFAULT_GUEST_USER}'")
+        user = GuestAccountManager.DEFAULT_GUEST_USER
+    }
+    // Golden images that already bake a real account keep it (adoption):
+    // detection is ground truth over a wizard name that was never created.
+    if (detected != null && detected != user) {
+        val detectedLc = detected.trim().lowercase()
+        if (GuestAccountManager.isAcceptableUsername(detectedLc)) {
+            onLog("ℹ provision: adopting image user '$detectedLc' (requested '$user')")
+            user = detectedLc
+        }
+    }
+
+    val shell = GuestAccountManager.resolveShell(rootfs, config?.defaultShell)
+
+    // 2) Create the account (idempotent per-user).
+    val rcCreate = GuestAccountManager.runGuestRoot(
+        context, rootfs,
+        GuestAccountManager.buildCreateUserScript(user, shell)
+    ) { line ->
+        if (line.startsWith("!") || line.startsWith("OK_") || line.contains("exit=")) {
+            onLog("provision: $line")
+        }
+    }
+    if (rcCreate != 0) {
+        onLog("! provision: user creation failed for '$user' (exit $rcCreate)")
+        return false
+    }
+
+    // 3) Passwords (user + root mirror).
+    var pw = password
+    var pwFromPref = false
+    if (pw.isNullOrEmpty() && config != null) {
+        try {
+            val prefsName = "container_${config.id}_settings"
+            val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            val fromPrefs = prefs.getString(GuestAccountManager.PREF_GUEST_PASSWORD, null)
+            if (!fromPrefs.isNullOrEmpty()) {
+                pw = fromPrefs
+                pwFromPref = true
+            }
+        } catch (e: Exception) {
+            Log.w(ContainerRestoreEngine.TAG, "provision password pref: ${e.message}")
+        }
+    }
+    val effectivePw = if (pw != null && GuestAccountManager.isAcceptablePassword(pw)) pw else ""
+    if (pw != null && !GuestAccountManager.isAcceptablePassword(pw)) {
+        onLog("⚠ provision: rejected unusable password — using passwordless policy")
+    }
+    val rcUserPw = GuestAccountManager.runGuestRoot(
+        context, rootfs,
+        GuestAccountManager.buildSetPasswordScript(user, effectivePw)
+    ) { line -> if (line.startsWith("!") || line.startsWith("OK_") || line.contains("exit=")) onLog("provision: $line") }
+    val rcRootPw = GuestAccountManager.runGuestRoot(
+        context, rootfs,
+        GuestAccountManager.buildSetPasswordScript("root", effectivePw)
+    ) { line -> if (line.startsWith("!") || line.startsWith("OK_") || line.contains("exit=")) onLog("provision: $line") }
+    val rootPasswordSet = effectivePw.isNotEmpty() && rcUserPw == 0 && rcRootPw == 0
+    if (effectivePw.isEmpty()) {
+        onLog("ℹ provision: no password provided — user and root set passwordless (PRoot emulated credentials)")
+    }
+
+    // 4) Home + minimal dotfiles (never overwrite user files) + login chain.
+    ensureProvisionedHome(rootfs, user)
+    try {
+        ensureLoginProfileSourcesBashrc(rootfs, user)
+        ensureSystemBashrcSourcesIdentity(rootfs)
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "provision login chain: ${e.message}")
+    }
+
+    // 5) Hostname (config wins, applied host-side; idempotent).
+    config?.hostname?.takeIf { it.isNotBlank() }?.let { hn ->
+        if (GuestAccountManager.isAcceptableHostname(hn)) {
+            val rc = GuestAccountManager.runGuestRoot(
+                context, rootfs,
+                GuestAccountManager.buildSetHostnameScript(hn)
+            ) { line -> if (line.startsWith("!") || line.startsWith("OK_")) onLog("provision: $line") }
+            if (rc != 0) onLog("⚠ provision: hostname step failed (exit $rc)")
+        } else {
+            onLog("⚠ provision: invalid hostname '$hn' ignored")
+        }
+    }
+
+    // 6) Persist config + marker.
+    try {
+        val manager = ContainerManager(context)
+        manager.getContainer(config?.id ?: "")?.let { current ->
+            manager.updateContainer(
+                current.copy(
+                    username = user,
+                    defaultUser = user,
+                    accountProvisioned = true,
+                    rootPasswordSet = rootPasswordSet
+                )
+            )
+        }
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "provision config persist: ${e.message}")
+    }
+    if (pwFromPref && config != null) {
+        try {
+            context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
+                .edit().remove(GuestAccountManager.PREF_GUEST_PASSWORD).apply()
+        } catch (_: Exception) {
+        }
+    }
+    try {
+        marker.parentFile?.mkdirs()
+        marker.writeText("user=$user shell=$shell rootPasswordSet=$rootPasswordSet\n")
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "provision marker: ${e.message}")
+    }
+
+    onLog("✓ Guest account provisioned: '$user' (uid>=1000, shell $shell)")
+    return true
+}
+
+/**
+ * Ensure the provisioned account has a home directory with a minimal, standard
+ * ~/.bashrc — written ONLY when missing so golden-image/user files are never
+ * clobbered (same policy as the rest of the identity stack).
+ */
+internal fun ContainerRestoreEngine.ensureProvisionedHome(rootfs: File, user: String) {
+    try {
+        val home = File(rootfs, "home/$user")
+        if (!home.isDirectory) home.mkdirs()
+        val bashrc = File(home, ".bashrc")
+        if (!bashrc.isFile) {
+            bashrc.writeText(
+                """
+                # ~/.bashrc — OpenVM default (edit freely; OpenVM will not rewrite it)
+                case ${'$'}- in *i*) ;; *) return ;; esac
+                [ -f ~/.bash_aliases ] && . ~/.bash_aliases
+                """.trimIndent() + "\n"
+            )
+        }
+        val profile = File(home, ".profile")
+        if (!profile.isFile) {
+            profile.writeText(
+                """
+                # ~/.profile — OpenVM default
+                if [ -n "${'$'}BASH_VERSION" ] && [ -f "${'$'}HOME/.bashrc" ]; then
+                  . "${'$'}HOME/.bashrc"
+                fi
+                """.trimIndent() + "\n"
+            )
+        }
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "ensureProvisionedHome: ${e.message}")
+    }
 }
 
 /**
@@ -649,8 +943,15 @@ internal fun ContainerRestoreEngine.ensureNssFilesFirst(rootfs: File) {
     }
 }
 
-/** Remove managed uid0 guest aliases so getpwuid(0) is root again. */
-internal fun ContainerRestoreEngine.restorePasswdRootIdentity(rootfs: File) {
+/**
+ * Remove managed uid0 guest aliases so getpwuid(0) is root again.
+ *
+ * I-02: when [user] is given, also strips UNMANAGED duplicate alias lines
+ * (`user:x:0:0:…`) left by older builds — sudoer/restricted modes must never
+ * have a uid0 alias for the real account, or `su -l <user>` would silently
+ * stay root (requirement: no alias outside root mode).
+ */
+internal fun ContainerRestoreEngine.restorePasswdRootIdentity(rootfs: File, user: String? = null) {
     val passwd = File(rootfs, "etc/passwd")
     if (!passwd.isFile) return
     try {
@@ -670,6 +971,15 @@ internal fun ContainerRestoreEngine.restorePasswdRootIdentity(rootfs: File) {
                         continue
                     }
                 }
+                continue
+            }
+            // Also strip unmanaged uid0 duplicates for the session user (I-02):
+            // only exact-name matches; system accounts are never touched.
+            val parts = line.split(':')
+            val unmanagedAlias = user != null &&
+                parts.size >= 3 && parts[0] == user && parts[2] == "0"
+            if (unmanagedAlias) {
+                i++
                 continue
             }
             cleaned.add(line)
@@ -772,21 +1082,6 @@ fun ContainerRestoreEngine.syncContainerUsername(
     onLog: (String) -> Unit = {}
 ): String {
     val current = containerManager.getContainer(containerId)
-    val userType = current?.userType?.takeIf { ContainerConfig.isKnownUserType(it) }
-        ?: ContainerConfig.USER_TYPE_SUDO
-
-    // Root identity mode: the finalized config must present classic root —
-    // no username detection, no uid0 alias, proot -0 everywhere.
-    if (userType == ContainerConfig.USER_TYPE_ROOT) {
-        if (current != null && current.username != "root") {
-            containerManager.updateContainer(current.copy(username = "root"))
-            onLog("ℹ Guest user set to 'root' (config had '${current.username}')")
-            Log.i(ContainerRestoreEngine.TAG, "syncContainerUsername $containerId: root mode → root")
-        }
-        applySessionIdentity(rootfs, "root", onLog, userType = userType)
-        return "root"
-    }
-
     val detected = detectGuestUsername(rootfs)
     val configUser = current?.username?.trim().orEmpty()
 
@@ -803,7 +1098,7 @@ fun ContainerRestoreEngine.syncContainerUsername(
         Log.i(ContainerRestoreEngine.TAG, "syncContainerUsername $containerId: ${current.username} → $resolved (detected=$detected)")
     }
     // Always (re)install guest identity files so restore/install cannot leave root@ prompts.
-    applySessionIdentity(rootfs, resolved, onLog, userType = userType)
+    applySessionIdentity(rootfs, resolved, onLog)
     return resolved
 }
 

@@ -357,7 +357,7 @@ class Bootstrap(internal val context: Context) {
         selectedGuiMode = "x11"
         selectedSoftware = emptyList()
         selectedRegion = "Global"
-        selectedMirror = "http://deb.debian.org/debian"
+        selectedMirror = "https://deb.debian.org/debian"
         callback.onProgress("All defaults applied — proceeding to install...")
     }
 
@@ -377,7 +377,7 @@ class Bootstrap(internal val context: Context) {
         selectedGuiMode = "x11"
         selectedSoftware = listOf("chromium", "vlc", "geany", "neovim")
         selectedRegion = "Global"
-        selectedMirror = "http://deb.debian.org/debian"
+        selectedMirror = "https://deb.debian.org/debian"
         callback.onProgress("[Heavy] Full preset applied — proceeding to install...")
     }
 
@@ -388,6 +388,14 @@ class Bootstrap(internal val context: Context) {
      * New Container bottom-sheet wizard.
      */
     internal var containerPreset: ContainerConfig? = null
+        internal set
+
+    /**
+     * Catalog image already picked by the UI (New Container sheet). When set,
+     * the prebuilt install pipeline uses it directly instead of fetching the
+     * manifest a second time (GitHub rate limits the catalog endpoints).
+     */
+    internal var presetImage: ContainerImageCatalog.Image? = null
         internal set
 
     fun applyContainerPreset(config: ContainerConfig) {
@@ -419,9 +427,9 @@ class Bootstrap(internal val context: Context) {
         selectedGuiMode = FeatureGates.effectiveGuiMode(context, config.guiMode)
         selectedRegion = "Global"
         selectedMirror = when (selectedDistro) {
-            "debian" -> "http://deb.debian.org/debian"
-            "ubuntu" -> "http://ports.ubuntu.com/ubuntu-ports"
-            "kali" -> "http://http.kali.org/kali"
+            "debian" -> "https://deb.debian.org/debian"
+            "ubuntu" -> "https://ports.ubuntu.com/ubuntu-ports"
+            "kali" -> "https://http.kali.org/kali"
             "archlinux" -> ArchPacmanSecurity.DEFAULT_MIRROR_BASE
             "artix" -> ArchPacmanSecurity.ARTIX_DEFAULT_MIRROR_BASE
             "fedora" -> "https://mirrors.fedoraproject.org"
@@ -604,9 +612,38 @@ class Bootstrap(internal val context: Context) {
 
             val containerId = containerPreset?.id ?: "legacy"
 
+            // ── Retry hygiene ──────────────────────────────────────────────
+            // A previous failed attempt may leave a partial rootfs (hundreds of
+            // MB) and/or installFailed=true. Wipe the partial data so this
+            // attempt extracts into a clean slate; a fully extracted image
+            // (checkpoint FINALIZE + guest shell) is kept and only finalize
+            // re-runs (idempotent).
+            if (containerPreset != null) {
+                try {
+                    val manager = ContainerManager(context)
+                    val existing = manager.getContainer(containerId)
+                    val rootfsComplete =
+                        getCheckpoint(containerId).ordinal >= InstallPhase.FINALIZE.ordinal &&
+                        com.openvm.util.TarHardlinkSafeExtract.hasGuestShell(rootfsDir)
+                    val partialPresent = rootfsDir.exists() &&
+                        rootfsDir.listFiles()?.isNotEmpty() == true
+                    if (!rootfsComplete && (existing?.installFailed == true || partialPresent)) {
+                        callback.onProgress("Clearing partial install from previous attempt…")
+                        wipePartialRootfs(rootfsDir)
+                    }
+                    existing?.let { cfg ->
+                        if (cfg.installFailed) {
+                            manager.updateContainer(cfg.copy(installFailed = false))
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Retry cleanup: ${e.message}")
+                }
+            }
+
             // ── Default path: official prebuilt container image ──
             if (usePrebuiltImageInstall || !FeatureGates.legacyPackageInstallAllowed()) {
-                performPrebuiltImageInstall(callback, rootfsDir, containerId)
+                performPrebuiltImageInstall(callback, rootfsDir, containerId, presetImage)
                 return
             }
 
@@ -625,9 +662,35 @@ class Bootstrap(internal val context: Context) {
         val etc = File(rootfs, "etc")
         if (!etc.exists()) etc.mkdirs()
 
-        // 1. resolv.conf for internet access
+        // 1. resolv.conf for internet access.
+        // Do NOT overwrite a config that already carries a valid non-loopback
+        // nameserver (restored images may ship one the user configured).
         val resolvConf = File(etc, "resolv.conf")
-        resolvConf.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n")
+        val currentText = if (resolvConf.isFile) resolvConf.readText() else ""
+        val hasValidNameserver = currentText.lineSequence().any { line ->
+            val t = line.trim()
+            if (!t.startsWith("nameserver")) return@any false
+            val addr = t.removePrefix("nameserver").trim()
+            addr.isNotBlank() &&
+                !addr.startsWith("127.") &&
+                addr != "::1" &&
+                addr != "0.0.0.0"
+        }
+        if (!hasValidNameserver) {
+            val resolvers = try {
+                // Host loopback resolvers (netd proxies) are unreachable inside
+                // the PRoot guest — only real addresses are usable.
+                GuestDns.resolvers(context).filter { addr ->
+                    addr.isNotBlank() && !addr.startsWith("127.") && addr != "::1"
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "GuestDns.resolvers failed: ${e.message}")
+                emptyList()
+            }
+            // Last-resort fallback so installs never end up without DNS.
+            val servers = resolvers.ifEmpty { listOf("8.8.8.8", "1.1.1.1") }
+            resolvConf.writeText(servers.joinToString("") { "nameserver $it\n" })
+        }
 
         // 2. hosts for localhost resolution (CRITICAL for websockify on Ubuntu/Debian)
         val hosts = File(etc, "hosts")

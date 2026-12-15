@@ -2,13 +2,34 @@ package com.openvm.ui.screens
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.openvm.ContainerConfig
 import com.openvm.CrashReportCoordinator
 import com.openvm.MainViewModel
 import com.openvm.ui.components.AppConfirmDialog
 import com.openvm.ui.components.CrashRecoveryDialog
 import com.openvm.ui.components.InstallCompleteDialog
+import com.openvm.ui.theme.ErrorRed
 import com.openvm.ui.onboarding.DistroPackageTips
 
 /**
@@ -23,6 +44,10 @@ fun MainScreenOverlayDialogs(
     onLaunchGui: (ContainerConfig) -> Unit,
     onLaunchShell: (ContainerConfig) -> Unit,
     onViewLogs: (returnToContainerId: String?) -> Unit,
+    /** I-04: restart the install service for a failed container. */
+    onRetryInstall: (ContainerConfig) -> Unit = {},
+    /** I-04: delete the failed container (goes through confirm flow). */
+    onDeleteContainer: (ContainerConfig) -> Unit = {},
 ) {
     val confirm = viewModel.appConfirmRequest
     if (confirm != null) {
@@ -31,20 +56,50 @@ fun MainScreenOverlayDialogs(
 
     val installFail = viewModel.installFailedMessage
     if (installFail != null) {
-        AppConfirmDialog(
-            request = com.openvm.ui.components.AppConfirmRequest(
-                title = "Installation failed",
-                message = installFail,
-                confirmLabel = "View logs",
-                dismissLabel = "OK",
-                destructive = false,
-                onConfirm = {
-                    viewModel.installFailedMessage = null
-                    onViewLogs(null)
-                },
-                onDismiss = { viewModel.installFailedMessage = null },
-            ),
-            isDarkTheme = isDarkTheme,
+        // Resolve which container failed (contract: installFailed flag from the
+        // install pipeline; fall back to the only pending container).
+        val failedContainer = containerConfigs.firstOrNull { it.installFailed }
+            ?: containerConfigs.firstOrNull { !it.isInstalled }
+        val stageLabel = resolveInstallStage(installFail).label
+        InstallFailedDialog(
+            message = installFail,
+            stageLabel = stageLabel,
+            containerName = failedContainer?.name,
+            onRetry = {
+                viewModel.installFailedMessage = null
+                viewModel.installFailedStage = null
+                viewModel.installFailedContainerId = null
+                val target = failedContainer
+                if (target != null) {
+                    onRetryInstall(target)
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Could not find the failed environment — it may have been removed",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onViewLogs = {
+                viewModel.installFailedMessage = null
+                viewModel.installFailedStage = null
+                viewModel.installFailedContainerId = null
+                onViewLogs(null)
+            },
+            onDelete = {
+                viewModel.installFailedMessage = null
+                viewModel.installFailedStage = null
+                viewModel.installFailedContainerId = null
+                val target = failedContainer
+                if (target != null) {
+                    onDeleteContainer(target)
+                }
+            },
+            onDismiss = {
+                viewModel.installFailedMessage = null
+                viewModel.installFailedStage = null
+                viewModel.installFailedContainerId = null
+            }
         )
     }
 
@@ -125,4 +180,128 @@ fun MainScreenOverlayDialogs(
             )
         }
     }
+}
+
+/**
+ * Install failure dialog (I-04): shows the failing stage + error text and
+ * offers Retry (restarts the install service), View logs, and Delete
+ * container. Replaces the old OK-only variant.
+ */
+@Composable
+private fun InstallFailedDialog(
+    message: String,
+    stageLabel: String,
+    containerName: String?,
+    onRetry: () -> Unit,
+    onViewLogs: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "Installation failed",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Default
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Stage: $stageLabel",
+                    color = ErrorRed,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Default
+                )
+                if (containerName != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Environment: $containerName",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Default
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Default,
+                    lineHeight = 18.sp
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "Retry install",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Default
+                )
+            }
+        },
+        dismissButton = {
+            Column {
+                OutlinedButton(
+                    onClick = onViewLogs,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "View logs",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Default
+                    )
+                }
+                if (containerName != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = onDelete,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = ErrorRed
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Delete container",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Default
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Not now",
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Default,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    )
 }

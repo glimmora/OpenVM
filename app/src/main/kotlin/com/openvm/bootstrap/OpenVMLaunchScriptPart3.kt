@@ -409,7 +409,7 @@ OBTH
                 && command -v apt-get >/dev/null 2>&1; then
                 mkdir -p /var/lib/openvm 2>/dev/null || true
                 touch /var/lib/openvm/mate_gvfs_try_v1 2>/dev/null || true
-                nohup sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get install -y --no-install-recommends gvfs gvfs-backends gvfs-daemons mate-control-center 2>/dev/null; echo mate-gvfs-done' >/dev/null 2>&1 &
+                nohup sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update >>/var/log/openvm-setup.log 2>&1; apt-get install -y --no-install-recommends gvfs gvfs-backends gvfs-daemons mate-control-center >>/var/log/openvm-setup.log 2>&1; echo mate-gvfs-done >>/var/log/openvm-setup.log' >/dev/null 2>&1 &
                 echo "MATE: installing gvfs + mate-control-center in background (trash/wallpaper)"
             fi
             echo "MATE: trash dirs + Caja mime handlers ready (handler=${'$'}_caja_desk)"

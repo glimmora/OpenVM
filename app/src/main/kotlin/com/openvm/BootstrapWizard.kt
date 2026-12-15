@@ -243,9 +243,9 @@ internal fun Bootstrap.benchmarkMirrors(region: String): List<Bootstrap.Choice> 
 
     val sorted = results.sortedBy { it.second }
     val defaultMirror = when (selectedDistro) {
-        "ubuntu" -> "http://ports.ubuntu.com/ubuntu-ports"
-        "debian" -> "http://deb.debian.org/debian"
-        "kali" -> "http://http.kali.org/kali"
+        "ubuntu" -> "https://ports.ubuntu.com/ubuntu-ports"
+        "debian" -> "https://deb.debian.org/debian"
+        "kali" -> "https://http.kali.org/kali"
         "archlinux" -> ArchPacmanSecurity.DEFAULT_MIRROR_BASE
         else -> "https://dl-cdn.alpinelinux.org/alpine"
     }
@@ -264,25 +264,25 @@ internal fun Bootstrap.benchmarkMirrors(region: String): List<Bootstrap.Choice> 
 }
 
 private val UBUNTU_MIRRORS = listOf(
-    "http://ports.ubuntu.com/ubuntu-ports",
-    "http://mirrors.ustc.edu.cn/ubuntu-ports",
-    "http://mirror.nju.edu.cn/ubuntu-ports",
-    "http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports"
+    "https://ports.ubuntu.com/ubuntu-ports",
+    "https://mirrors.ustc.edu.cn/ubuntu-ports",
+    "https://mirror.nju.edu.cn/ubuntu-ports",
+    "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports"
 )
 
 private val DEBIAN_MIRRORS = listOf(
-    "http://deb.debian.org/debian",
-    "http://ftp.debian.org/debian",
-    "http://mirrors.ustc.edu.cn/debian",
-    "http://mirror.nju.edu.cn/debian"
+    "https://deb.debian.org/debian",
+    "https://ftp.debian.org/debian",
+    "https://mirrors.ustc.edu.cn/debian",
+    "https://mirror.nju.edu.cn/debian"
 )
 
 private val KALI_MIRRORS = listOf(
-    "http://http.kali.org/kali",
+    "https://http.kali.org/kali",
     "https://kali.download/kali",
-    "http://mirrors.ocf.berkeley.edu/kali",
-    "http://mirrors.ustc.edu.cn/kali",
-    "http://mirrors.tuna.tsinghua.edu.cn/kali"
+    "https://mirrors.ocf.berkeley.edu/kali",
+    "https://mirrors.ustc.edu.cn/kali",
+    "https://mirrors.tuna.tsinghua.edu.cn/kali"
 )
 
 private val ARCH_MIRRORS = ArchPacmanSecurity.WIZARD_MIRROR_BASES

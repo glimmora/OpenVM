@@ -27,8 +27,34 @@ data class ContainerConfig(
     //  USER_TYPE_ROOT - clean root identity, no username alias
     //  USER_TYPE_USER - restricted unprivileged session (proot -i uid:gid); no direct
     //                   package installs; `sudo` re-execs the command as fake-root
-    val userType: String = USER_TYPE_SUDO
+    val userType: String = USER_TYPE_SUDO,
+    // --- Provisioning / install-recovery fields (pipeline + account management) ---
+    // Set by SetupForegroundService when an install attempt fails; the UI turns this
+    // into an "Install failed — Retry" card state instead of a stuck 0% container.
+    val installFailed: Boolean = false,
+    // Name of the provisioned guest account (wizard default "openvm"); null until
+    // provisioning runs.
+    val defaultUser: String? = null,
+    // Guest hostname applied at provisioning time (from the wizard) when set.
+    val hostname: String? = null,
+    // Login shell chosen in the wizard for the provisioned guest account.
+    val defaultShell: String? = null,
+    // Mirrors the rootfs provisioning marker so restored backups keep their flags.
+    val accountProvisioned: Boolean = false,
+    // True when the root credential was synced with the user password (sudo/su path).
+    val rootPasswordSet: Boolean = false
 ) {
+    /**
+     * Alias used by the provisioning/identity helpers: maps the canonical
+     * [userType] onto the friendlier vocabulary of the account-management layer.
+     */
+    val identityMode: String
+        get() = when (userType) {
+            USER_TYPE_ROOT -> "root"
+            USER_TYPE_USER -> "restricted"
+            else -> "sudoer"
+        }
+
     /** Session runs as the restricted non-root user (proot -i uid:gid). */
     fun isUserMode(): Boolean = userType == USER_TYPE_USER
 
@@ -49,6 +75,12 @@ data class ContainerConfig(
             put("installRecommends", installRecommends)
             put("guiMode", guiMode)
             put("userType", userType)
+            put("installFailed", installFailed)
+            put("defaultUser", defaultUser ?: "")
+            put("hostname", hostname ?: "")
+            put("defaultShell", defaultShell ?: "")
+            put("accountProvisioned", accountProvisioned)
+            put("rootPasswordSet", rootPasswordSet)
         }
     }
 
@@ -56,6 +88,18 @@ data class ContainerConfig(
         const val USER_TYPE_SUDO = "sudo"
         const val USER_TYPE_ROOT = "root"
         const val USER_TYPE_USER = "user"
+
+        // Friendlier identity-mode vocabulary used by the provisioning/account layer.
+        const val IDENTITY_MODE_SUDOER = "sudoer"
+        const val IDENTITY_MODE_ROOT = "root"
+        const val IDENTITY_MODE_RESTRICTED = "restricted"
+
+        /** Maps the account-layer identity vocabulary onto the canonical [userType]. */
+        fun userTypeForIdentityMode(mode: String): String = when (mode) {
+            IDENTITY_MODE_ROOT -> USER_TYPE_ROOT
+            IDENTITY_MODE_RESTRICTED -> USER_TYPE_USER
+            else -> USER_TYPE_SUDO
+        }
 
         fun isKnownUserType(value: String?): Boolean =
             value == USER_TYPE_SUDO || value == USER_TYPE_ROOT || value == USER_TYPE_USER
@@ -78,7 +122,13 @@ data class ContainerConfig(
                 isInstalled = json.optBoolean("isInstalled", false),
                 installRecommends = json.optBoolean("installRecommends", false),
                 guiMode = json.optString("guiMode", "x11"),
-                userType = json.optString("userType", USER_TYPE_SUDO)
+                userType = json.optString("userType", USER_TYPE_SUDO),
+                installFailed = json.optBoolean("installFailed", false),
+                defaultUser = json.optString("defaultUser", "").ifBlank { null },
+                hostname = json.optString("hostname", "").ifBlank { null },
+                defaultShell = json.optString("defaultShell", "").ifBlank { null },
+                accountProvisioned = json.optBoolean("accountProvisioned", false),
+                rootPasswordSet = json.optBoolean("rootPasswordSet", false)
             )
         }
 

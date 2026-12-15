@@ -1144,6 +1144,20 @@ jobs:
               echo "::error::gate failed for $distro/$desktop: no guest shell (bin/sh)"; exit 1
             fi
 
+            # ---- (f2) runtime resolv.conf + hostname, before packaging: the app
+            # boots the rootfs WITHOUT systemd-resolved, so the image must ship
+            # public resolvers (a 127.0.0.53 stub would black-hole DNS on the
+            # device) and a stable hostname. rm -f first: a refresh can
+            # re-create /etc/resolv.conf as a symlink into the unmounted /run.
+            # Hard gate: never package a systemd-resolved stub. ----
+            sudo rm -f "$rootfs/etc/resolv.conf" "$rootfs/etc/hostname"
+            printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' \
+              | sudo tee "$rootfs/etc/resolv.conf" >/dev/null
+            echo openvm | sudo tee "$rootfs/etc/hostname" >/dev/null
+            if grep -q '127\.0\.0\.53' "$rootfs/etc/resolv.conf"; then
+              echo "::error::$distro/$desktop: resolv.conf still carries the systemd-resolved stub (127.0.0.53) — refusing to package"; exit 1
+            fi
+
             # ---- (g) tar: entries ./usr, ./bin, ./etc — the layout the app
             # extracts at the container root (no --strip-components).
             # --hard-dereference: Android toybox tar cannot link() hardlinks. ----

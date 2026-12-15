@@ -73,6 +73,11 @@ android {
 
     signingConfigs {
         create("release") {
+            // Deterministic APK signing schemes: v2 + v3 only. v1 (legacy JAR
+            // signing) is unnecessary for minSdk 26 and adds review noise.
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
             // Release signing resolution order:
             //   1. CI env-based signing (provided by GitHub Actions secrets — see
             //      .github/workflows/android-release.yml): OPENVM_KEYSTORE_FILE points at the

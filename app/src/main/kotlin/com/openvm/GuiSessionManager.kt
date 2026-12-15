@@ -52,7 +52,9 @@ class GuiSessionManager(
      */
     @Volatile internal var userRequestedTeardown = false
 
-    var isX11Started = false
+    // Cross-thread visibility: written by the :x11 process callbacks / recovery
+    // paths, polled by the X11LogTailer loop and the process probes.
+    @Volatile var isX11Started = false
         internal set
 
     fun resetSessionState() {

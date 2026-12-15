@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
+    <!-- Permissions intentionally minimal here: FOREGROUND_SERVICE and
+         POST_NOTIFICATIONS are already declared in the app module manifest and
+         are merged into the final APK — redeclaring them in this library module
+         was a harmless duplicate, removed for cleanliness. -->
 
     <application
         android:hardwareAccelerated="true"

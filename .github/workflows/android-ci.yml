@@ -1,6 +1,9 @@
 # Android CI — fast path: preinstalled runner SDK + gradle/actions caching, zero local builds required.
-# Pipeline: test (596 JVM/Robolectric unit tests + Android lint) -> build (:app & :display assembleDebug,
-# incl. CMake for display and app terminal.cpp) -> auto-fix (ktlint --format commit to main only).
+# Pipeline: test (596 JVM/Robolectric unit tests + Android lint) + native-engines (NDK r28c shim
+# build + prebuilt runtime deps: proot/loader, toybox, optional tawcroot/pulse/dbus/apk) run in
+# parallel -> build (:app & :display assembleDebug, incl. CMake for display and app terminal.cpp,
+# with the native engines staged into app/src/main/jniLibs + assets, then verify-apk-native gates the
+# REQUIRED engines inside the built APK) -> auto-fix (ktlint --format commit to main only).
 # The auto-fix commit uses [skip ci] and is pushed with GITHUB_TOKEN, so it can never re-trigger CI (no loops).
 name: "Android CI"
 
@@ -53,7 +56,12 @@ jobs:
           restore-keys: robolectric-
 
       - name: JVM unit tests
+        # ALLOW_EMPTY_JNILIBS: the native-engines artifact is only staged inside the
+        # build job — at this point jniLibs is empty, so the 16KB-page-size guard must
+        # not hard-fail here (verify-apk-native in the build job is the real gate).
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+        env:
+          ALLOW_EMPTY_JNILIBS: "1"
 
       - name: Android lint (abortOnError=false in app/build.gradle.kts, so warnings never fail CI)
         run: ./gradlew :app:lintDebug --stacktrace
@@ -66,10 +74,68 @@ jobs:
           path: app/build/reports/**
           if-no-files-found: ignore
 
+  # Native runtime engines are intentionally not committed (see README "Native runtime
+  # engines"). This job builds the in-repo C shims with the repo-pinned NDK (28.2.13676358 =
+  # ndkVersion in app/display build.gradle.kts) and fetches/derives the prebuilt engines,
+  # producing the exact tree the app expects:
+  #   out/native/jniLibs/arm64-v8a/*.so  (REQUIRED: libproot.so, libprootloader.so, libtoybox.so)
+  #   out/native/assets/**               (REQUIRED: 3 shim assets; OPTIONAL extras under their own dirs)
+  # The build job then stages this artifact into app/src/main/jniLibs + app/src/main/assets
+  # BEFORE assembleDebug, and scripts/verify-apk-native.sh fails the job if a REQUIRED engine
+  # is missing from the assembled APK. Contract (scripts by the native-deps workstream):
+  #   scripts/build-native-shims.sh --out out/native
+  #   scripts/fetch-native-deps.sh --out out/native --allow-missing   (optional deps may be absent)
+  #   scripts/build-tawcroot.sh --out out/native --allow-missing    (only when the script exists)
+  # The scripts are invoked via `bash` so the workflow does not depend on the +x bit.
+  native-engines:
+    name: "Native engines (NDK shims + prebuilt runtime deps)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "Install NDK 28.2.13676358 (repo-pinned ndkVersion; runner SDK has no NDK preinstalled)"
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "ndk;28.2.13676358" >/dev/null
+          NDK_HOME="$SDK/ndk/28.2.13676358"
+          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang" \
+            || { echo "::error::NDK 28.2.13676358 aarch64 clang not found at $NDK_HOME" >&2; exit 1; }
+          # Export both common NDK env names for the I-03 helper scripts.
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$NDK_HOME" >> "$GITHUB_ENV"
+
+      - name: "Build in-repo C shims (link_shim, uid_spoof, xbps_extract_shim)"
+        run: bash scripts/build-native-shims.sh --out out/native
+
+      - name: "Fetch prebuilt external engines (proot/loader, toybox, optional pulse/dbus/apk)"
+        run: bash scripts/fetch-native-deps.sh --out out/native --allow-missing
+
+      - name: "Build tawcroot (optional seccomp engine — skipped when the script is absent)"
+        run: |
+          set -euo pipefail
+          if [ -f scripts/build-tawcroot.sh ]; then
+            bash scripts/build-tawcroot.sh --out out/native --allow-missing
+          else
+            echo "::warning::scripts/build-tawcroot.sh not present — optional engine skipped."
+          fi
+
+      - name: Upload native engines artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-engines
+          path: out/native
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: "Debug build (:app + :display)"
     runs-on: ubuntu-latest
-    needs: [test]
+    needs: [test, native-engines]
     timeout-minutes: 20
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
@@ -86,8 +152,34 @@ jobs:
       - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
         uses: gradle/actions/setup-gradle@v4
 
+      - name: "Download native engines (from the native-engines job)"
+        uses: actions/download-artifact@v4
+        with:
+          name: native-engines
+          path: out/native
+
+      - name: "Stage native engines into the app source sets (before assemble)"
+        # jniLibs sourceSet + assets dir are gitignored (engines are never committed),
+        # so mkdir -p first; useLegacyPackaging=true is already set in app/build.gradle.kts.
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          cp -r out/native/jniLibs/arm64-v8a/. app/src/main/jniLibs/arm64-v8a/
+          cp -r out/native/assets/. app/src/main/assets/
+          echo "Staged jniLibs:"; ls -l app/src/main/jniLibs/arm64-v8a
+
       - name: Assemble debug (proves compileability incl. CMake display + terminal.cpp)
         run: ./gradlew :app:assembleDebug :display:assembleDebug --stacktrace
+
+      - name: "Verify REQUIRED native engines inside the APKs (missing = fail)"
+        # ABI splits are enabled for debug too (arm64-v8a + universal), so loop
+        # over every produced APK.
+        run: |
+          set -euo pipefail
+          for apk in app/build/outputs/apk/debug/*-debug.apk; do
+            echo "verify-apk-native: $apk"
+            bash scripts/verify-apk-native.sh "$apk"
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

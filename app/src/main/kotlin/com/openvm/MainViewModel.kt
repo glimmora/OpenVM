@@ -13,6 +13,18 @@ import com.openvm.ui.components.ContainerCardStats
 import com.openvm.ui.onboarding.DistroPackageTips
 import com.openvm.ui.screens.ChecklistItemState
 
+/**
+ * Sub-section of the Home tab (I-04 bottom bar keeps [Screen] intact and
+ * splits the old single Home into Overview + Environments).
+ */
+enum class HomeSection {
+    /** Status hero card + quick actions (default landing). */
+    OVERVIEW,
+
+    /** The full container-card grid (old Home content). */
+    ENVIRONMENTS
+}
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
@@ -76,10 +88,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var backupRestoreProgressState by mutableStateOf(0f)
     var backupRestoreMessageState by mutableStateOf("")
 
+    /** Which Home sub-section is visible when [currentScreen] is HOME. */
+    var homeSection by mutableStateOf(HomeSection.OVERVIEW)
+
     var showNewContainerWizardState by mutableStateOf(false)
     var showGlobalSettingsState by mutableStateOf(false)
     var globalSettingsSectionState by mutableStateOf<String?>(null)
     var showContainerSettingsForId by mutableStateOf<String?>(null)
+
+    /** Account management sheet (I-02 contract) for this container id. */
+    var showAccountSheetForId by mutableStateOf<String?>(null)
+
+    /** Diagnostics overlay (I-07 contract) for this container id. */
+    var showDiagnosticsForId by mutableStateOf<String?>(null)
 
     /** When set, leaving the logs screen re-opens this container's settings sheet. */
     var logsReturnToContainerId by mutableStateOf<String?>(null)
@@ -223,6 +244,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Install failure message shown as Compose confirm (OK only). */
     var installFailedMessage by mutableStateOf<String?>(null)
+
+    /** Install failure stage label (e.g. "Download") shown with [installFailedMessage]. */
+    var installFailedStage by mutableStateOf<String?>(null)
+
+    /** Container id whose install failed last (drives Retry / Delete actions). */
+    var installFailedContainerId by mutableStateOf<String?>(null)
 
     /**
      * When true, [MainScreen] peeks [CrashReportCoordinator] and shows Compose crash UI.

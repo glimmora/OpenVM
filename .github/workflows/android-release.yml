@@ -1,7 +1,12 @@
 # Android Release — automatic signed release APKs, split per ABI (arm64-v8a + universal).
 #
-# Fast path: preinstalled runner SDK + gradle/actions caching, single job, no local builds
-# required. Typical wall time ~10-15 min (R8 minify + CMake native display module dominate).
+# Fast path: preinstalled runner SDK + gradle/actions caching, no local builds required.
+# Jobs: `test` (unit-test gate) and `native-engines` (NDK r28c shims + prebuilt runtime deps)
+# run in parallel; `release` (needs: [test, native-engines]) stages the native engines into
+# the app source sets, runs the R8 build, verifies the REQUIRED engines inside every APK
+# and publishes. Typical release-job wall time ~10-15 min (R8 minify + CMake native display
+# module dominate); total pipeline stays in the same ballpark because test/native-engines
+# overlap with each other.
 #
 # ABI set rationale: OpenVM's prebuilt native engines (app/src/main/jniLibs) exist ONLY for
 # arm64-v8a, and the CMake-built parts (display module + app terminal.cpp) target arm64 too.
@@ -59,10 +64,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release:
-    name: "Signed release APKs (arm64-v8a + universal)"
+  # Unit-test gate, split out of the release job so the expensive R8 build never starts
+  # on a red suite. Same gate, same Robolectric cache key as android-ci.yml (both
+  # workflows share one ~/.m2 cache entry).
+  test:
+    name: "Unit-test gate (fail the release before wasting an R8 build)"
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
         uses: actions/checkout@v4
@@ -79,16 +87,90 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: "Cache Robolectric android-all jars (~/.m2, not covered by setup-gradle)"
-        # Same key as android-ci.yml so both workflows share one cache entry. The
-        # unit-test gate below boots Robolectric, which fetches the android-all
-        # jars from Maven Central at test runtime; with a warm cache the release
-        # pipeline no longer depends on Maven Central being reachable (a transient
-        # HttpURLConnection IOException there must not block production APKs).
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
+
+      - name: "Unit tests (:app:testDebugUnitTest)"
+        # ALLOW_EMPTY_JNILIBS: native engines are staged only in the release job;
+        # at this gate jniLibs is empty (see NativeElf16KbPageSizeTest).
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        env:
+          ALLOW_EMPTY_JNILIBS: "1"
+
+  # Native runtime engines for the release APKs. Same contract as the native-engines job
+  # in android-ci.yml (duplicated on purpose: workflow artifacts cannot be shared across
+  # workflows, and the release APKs must never ship without the REQUIRED engines):
+  #   out/native/jniLibs/arm64-v8a/*.so (REQUIRED: libproot.so, libprootloader.so, libtoybox.so)
+  #   out/native/assets/**               (REQUIRED: 3 shim assets; OPTIONAL extras alongside)
+  # scripts/verify-apk-native.sh then gates every assembled APK (see the release job).
+  # The scripts are invoked via `bash` so the workflow does not depend on the +x bit.
+  native-engines:
+    name: "Native engines (NDK shims + prebuilt runtime deps)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "Install NDK 28.2.13676358 (repo-pinned ndkVersion; runner SDK has no NDK preinstalled)"
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "ndk;28.2.13676358" >/dev/null
+          NDK_HOME="$SDK/ndk/28.2.13676358"
+          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang" \
+            || { echo "::error::NDK 28.2.13676358 aarch64 clang not found at $NDK_HOME" >&2; exit 1; }
+          # Export both common NDK env names for the helper scripts.
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$NDK_HOME" >> "$GITHUB_ENV"
+
+      - name: "Build in-repo C shims (link_shim, uid_spoof, xbps_extract_shim)"
+        run: bash scripts/build-native-shims.sh --out out/native
+
+      - name: "Fetch prebuilt external engines (proot/loader, toybox, optional pulse/dbus/apk)"
+        run: bash scripts/fetch-native-deps.sh --out out/native --allow-missing
+
+      - name: "Build tawcroot (optional seccomp engine — skipped when the script is absent)"
+        run: |
+          set -euo pipefail
+          if [ -f scripts/build-tawcroot.sh ]; then
+            bash scripts/build-tawcroot.sh --out out/native --allow-missing
+          else
+            echo "::warning::scripts/build-tawcroot.sh not present — optional engine skipped."
+          fi
+
+      - name: Upload native engines artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-engines
+          path: out/native
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: "Signed release APKs (arm64-v8a + universal)"
+    runs-on: ubuntu-latest
+    needs: [test, native-engines]
+    timeout-minutes: 60
+    steps:
+      - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
+        uses: gradle/actions/setup-gradle@v4
 
       - name: "Decode signing keystore"
         id: ks
@@ -123,8 +205,21 @@ jobs:
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "ref=$GITHUB_REF versionCode=$VERSION_CODE versionName=$VERSION_NAME"
 
-      - name: "Unit-test gate (fail the release before wasting an R8 build)"
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: "Download native engines (from the native-engines job)"
+        uses: actions/download-artifact@v4
+        with:
+          name: native-engines
+          path: out/native
+
+      - name: "Stage native engines into the app source sets (before assemble)"
+        # jniLibs sourceSet + assets dir are gitignored (engines are never committed),
+        # so mkdir -p first; useLegacyPackaging=true is already set in app/build.gradle.kts.
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          cp -r out/native/jniLibs/arm64-v8a/. app/src/main/jniLibs/arm64-v8a/
+          cp -r out/native/assets/. app/src/main/assets/
+          echo "Staged jniLibs:"; ls -l app/src/main/jniLibs/arm64-v8a
 
       - name: "Build release APKs (:app:assembleRelease, R8 + native display module)"
         # OPENVM_KEYSTORE_FILE is always exported: when the decoded file is absent (no signing
@@ -139,6 +234,22 @@ jobs:
           OPENVM_KEY_PASSWORD: ${{ secrets.OPENVM_KEY_PASSWORD }}
           OPENVM_VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: "Verify REQUIRED native engines inside the release APKs (missing = fail)"
+        # Runs before collect/publish so a stripped or mispackaged APK can never reach a
+        # release. ABI splits produce app-arm64-v8a-release.apk + app-universal-release.apk
+        # (same arm64-only lib set); loop over every produced APK.
+        run: |
+          set -euo pipefail
+          mapfile -t APK_PATHS < <(find app/build/outputs/apk -type f -name '*release*.apk' | sort -u)
+          if [ "${#APK_PATHS[@]}" -eq 0 ]; then
+            echo "::error::No release APKs found under app/build/outputs/apk" >&2
+            exit 1
+          fi
+          for apk in "${APK_PATHS[@]}"; do
+            echo "verify-apk-native: $apk"
+            bash scripts/verify-apk-native.sh "$apk"
+          done
 
       - name: "Collect + rename APKs (versionName = v* tag or 1.0.<commit count>)"
         id: apks

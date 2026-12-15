@@ -8,6 +8,9 @@ import java.io.FileOutputStream
 class ExtractionUtils(private val context: Context) {
     private val TAG = "ExtractionUtils"
 
+    /** Bounded stderr capture so a failed decompressor surfaces its root cause. */
+    private val stderrCapBytes = 8 * 1024
+
     // ✅ ANDROID 14+ FINAL SOLUTION:
     // ✅ BUNDLE TOYBOX AS PREBUILT NATIVE LIBRARY INSIDE APK
     // ✅ This is the ONLY method allowed. All other paths are blocked at kernel level.
@@ -66,17 +69,44 @@ class ExtractionUtils(private val context: Context) {
             val gunzip = arrayOf(getExecutableSymlink(), "gzip", "-dc", tarGzFile.absolutePath)
             val p = Runtime.getRuntime().exec(gunzip)
             FileOutputStream(tempTar).use { out -> p.inputStream.copyTo(out) }
-            // Drain stderr so we don't block
-            Thread {
+            // Capture stderr into a bounded buffer (never skip-drain silently)
+            // so a failed gzip explains WHY it failed — same pattern as the XZ path.
+            val gzipErr = StringBuilder()
+            val errThread = Thread {
                 try {
-                p.errorStream.use { it.skip(Long.MAX_VALUE) }
-            } catch (_: Exception) {}
-            }.start()
+                    p.errorStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            if (gzipErr.length < stderrCapBytes) {
+                                gzipErr.append(line).append('\n')
+                            }
+                            // keep consuming so the pipe never blocks
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "gzip -dc stderr capture ended: ${e.message}")
+                }
+            }.apply { start() }
             val code = p.waitFor()
+            try {
+                errThread.join(2000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
             if (code != 0 || !tempTar.isFile || tempTar.length() == 0L) {
-                // Fallback: toybox tar -xzf (may still fail on hardlinks)
-                Log.w(TAG, "gzip -dc failed (exit $code) — trying toybox tar -xz")
-                extractTarNative(tarGzFile, outputDir, xz = false, progressCallback)
+                val gzipStderr = gzipErr.toString().trim().ifBlank { "(no stderr output)" }
+                Log.w(TAG, "gzip -dc failed (exit $code): $gzipStderr — trying toybox tar -xz")
+                try {
+                    // Fallback: toybox tar -xzf (may still fail on hardlinks)
+                    extractTarNative(tarGzFile, outputDir, xz = false, progressCallback)
+                } catch (fallback: Exception) {
+                    // Surface the gzip root cause — the fallback failure alone
+                    // hides why decompression failed in the first place.
+                    throw Exception(
+                        "gzip -dc failed (exit $code): $gzipStderr " +
+                            "— toybox tar fallback failed: ${fallback.message}",
+                        fallback
+                    )
+                }
             } else {
                 extractTarHardlinkSafe(tempTar, outputDir, progressCallback)
             }
@@ -105,19 +135,32 @@ class ExtractionUtils(private val context: Context) {
             FileOutputStream(tempTar).use { out ->
                 decompressProcess.inputStream.copyTo(out)
             }
-            Thread {
+            // Capture stderr into the same bounded buffer the gzip path uses
+            // (the old skip-drain made the post-waitFor read below racy/empty).
+            val xzErr = StringBuilder()
+            val errThread = Thread {
                 try {
-                    decompressProcess.errorStream.use { it.skip(Long.MAX_VALUE) }
-                } catch (_: Exception) {}
-            }.start()
+                    decompressProcess.errorStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            if (xzErr.length < stderrCapBytes) {
+                                xzErr.append(line).append('\n')
+                            }
+                            // keep consuming so the pipe never blocks
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "xzcat stderr capture ended: ${e.message}")
+                }
+            }.apply { start() }
             decompressProcess.waitFor()
+            try {
+                errThread.join(2000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
 
             if (decompressProcess.exitValue() != 0 || !tempTar.isFile || tempTar.length() == 0L) {
-                val err = try {
-                    decompressProcess.errorStream.bufferedReader().readText()
-                } catch (_: Exception) {
-                    ""
-                }
+                val err = xzErr.toString().trim().ifBlank { "(no stderr output)" }
                 throw Exception("XZ decompress failed (exit ${decompressProcess.exitValue()}): $err")
             }
 
@@ -201,7 +244,9 @@ class ExtractionUtils(private val context: Context) {
                         if (count % 100 == 0) progressCallback?.invoke(count)
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "tar stdout progress read ended: ${e.message}")
+            }
         }.apply { start() }
         val errText = StringBuilder()
         val t2 = Thread {
@@ -209,7 +254,9 @@ class ExtractionUtils(private val context: Context) {
                 process.errorStream.bufferedReader().use { r ->
                     r.forEachLine { errText.append(it).append('\n') }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "tar stderr capture ended: ${e.message}")
+            }
         }.apply { start() }
         val exitCode = process.waitFor()
         t1.join(2000)

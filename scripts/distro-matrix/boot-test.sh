@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# OpenVM distro-matrix boot helper — in-guest checks for ONE rootfs image.
+#
+# Contract (called by .github/workflows/distro-matrix.yml for scope=boot|full,
+# AFTER the image tarball has been downloaded, sha256-verified, extracted into
+# <rootfs-dir> and /usr/bin/qemu-aarch64-static copied into the rootfs):
+#
+#   boot-test.sh <rootfs-dir> <distro-name> <log-dir>
+#
+#   <distro-name> = the `distro` field of the manifest.json entry (e.g.
+#   "archlinux"), used for the /etc/os-release ID assertion and for the
+#   package-manager family map.
+#
+# HARD failures (non-zero exit, fails the matrix job):
+#   - no guest shell found in the rootfs
+#   - the chroot does not execute at all (binfmt/qemu broken, image unpacked
+#     garbage — sha256 already guarantees content, so this means the image
+#     itself cannot boot a shell)
+#   - distro-ID mismatch between the manifest entry and /etc/os-release
+#   - persistence probe not readable back through the chroot
+#
+# SOFT results (exit code recorded in the log, job keeps running):
+#   - guest user tools unavailable → host-side /etc/passwd fallback
+#   - package-manager step (per-family map, `timeout 600`)
+#   - pm-not-applicable families (nixos/guix/slackware/openwrt/gentoo) are
+#     skipped with a note instead of run
+
+set -uo pipefail
+
+ROOTFS="${1:?usage: boot-test.sh <rootfs-dir> <distro> <log-dir>}"
+DISTRO="${2:?usage: boot-test.sh <rootfs-dir> <distro> <log-dir>}"
+LOGDIR="${3:?usage: boot-test.sh <rootfs-dir> <distro> <log-dir>}"
+mkdir -p "$LOGDIR"
+STEPS="$LOGDIR/steps.log"
+
+log()  { printf '%s\n' "$*" | tee -a "$STEPS"; }
+fail() { printf '::error::%s\n' "$*" >&2; log "FAIL $*"; exit 1; }
+
+# --- (0) log what the image ships, then install the harness resolver copy ---
+# (The image's own resolv.conf is part of its content; the harness must not
+#  depend on the runner's private DNS being embedded in shipped images.)
+if sudo test -e "$ROOTFS/etc/resolv.conf"; then
+  log "shipped /etc/resolv.conf: $(sudo cat "$ROOTFS/etc/resolv.conf" 2>/dev/null | tr '\n' ';')"
+else
+  log "shipped /etc/resolv.conf: (absent)"
+fi
+sudo rm -f "$ROOTFS/etc/resolv.conf"
+sudo cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf" \
+  || fail "could not install the harness resolv.conf into $ROOTFS"
+
+# --- (1) resolve a guest shell (usr-merged images keep sh under /usr/bin) ---
+GUEST_SH=""
+for p in /bin/sh /usr/bin/sh /bin/bash /usr/bin/bash /usr/bin/dash /bin/busybox; do
+  if sudo test -e "$ROOTFS$p"; then GUEST_SH="$p"; break; fi
+done
+[ -n "$GUEST_SH" ] || fail "no guest shell found in $ROOTFS"
+log "guest shell: $GUEST_SH"
+
+# _guest <seconds> '<command string>' — the actual chroot invocation.
+# `timeout` cannot wrap shell functions, so the wrapper is inlined here:
+# every guest run is bounded (pm 600 s, the quick probes 60-120 s) so a
+# wedged emulation cannot hang a matrix job until its 40-min timeout.
+_guest() {
+  local secs="$1"; shift
+  local -a cmd=(sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb chroot "$ROOTFS")
+  if [ "$GUEST_SH" = "/bin/busybox" ]; then
+    cmd+=(/bin/busybox sh -c "$1")
+  else
+    cmd+=("$GUEST_SH" -c "$1")
+  fi
+  if [ "$secs" -gt 0 ]; then
+    timeout "$secs" "${cmd[@]}"
+  else
+    "${cmd[@]}"
+  fi
+}
+guest()   { _guest 0 "$@"; }        # unbounded (host-side failure paths)
+guest_t() { local s="$1"; shift; _guest "$s" "$@"; }
+
+# --- (2) boot: the guest shell must execute and read /etc/os-release -------
+if guest_t 120 'cat /etc/os-release 2>/dev/null || echo "(no /etc/os-release)"' \
+     > "$LOGDIR/os-release.txt" 2>&1; then
+  log "chroot boot ok; /etc/os-release:"
+  sed 's/^/  | /' "$LOGDIR/os-release.txt" | tee -a "$STEPS"
+else
+  fail "chroot boot failed: guest shell $GUEST_SH did not execute (binfmt/qemu or image broken)"
+fi
+
+# --- (3) assert the distro ID matches the manifest entry -------------------
+# expected os-release ID token per manifest distro name; families whose ID
+# differs from the catalog name get an explicit map entry (arch, opensuse,
+# nixos). Unmapped distros are skipped with a note, not failed.
+expected_id=""
+case "$DISTRO" in
+  debian)                     expected_id="debian" ;;
+  ubuntu)                     expected_id="ubuntu" ;;
+  kali)                       expected_id="kali" ;;
+  alpine)                     expected_id="alpine" ;;
+  archlinux)                  expected_id="arch" ;;
+  manjaro)                    expected_id="manjaro" ;;
+  artix)                      expected_id="artix" ;;
+  fedora)                     expected_id="fedora" ;;
+  opensuse|opensuse-tumbleweed) expected_id="opensuse" ;;
+  rocky)                      expected_id="rocky" ;;
+  void)                       expected_id="void" ;;
+  nixos|nixos-full)           expected_id="nixos" ;;
+  *) log "id-assert-skipped (no ID map entry for distro '$DISTRO')" ;;
+esac
+if [ -n "$expected_id" ]; then
+  if grep -Eq "^(ID|ID_LIKE)=.*\b${expected_id}\b" "$LOGDIR/os-release.txt"; then
+    log "distro id assert ok: os-release matches '$expected_id'"
+  elif grep -q '^(no /etc/os-release)' "$LOGDIR/os-release.txt"; then
+    log "id-assert-skipped (image ships no /etc/os-release)"
+  else
+    fail "distro id mismatch: manifest distro '$DISTRO' expects '$expected_id' but os-release says: $(grep -E '^(ID|ID_LIKE)=' "$LOGDIR/os-release.txt" | tr '\n' ' ')"
+  fi
+fi
+
+# --- (4) create the citest user (guest tools, host-side /etc/passwd fallback)
+# NixOS/Guix containers ship no useradd/adduser in the guest — for them (and
+# any other sparse image) the user is created host-side; the hard gate is the
+# probe read-back below, not the creation mechanism.
+if guest_t 120 'useradd -m -u 1234 citest 2>/dev/null || adduser -D -u 1234 citest' \
+     > "$LOGDIR/useradd.log" 2>&1; then
+  log "guest user creation ok (useradd/adduser)"
+else
+  log "guest user tools unavailable (rc=$?) — host-side /etc/passwd fallback"
+  sudo mkdir -p "$ROOTFS/home/citest"
+  if ! sudo grep -q '^citest:' "$ROOTFS/etc/passwd" 2>/dev/null; then
+    printf 'citest:x:1234:1234:CI test user:/home/citest:/bin/sh\n' \
+      | sudo tee -a "$ROOTFS/etc/passwd" >/dev/null
+  fi
+  if ! sudo grep -q '^citest:' "$ROOTFS/etc/group" 2>/dev/null; then
+    printf 'citest:x:1234:\n' | sudo tee -a "$ROOTFS/etc/group" >/dev/null
+  fi
+fi
+
+# --- (5) persistence probe: write host-side, read back through the chroot ---
+PROBE="openvm-matrix-probe:${DISTRO}"
+sudo mkdir -p "$ROOTFS/home/citest"
+printf '%s\n' "$PROBE" | sudo tee "$ROOTFS/home/citest/probe.txt" >/dev/null
+sudo chown -R 1234:1234 "$ROOTFS/home/citest" 2>/dev/null \
+  || sudo chown 1234 "$ROOTFS/home/citest/probe.txt" 2>/dev/null || true
+BACK="$(guest_t 60 'cat /home/citest/probe.txt' 2>&1)" \
+  || fail "probe read-back failed: chroot could not read /home/citest/probe.txt"
+[ "$BACK" = "$PROBE" ] \
+  || fail "probe mismatch: wrote '$PROBE' but chroot read back '$BACK'"
+log "persistence probe ok: chroot read back '$PROBE'"
+
+# --- (6) package-manager step (per-family map, `timeout 600`, soft result) --
+# Non-fatal by design: repo reachability/keys vary per distro and are not part
+# of image integrity. The exit code is recorded in steps.log and the full
+# output in pm.log (both end up in the dm-<image> artifact).
+PM_CMD=""
+case "$DISTRO" in
+  debian|ubuntu|kali|pardus|deepin|trisquel|parrot|devuan|openkylin|aosc|alt)
+    PM_CMD="apt-get update && apt-get install -y file" ;;
+  alpine|chimera|adelie|wolfi)
+    PM_CMD="apk update && apk add file" ;;
+  archlinux|manjaro|artix)
+    PM_CMD="pacman -Sy --noconfirm tree" ;;
+  fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos)
+    PM_CMD="dnf -y install tree || microdnf -y install tree || tdnf -y install tree" ;;
+  photon)            PM_CMD="tdnf -y install tree || dnf -y install tree" ;;
+  azurelinux)        PM_CMD="tdnf -y install tree || dnf -y install tree" ;;
+  opensuse|opensuse-tumbleweed)
+    PM_CMD="zypper -n install tree" ;;
+  void)              PM_CMD="xbps-install -Sy tree" ;;
+  nixos|nixos-full|guix|slackware|openwrt|gentoo)
+    log "pm-not-applicable: $DISTRO (immutable store / no usable pm in the container)" ;;
+  *)                 log "pm-not-applicable: unknown distro family '$DISTRO'" ;;
+esac
+if [ -n "$PM_CMD" ]; then
+  if guest_t 600 "$PM_CMD" > "$LOGDIR/pm.log" 2>&1; then
+    log "package manager ok: $PM_CMD"
+  else
+    rc=$?
+    log "package manager FAILED (exit $rc, non-fatal): $PM_CMD"
+    printf '::warning::%s: package-manager step exited %s (see pm.log in the dm artifact)\n' \
+      "$DISTRO" "$rc" >&2
+  fi
+fi
+
+log "boot test complete for $DISTRO (rootfs=$ROOTFS)"
+exit 0

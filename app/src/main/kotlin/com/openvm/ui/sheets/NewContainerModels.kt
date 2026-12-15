@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import com.openvm.R
 import com.openvm.ContainerConfig
 import com.openvm.ContainerImageCatalog
+import com.openvm.InstallCardProgress
 import com.openvm.ui.theme.*
 
 internal data class DistroOption(
@@ -372,4 +373,159 @@ internal sealed class CatalogUiState {
     data object Loading : CatalogUiState()
     data class Ready(val manifest: ContainerImageCatalog.Manifest) : CatalogUiState()
     data class Error(val message: String) : CatalogUiState()
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// 4-step wizard support (I-04): variant metadata, account validation,
+// identity modes and review math.
+// ══════════════════════════════════════════════════════════════════════
+
+/** One selectable image variant (manifest `desktop` entry) for a distro. */
+internal data class VariantOption(
+    /** App DE id ("none" for minimal, "xfce4", "mate", …). */
+    val id: String,
+    /** Human label shown on the chip ("Minimal", "XFCE", …). */
+    val label: String,
+    /** Short honest description under the label. */
+    val desc: String,
+    /** Download size label from the manifest (null when unknown). */
+    val sizeLabel: String?,
+    /** True when the manifest actually publishes this variant. */
+    val available: Boolean,
+    /** True for the wizard's recommended desktop pick. */
+    val recommended: Boolean = false
+)
+
+/** Human label for a desktop/variant id consistent with the chips. */
+internal fun variantLabelFor(desktopId: String): String = when (desktopId) {
+    "none" -> "Minimal"
+    "xfce4", "xfce" -> "XFCE"
+    "mate" -> "MATE"
+    "lxqt" -> "LXQt"
+    "kde" -> "KDE Plasma"
+    "ubuntu-de" -> "Ubuntu Desktop"
+    "hyprland" -> "Hyprland"
+    else -> desktopId.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+}
+
+internal fun variantDescFor(desktopId: String): String = when (desktopId) {
+    "none" -> "Terminal only · no desktop"
+    "xfce4" -> "Light desktop · best on phones"
+    "mate" -> "Classic desktop"
+    "lxqt" -> "Lightweight Qt desktop"
+    "kde" -> "Feature-rich desktop"
+    else -> "Desktop environment image"
+}
+
+/**
+ * Variant chips for a distro: one per manifest `desktop` entry plus the
+ * legacy static list (shown disabled when unpublished). Minimal sorts
+ * first; the recommended desktop gets a badge.
+ */
+internal fun variantOptionsForCatalog(
+    manifest: ContainerImageCatalog.Manifest?,
+    distroId: String
+): List<VariantOption> {
+    val byDesktop = mutableMapOf<String, Long>()
+    if (manifest != null) {
+        for (image in ContainerImageCatalog.imagesForDevice(manifest)) {
+            if (image.normalizedDistro != ContainerImageCatalog.normalizeDistro(distroId)) continue
+            val key = image.normalizedDesktop.ifBlank { "none" }
+            val size = image.sizeBytes
+            if (size > 0 && (byDesktop[key] == null || size < byDesktop.getValue(key))) {
+                byDesktop[key] = size
+            } else if (size <= 0 && key !in byDesktop) {
+                byDesktop[key] = 0L
+            }
+        }
+    }
+    val order = listOf("none", "xfce4", "mate", "lxqt", "kde", "ubuntu-de", "hyprland")
+    val ids = (byDesktop.keys + (desktops.map { it.id } + "none"))
+        .distinct()
+        .sortedBy { id -> order.indexOf(id).let { if (it >= 0) it else order.size } }
+    val recommendedId = ids.firstOrNull { it != "none" && it == "xfce4" }
+        ?: ids.firstOrNull { it != "none" }
+    return ids.map { id ->
+        val size = byDesktop[id]
+        VariantOption(
+            id = id,
+            label = variantLabelFor(id),
+            desc = variantDescFor(id),
+            sizeLabel = size?.takeIf { it > 0 }?.let { bytes ->
+                InstallCardProgress.formatDownloadSize(bytes, 0L)
+            },
+            available = size != null,
+            recommended = id == recommendedId
+        )
+    }
+}
+
+/** Identity modes for the account step (honest descriptions). */
+internal enum class IdentityMode(val id: String) {
+    Regular("regular"),
+    Root("root"),
+    Restricted("restricted");
+
+    companion object {
+        fun fromId(id: String?): IdentityMode =
+            entries.firstOrNull { it.id == id } ?: Regular
+    }
+}
+
+internal fun identityTitle(mode: IdentityMode): String = when (mode) {
+    IdentityMode.Regular -> "Regular user with sudo (recommended)"
+    IdentityMode.Root -> "Root session"
+    IdentityMode.Restricted -> "Restricted user (no sudo)"
+}
+
+internal fun identityDescription(mode: IdentityMode): String = when (mode) {
+    IdentityMode.Regular ->
+        "Creates a normal user with sudo. Good default for desktops and app installs."
+    IdentityMode.Root ->
+        "Starts sessions as root (uid 0 inside PRoot). Easiest for admins, but every " +
+            "command runs with full container privileges."
+    IdentityMode.Restricted ->
+        "Creates a user without sudo. Least container privilege, but package installs " +
+            "and system tweaks will not work from this account."
+}
+
+/** Honest note under the identity picker (same for every mode). */
+internal const val IDENTITY_PROOT_NOTE =
+    "Note: privileges here are emulated by PRoot inside the Android app sandbox — " +
+        "they separate users inside the container only, not kernel-level isolation. " +
+        "Android still sandboxes the whole app."
+
+/** Shells offered in the account step. */
+internal val SHELL_CHOICES = listOf("/bin/bash", "/bin/sh", "/bin/zsh")
+
+/** Default wizard username (old builds used "OpenVM"). */
+internal const val DEFAULT_WIZARD_USERNAME = "openvm"
+
+/** Max username length enforced by the wizard. */
+internal const val USERNAME_MAX_LENGTH = 32
+
+/**
+ * Linux username rule used by the account step: starts with a lowercase
+ * letter or underscore, then lowercase letters, digits, `_` or `-`.
+ */
+internal fun isValidLinuxUsername(value: String): Boolean {
+    if (value.isEmpty() || value.length > USERNAME_MAX_LENGTH) return false
+    if (!value[0].isLowerCase() && value[0] != '_') return false
+    return value.all { it.isLowerCase() || it.isDigit() || it == '_' || it == '-' }
+}
+
+/** Live username error or null while valid/empty. */
+internal fun usernameValidationError(value: String): String? = when {
+    value.isEmpty() -> null
+    value.length > USERNAME_MAX_LENGTH -> "Max $USERNAME_MAX_LENGTH characters"
+    value[0].isDigit() -> "Must start with a letter or _"
+    else -> if (isValidLinuxUsername(value)) null else "Only a–z, 0-9, _ and - allowed"
+}
+
+/** Basic hostname rule: letters/digits/hyphen, must start/end alphanumeric. */
+internal fun isValidHostname(value: String): Boolean {
+    if (value.isEmpty()) return true // optional field
+    if (value.length > 63) return false
+    if (!value[0].isLetterOrDigit() || !value.last().isLetterOrDigit()) return false
+    return value.all { it.isLetterOrDigit() || it == '-' }
 }

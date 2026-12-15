@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- WifiLock keeps the Wi-Fi radio up during long installs (SetupForegroundService) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Active-network DNS servers (ConnectivityManager LinkProperties.dnsServers) seed
+         the guest /etc/resolv.conf so first-boot package-manager traffic works on the
+         device's real network (captive portals, carrier DNS, private DNS fallbacks). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Foreground services: dataSync = bootstrap/backup/restore, specialUse = session
          keep-alive + embedded X server (see service declarations below) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

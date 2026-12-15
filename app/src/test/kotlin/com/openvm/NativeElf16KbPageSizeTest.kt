@@ -10,6 +10,15 @@ import java.nio.ByteOrder
 /**
  * Android 15+ requires 64-bit JNI .so LOAD segments with ELF p_align
  * of at least 16 KB. This scans the arm64 prebuilts that ship.
+ *
+ * CI contract (see scripts/fetch-native-deps.sh / app/src/main/cpp/CMakeLists.txt):
+ *  - an EMPTY jniLibs dir is a broken CI state: fail unless ALLOW_EMPTY_JNILIBS=1
+ *    (escape hatch for local forks that build without the native pipeline);
+ *  - when jniLibs is populated, the REQUIRED engines MUST be there:
+ *    libproot.so, libprootloader.so, libtoybox.so
+ *    (libtalloc.so.2 ships next to them but does not match the *.so filter);
+ *  - OPTIONAL engines (libtawcroot.so, libpulseaudio_exec.so, libdbus-1.so,
+ *    libapk.so, ...) are NOT asserted — the app degrades them gracefully.
  */
 class NativeElf16KbPageSizeTest {
 
@@ -18,18 +27,34 @@ class NativeElf16KbPageSizeTest {
         val dir = jniLibsArm64()
         val sos = dir.listFiles { f -> f.isFile && f.name.endsWith(".so") }?.sortedBy { it.name }
         if (sos.isNullOrEmpty()) {
+            val allowEmpty = System.getenv("ALLOW_EMPTY_JNILIBS") == "1"
+            assertTrue(
+                "jniLibs/arm64-v8a has no .so files — the CI native pipeline " +
+                    "(scripts/build-native-shims.sh + scripts/fetch-native-deps.sh + " +
+                    "CMake ExternalProject proot) did not run. " +
+                    "Set ALLOW_EMPTY_JNILIBS=1 to bypass for local fork builds.",
+                allowEmpty,
+            )
             return
         }
+
+        // REQUIRED engines must be packaged whenever jniLibs is populated.
+        val required = listOf("libproot.so", "libprootloader.so", "libtoybox.so")
+        val present = sos.map { it.name }.toSet()
+        val missingRequired = required.filterNot { it in present }
+        assertTrue(
+            "REQUIRED native engines missing from jniLibs/arm64-v8a: $missingRequired " +
+                "(libtawcroot.so and other extras are optional)",
+            missingRequired.isEmpty(),
+        )
+
         val unaligned = mutableListOf<String>()
-        var sawTawcroot = false
         for (so in sos) {
-            if (so.name == "libtawcroot.so") sawTawcroot = true
             val aligns = loadAligns(so) ?: continue
             if (aligns.any { it < PAGE_16K }) {
                 unaligned += "${so.name} align=${aligns.joinToString { "0x${it.toString(16)}" }}"
             }
         }
-        assertTrue("libtawcroot.so must be packaged", sawTawcroot)
         assertFalse(
             "libproroot*.so must not ship (removed engine)",
             sos.any { it.name == "libproroot.so" || it.name.startsWith("libproroot-") },
@@ -38,6 +63,23 @@ class NativeElf16KbPageSizeTest {
             "64-bit JNI libs must be 16 KB ELF aligned:\n${unaligned.joinToString("\n")}",
             unaligned.isEmpty(),
         )
+    }
+
+    /** No-op guard: optional engines are never required (documented contract). */
+    @Test
+    fun optionalEnginesAreNotRequired() {
+        val required = setOf("libproot.so", "libprootloader.so", "libtoybox.so")
+        val optional = setOf(
+            "libtawcroot.so",
+            "libpulseaudio_exec.so",
+            "libdbus-1.so",
+            "libapk.so",
+        )
+        // The sets must stay disjoint — an engine is either REQUIRED (CI gate
+        // scripts/verify-apk-native.sh hard-fails without it) or OPTIONAL
+        // (app degrades gracefully without it), never both.
+        assertTrue(required.intersect(optional).isEmpty())
+        assertTrue(required.isNotEmpty() && optional.isNotEmpty())
     }
 
     private fun jniLibsArm64(): File {

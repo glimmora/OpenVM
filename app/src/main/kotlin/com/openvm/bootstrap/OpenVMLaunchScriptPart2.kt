@@ -567,10 +567,10 @@ PACLIENT
             # One-shot background install so the *next* boot has instant image wallpaper
             if [ -f /var/lib/openvm/need_feh ] || ! command -v feh >/dev/null 2>&1; then
                 if command -v pacman >/dev/null 2>&1; then
-                    nohup sh -c 'pacman -S --noconfirm --needed feh >/dev/null 2>&1 && rm -f /var/lib/openvm/need_feh && echo feh-installed' >/dev/null 2>&1 &
+                    nohup sh -c 'pacman -Sy --noconfirm --needed feh >>/var/log/openvm-setup.log 2>&1 && rm -f /var/lib/openvm/need_feh && echo feh-installed >>/var/log/openvm-setup.log' >/dev/null 2>&1 &
                     echo "Wallpaper: installing feh in background (next boot will be instant)"
                 elif command -v apt-get >/dev/null 2>&1; then
-                    nohup sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get install -y --no-install-recommends feh >/dev/null 2>&1 && rm -f /var/lib/openvm/need_feh && echo feh-installed' >/dev/null 2>&1 &
+                    nohup sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update >>/var/log/openvm-setup.log 2>&1; apt-get install -y --no-install-recommends feh >>/var/log/openvm-setup.log 2>&1 && rm -f /var/lib/openvm/need_feh && echo feh-installed >>/var/log/openvm-setup.log' >/dev/null 2>&1 &
                     echo "Wallpaper: installing feh in background (next boot will be instant)"
                 fi
             fi

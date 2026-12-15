@@ -391,6 +391,13 @@ fun ContainerRestoreEngine.prepareArchAfterRestore(rootfs: File, onLog: (String)
 }
 
 /**
+ * Wipe a (possibly partial) rootfs directory: failed-install cleanup and retry
+ * both start from a clean slate. Uses the AssertionError-safe recursive delete
+ * from [ContainerManager] (Kotlin's deleteRecursively can kill the process).
+ */
+fun wipePartialRootfs(rootfsDir: File): Boolean = ContainerManager.safeDeleteRecursively(rootfsDir)
+
+/**
  * Wipe [rootfsDir] and extract a OpenVM backup .tar.gz into it.
  * Same flags as Settings restore (no --strip-components).
  *
@@ -427,7 +434,9 @@ fun ContainerRestoreEngine.extractBackupIntoRootfs(
     } catch (_: Exception) {
         -1L
     }
-    if (usable in 1 until targetSize) {
+    // usable == 0 must fail (used to pass the `in 1 until …` check);
+    // -1 means "unknown" and does not block a restore that always worked.
+    if (usable >= 0 && usable < targetSize) {
         val needMb = targetSize / (1024 * 1024)
         val haveMb = usable / (1024 * 1024)
         throw Exception("Not enough free storage to restore. Need ~${needMb} MB, have ${haveMb} MB.")
@@ -435,7 +444,7 @@ fun ContainerRestoreEngine.extractBackupIntoRootfs(
 
     if (rootfsDir.exists()) {
         onProgress(0f, "Preparing container storage…")
-        rootfsDir.deleteRecursively()
+        wipePartialRootfs(rootfsDir)
     }
     // Parent + rootfs must be host-writable before native tar mkdir
     rootfsDir.parentFile?.mkdirs()
@@ -552,8 +561,10 @@ fun ContainerRestoreEngine.extractBackupIntoRootfs(
         throw Exception("Install aborted")
     }
 
-    // tar exit 1 = warnings only (often OK for exclude / hardlink edge cases)
-    if (exitCode != 0 && exitCode != 1) {
+    // Strict extraction: any non-zero tar exit fails the install. Exit 1 used
+    // to be accepted as "warnings only" and left silently half-installed
+    // containers behind; the service now cleans up + flags them for retry.
+    if (exitCode != 0) {
         throw Exception("Install extract failed (exit $exitCode): ${logOutput.takeLast(500)}")
     }
 

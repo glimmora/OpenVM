@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# fetch-native-deps.sh — stage the prebuilt (REQUIRED) + optional native runtime
+# pieces for the arm64 APK.
+#
+# CI contract (called as):  bash scripts/fetch-native-deps.sh --out out/native --allow-missing
+#   env: ANDROID_NDK_HOME or ANDROID_NDK (NDK 28.x, host linux x86_64) — needed
+#        for the REQUIRED toybox source build below.
+#
+#   REQUIRED (missing => exit 1, even with --allow-missing):
+#     <out>/jniLibs/arm64-v8a/libtoybox.so   host-side busybox-style toolbox
+#   OPTIONAL (missing => warning only; with --allow-missing a fetch error is
+#   skipped gracefully, without it an optional fetch error is fatal):
+#     <out>/jniLibs/arm64-v8a/libpulseaudio_exec.so   Termux pulseaudio 17 daemon
+#     <out>/jniLibs/arm64-v8a/libprotocol-native.so    PulseAudio native protocol lib
+#     <out>/jniLibs/arm64-v8a/libpulsecommon-*.so      PulseAudio common helpers
+#     <out>/jniLibs/arm64-v8a/libdbus-1.so             D-Bus client lib (PA dep)
+#     <out>/assets/module-native-protocol-tcp.so      PA TCP module (guest audio)
+#     <out>/assets/module-aaudio-sink.so              PA Android sink module
+#
+# Everything below is PINNED (version + sha256) — no "latest release" lookups
+# at run time; bump pins deliberately. Verified against upstream on 2026-12-09.
+#
+#   • toybox:  REQUIRED — delegated to scripts/build-toybox.sh, which pins
+#     landley/toybox tag 0.8.15 (commit a57b091d05ec366dcd4dd737784c03761cb6a4b1)
+#     and extends toybox's android_miniconfig with the xzcat applet the app's
+#     .tar.xz restore path needs (ExtractionUtils). termux-main has NO toybox
+#     package (verified in the aarch64 Packages index), hence the source build.
+#   • pulseaudio 17.0-5 / dbus 1.16.6: pinned Termux aarch64 .debs (16 KB
+#     aligned, extracted with ar(1)+tar(1)).
+#   • apk-tools: NOT packaged in termux-main and no other pinned binary source
+#     exists => always SKIP + warning (TawcrootAlpineSupport degrades
+#     gracefully when libapk.so is absent).
+set -euo pipefail
+
+SCRIPT_NAME="$(basename "$0")"
+log()  { echo "[$SCRIPT_NAME] $*"; }
+warn() { echo "[$SCRIPT_NAME] WARNING: $*" >&2; }
+die()  { echo "[$SCRIPT_NAME] ERROR: $*" >&2; exit 1; }
+
+usage() {
+    cat <<EOF
+Usage: bash scripts/$SCRIPT_NAME --out <dir> [--allow-missing]
+
+  --out <dir>        output root (CI uses: --out out/native)
+  --allow-missing    tolerate fetch/build errors for OPTIONAL components
+                     (the REQUIRED toybox is never optional)
+EOF
+}
+
+# ── pins ─────────────────────────────────────────────────────────────────────
+# toybox is built by scripts/build-toybox.sh (pin lives there);
+# this script only stages the optional Termux .debs pinned below.
+
+PULSE_VERSION="17.0-5"   # Termux pulseaudio 17 (matches HostPulseAudioServer.kt)
+PULSE_DEB_URL="https://packages.termux.dev/apt/termux-main/pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb"
+PULSE_DEB_SHA256="4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8c8"
+
+DBUS_VERSION="1.16.6"
+DBUS_DEB_URL="https://packages.termux.dev/apt/termux-main/pool/main/d/dbus/dbus_1.16.6_aarch64.deb"
+DBUS_DEB_SHA256="7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b"
+
+# ── args ─────────────────────────────────────────────────────────────────────
+OUT=""
+ALLOW_MISSING=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out)   [ $# -ge 2 ] || die "--out needs a value"; OUT="$2"; shift 2 ;;
+        --out=*) OUT="${1#--out=}"; shift ;;
+        --allow-missing) ALLOW_MISSING=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown argument: $1 (see --help)" ;;
+    esac
+done
+[ -n "$OUT" ] || { usage >&2; die "--out is required"; }
+
+JNILIBS="$OUT/jniLibs/arm64-v8a"
+ASSETS="$OUT/assets"
+mkdir -p "$JNILIBS" "$ASSETS"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Optional fetch failure policy: skip (or die in strict mode).
+optional_fail() {
+    if [ "$ALLOW_MISSING" = "1" ]; then
+        warn "$* — SKIP (--allow-missing)"
+        return 0
+    fi
+    die "$* (run with --allow-missing to downgrade this to a warning)"
+}
+
+# ── NDK (only via the two documented env vars) ───────────────────────────────
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK:-}}"
+[ -n "$NDK" ] || die "neither ANDROID_NDK_HOME nor ANDROID_NDK is set (needed for the REQUIRED toybox build)"
+[ -d "$NDK" ] || die "NDK dir not found: $NDK"
+PREBUILT="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+[ -d "$PREBUILT" ] || die "expected NDK toolchain dir not found: $PREBUILT"
+
+WORK="$(mktemp -d)"
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT
+
+# download <dest> <url> [<url>...]  — try URLs in order, fail hard.
+download() {
+    local dest="$1"; shift
+    local url
+    for url in "$@"; do
+        log "download: $url"
+        if curl -fsSL --retry 3 --retry-delay 2 --max-time 300 -o "$dest" "$url"; then
+            return 0
+        fi
+        warn "download failed: $url"
+    done
+    return 1
+}
+
+sha_ok() {
+    local file="$1" want="$2" got
+    got="$(sha256sum "$file" | awk '{print $1}')"
+    [ "$got" = "$want" ]
+}
+
+extract_deb() {
+    # extract_deb <deb> <dest-dir>
+    local deb="$1" dir="$2" data_member
+    mkdir -p "$dir/ardir"
+    ( cd "$dir/ardir" && ar x "$deb" )
+    data_member="$( (cd "$dir/ardir" && ls data.tar.* | head -1) )"
+    [ -n "$data_member" ] || { warn "no data.tar.* in $deb"; return 1; }
+    tar -xaf "$dir/ardir/$data_member" -C "$dir"
+    rm -rf "$dir/ardir"
+}
+
+# Print the minimum PT_LOAD p_align of an ELF as a decimal number.
+# Handles both readelf Align spellings ("0x4000" and "2**14"); empty if none.
+# The `|| true` inside the braces matters: readelf(1) exits non-zero on a
+# non-ELF input, and with set -e/pipefail an unchecked failure would abort
+# the whole script instead of being reported.
+elf_min_load_align() {
+    { readelf -lW "$1" 2>/dev/null || true; } | awk '
+        function hx(s,  i, c, d, n) {
+            s = tolower(substr(s, 3)); n = 0
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (c >= "0" && c <= "9") d = c + 0
+                else                       d = index("abcdef", c) + 9
+                n = n * 16 + d
+            }
+            return n
+        }
+        $1 == "LOAD" {
+            v = $NF
+            if (v ~ /^0[xX]/)      { v = hx(v) }
+            else if (v ~ /^2\*\*/) { v = 2 ^ (substr(v, 4) + 0) }
+            else if (v !~ /^[0-9]+$/) { next }
+            if (m == "" || v + 0 < m) m = v + 0
+        }
+        END { if (m != "") print m }'
+}
+
+# Optional-component alignment report (informational only — the REQUIRED
+# toybox gate lives in scripts/build-toybox.sh, the APK gate in
+# scripts/verify-apk-native.sh).
+report_align() {
+    command -v readelf >/dev/null 2>&1 || return 0
+    local align; align="$(elf_min_load_align "$1")"
+    [ -n "$align" ] || return 0
+    if [ "$align" -lt 16384 ]; then
+        warn "  $(basename "$1"): LOAD p_align=$align < 16384 (informational, optional component)"
+    else
+        log "  $(basename "$1"): LOAD p_align=$align (>= 16 KB)"
+    fi
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# REQUIRED: libtoybox.so — delegated to scripts/build-toybox.sh, the
+# repo's pinned toybox builder (landley/toybox tag 0.8.15, android_miniconfig
+# + the xzcat applet the app needs, NDK cross-build, own 16 KB gate).
+# ════════════════════════════════════════════════════════════════════════════
+build_toybox() {
+    local delegate="$REPO/scripts/build-toybox.sh"
+    [ -f "$delegate" ] || die "toybox: scripts/build-toybox.sh not found in this repo (REQUIRED)"
+    log "toybox (REQUIRED) — delegating to ${delegate#"$REPO"/}"
+    # The delegate fails hard on its own (commit pin, applet config, build,
+    # 16 KB alignment) — exactly the REQUIRED semantics we need here.
+    if ! bash "$delegate" --ndk "$NDK" --out "$JNILIBS" --api 34; then
+        die "toybox: scripts/build-toybox.sh failed (REQUIRED)"
+    fi
+    local dst="$JNILIBS/libtoybox.so"
+    [ -f "$dst" ] || die "toybox: delegate finished but $dst was not produced (REQUIRED)"
+    if command -v file >/dev/null 2>&1; then
+        local desc; desc="$(file -b "$dst")"
+        case "$desc" in
+            *"aarch64"*) log "toybox: $desc" ;;
+            *) die "toybox: not an aarch64 ELF: $desc" ;;
+        esac
+    fi
+    log "toybox: staged $dst ($(stat -c %s "$dst") bytes)"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+# OPTIONAL: Termux pulseaudio 17 (daemon + modules) and D-Bus, from pinned .debs.
+# ════════════════════════════════════════════════════════════════════════════
+fetch_pulseaudio() {
+    log "pulseaudio ${PULSE_VERSION} (optional)"
+    local deb="$WORK/pulseaudio.deb" ext="$WORK/pulse"
+    if ! download "$deb" "$PULSE_DEB_URL"; then
+        optional_fail "pulseaudio: deb download failed"; return 0
+    fi
+    if ! sha_ok "$deb" "$PULSE_DEB_SHA256"; then
+        optional_fail "pulseaudio: sha256 mismatch"; return 0
+    fi
+    if ! extract_deb "$deb" "$ext"; then
+        optional_fail "pulseaudio: deb extract failed"; return 0
+    fi
+    local prefix="$ext/data/data/com.termux/files/usr"
+    local f
+
+    # Explicit mapping (must match HostPulseAudioServer.kt expectations).
+    f="$prefix/bin/pulseaudio"
+    if [ -f "$f" ]; then
+        cp -f "$f" "$JNILIBS/libpulseaudio_exec.so" && chmod 755 "$JNILIBS/libpulseaudio_exec.so"
+        report_align "$JNILIBS/libpulseaudio_exec.so"
+        log "  + jniLibs/arm64-v8a/libpulseaudio_exec.so"
+    else
+        warn "  pulseaudio daemon binary not found in deb (mapping uncertain)"
+    fi
+    f="$prefix/lib/libprotocol-native.so"
+    if [ -f "$f" ]; then
+        cp -f "$f" "$JNILIBS/libprotocol-native.so"
+        log "  + jniLibs/arm64-v8a/libprotocol-native.so"
+    else
+        warn "  libprotocol-native.so not found in deb"
+    fi
+    for f in "$prefix"/lib/libpulsecommon-*.so; do
+        [ -f "$f" ] || continue
+        cp -f "$f" "$JNILIBS/"
+        log "  + jniLibs/arm64-v8a/$(basename "$f")"
+    done
+    f="$prefix/lib/pulseaudio/modules/module-native-protocol-tcp.so"
+    if [ -f "$f" ]; then
+        cp -f "$f" "$ASSETS/module-native-protocol-tcp.so"
+        log "  + assets/module-native-protocol-tcp.so"
+    else
+        warn "  module-native-protocol-tcp.so not found in deb"
+    fi
+    f="$prefix/lib/pulseaudio/modules/module-aaudio-sink.so"
+    if [ -f "$f" ]; then
+        cp -f "$f" "$ASSETS/module-aaudio-sink.so"
+        log "  + assets/module-aaudio-sink.so"
+    else
+        warn "  module-aaudio-sink.so not found in deb"
+    fi
+    warn "pulseaudio runtime deps NOT staged (libc++, libsndfile, libsoxr, speexdsp, libltdl, libandroid-*): host PulseAudio may not start; the app degrades audio gracefully (HostPulseAudioServer.startDaemon -> false)"
+}
+
+fetch_dbus() {
+    log "dbus ${DBUS_VERSION} (optional)"
+    local deb="$WORK/dbus.deb" ext="$WORK/dbus"
+    if ! download "$deb" "$DBUS_DEB_URL"; then
+        optional_fail "dbus: deb download failed"; return 0
+    fi
+    if ! sha_ok "$deb" "$DBUS_DEB_SHA256"; then
+        optional_fail "dbus: sha256 mismatch"; return 0
+    fi
+    if ! extract_deb "$deb" "$ext"; then
+        optional_fail "dbus: deb extract failed"; return 0
+    fi
+    local f="$ext/data/data/com.termux/files/usr/lib/libdbus-1.so"
+    if [ -f "$f" ]; then
+        cp -f "$f" "$JNILIBS/libdbus-1.so"
+        report_align "$JNILIBS/libdbus-1.so"
+        log "  + jniLibs/arm64-v8a/libdbus-1.so"
+    else
+        warn "  libdbus-1.so not found in deb (mapping uncertain)"
+    fi
+    warn "libdbus-1 runtime dep libexpat.so NOT staged (needed only if the host PulseAudio daemon ever reaches D-Bus)"
+}
+
+fetch_apk_tools() {
+    # termux-main does not package apk-tools (verified against the aarch64
+    # Packages index; only apkeep/apksigner/apktool exist, which are unrelated).
+    # TawcrootAlpineSupport stages nativeLibraryDir/libapk.so for Alpine
+    # guests but already logs a warning and degrades when it is absent.
+    warn "apk-tools: no pinned binary source available (not in termux-main) — SKIP; Alpine guests fall back to TawcrootAlpineSupport's in-guest apk"
+}
+
+build_toybox
+fetch_pulseaudio
+fetch_dbus
+fetch_apk_tools
+
+# ── summary ──────────────────────────────────────────────────────────────────
+log "── summary ──────────────────────────────────────────────────────"
+log "jniLibs/arm64-v8a:"
+( cd "$JNILIBS" && ls -la . | sed 's/^/  /' ) || true
+log "assets:"
+( cd "$ASSETS" && ls -la . | sed 's/^/  /' ) || true
+[ -f "$JNILIBS/libtoybox.so" ] || die "REQUIRED libtoybox.so missing after run"
+log "REQUIRED libtoybox.so present — OK"
+log "note: libtawcroot.so (optional engine) is provided by scripts/build-tawcroot.sh, not by this script"
+log "done"

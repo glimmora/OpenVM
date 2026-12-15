@@ -8,8 +8,16 @@ import android.text.SpannableStringBuilder
 import android.util.Log
 import android.view.View
 import android.widget.TextView
+import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
 import com.openvm.ui.screens.TerminalTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class TerminalController(
@@ -32,6 +40,33 @@ class TerminalController(
     private val resizeScheduler = TerminalResizeScheduler()
     private val resizeHandler = Handler(Looper.getMainLooper())
     private val applyResizeRunnable = Runnable { applySettledGridResize() }
+
+    /**
+     * Session spawning (I-02): the heavy preparation — PRoot helper staging,
+     * guest-identity provisioning (forks proot: useradd/chpasswd), libhybris / apk
+     * staging, appearance parsing — is file+process IO that used to run on the
+     * main thread. It now runs on Dispatchers.IO; only session construction and
+     * UI/tab work happen on the main dispatcher, in submission order.
+     */
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Serializes full spawn cycles so rapid taps keep click order == tab order. */
+    private val spawnMutex = Mutex()
+
+    /**
+     * Everything [addNewTerminalSessionAt] needs, computed on Dispatchers.IO.
+     * Fields mirror the values the old synchronous implementation produced.
+     */
+    private class SessionPlan(
+        val containerId: String?,
+        val proot: String,
+        val args: Array<String>,
+        val env: Array<String>,
+        val appearance: GuestTerminalAppearance.Resolved,
+        val username: String,
+        val homeDir: String,
+        val workDir: String
+    )
 
     fun startTerminalProcess() {
         if (terminalSessions.isEmpty()) {
@@ -81,15 +116,60 @@ class TerminalController(
         val sourceDir = sourceSession.currentDir
         val sourceTheme = viewDelegate.getSessionThemes()[sourceSession.id]
 
-        addNewTerminalSessionAt(sourceDir)
-
-        val newSession = terminalSessions.lastOrNull()
-        if (newSession != null && sourceTheme != null) {
-            viewDelegate.getSessionThemes()[newSession.id] = sourceTheme
-        }
+        // Spawning is async (I-02), so the duplicated theme travels through the
+        // spawn cycle itself instead of racing a lastOrNull() read.
+        addNewTerminalSessionAtInternal(sourceDir, sourceTheme)
     }
 
     fun addNewTerminalSessionAt(startDir: String) {
+        addNewTerminalSessionAtInternal(startDir, null)
+    }
+
+    private fun addNewTerminalSessionAtInternal(startDir: String, duplicateTheme: String?) {
+        // I-02: preparation is heavy file/process IO (proot helper staging,
+        // guest account provisioning, appearance parsing) and now runs on
+        // Dispatchers.IO; spawning is serialized so rapid taps keep click
+        // order == tab order and session numbering stays consistent.
+        sessionScope.launch {
+            spawnMutex.withLock {
+                val plan = withContext(Dispatchers.IO) {
+                    try {
+                        prepareSessionPlan(startDir)
+                    } catch (t: Throwable) {
+                        Log.e("TerminalController", "session prepare failed", t)
+                        null
+                    }
+                }
+                if (plan == null) {
+                    try {
+                        Toast.makeText(
+                            context,
+                            "Terminal prepare failed — see logcat tag 'TerminalController'",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (_: Throwable) {
+                    }
+                } else {
+                    spawnSessionFromPlan(plan, duplicateTheme)
+                }
+            }
+        }
+    }
+
+    /**
+     * Heavy preparation for one terminal session — runs on Dispatchers.IO.
+     *
+     * Identity modes (I-02) are PRoot credential EMULATION, never kernel
+     * isolation (Android runs the whole app under one UID with NO_NEW_PRIVS):
+     *  - root      : `proot -0` fake-root shell (legacy behavior).
+     *  - sudoer    : `proot -0` then exec `su -l <user>` so the session drops
+     *                (emulated) credentials to the real account; the sudo shim
+     *                v2 elevates back via su.
+     *  - restricted: `proot -i <uid>:<gid>` and NO sudo shim — package managers
+     *                refuse on their own. tawcroot has no -i option, so restricted
+     *                is only partially emulated on that runtime (logged).
+     */
+    private fun prepareSessionPlan(startDir: String): SessionPlan {
         val filesDirStr = context.filesDir.absolutePath
         val runtime = ProotBinary.resolve(context, ProotBinary.Purpose.TERMINAL)
         val proot = runtime.launcherPath
@@ -123,12 +203,6 @@ class TerminalController(
         val hostShmDir = File(context.filesDir, "container_shm").apply { if (!exists()) mkdirs() }
 
         val container = containerId?.let { containerManager.getContainer(it) }
-        // Session identity mode picked at environment creation:
-        //  - sudo (default): fake-root terminal + cosmetic username + no-op sudo
-        //  - root: classic root shell, no uid0 alias
-        //  - user: proot -i uid:gid, least privilege (sudo re-execs fake-root)
-        val userType = container?.userType?.takeIf { ContainerConfig.isKnownUserType(it) }
-            ?: ContainerConfig.USER_TYPE_SUDO
         val restoreEngine = ContainerRestoreEngine(context)
         val rootfsFile = File(rootfs)
         // Prefer real /home + passwd over a stale "root" config so new installs
@@ -143,32 +217,52 @@ class TerminalController(
                 ?: container?.username?.takeIf { it.isNotBlank() }
                 ?: "OpenVM"
         }
-        val homeDir = if (username == "root") "/root" else "/home/$username"
-        val workDir = if (startDir.isNotBlank()) startDir else homeDir
-        // Restricted-user sessions run under proot -i uid:gid so getuid() is the
-        // real guest user. Sudo/root modes stay fake-root (proot -0).
-        val sessionUidGid = if (userType == ContainerConfig.USER_TYPE_USER && !runtime.useTawcroot) {
-            restoreEngine.detectGuestUidGid(rootfsFile, username)
-        } else {
-            null
-        }
-        val identityArgs = ProotRunner.prootIdentityArgs(userType, sessionUidGid)
-        if (userType == ContainerConfig.USER_TYPE_USER && runtime.useTawcroot) {
-            Log.w("TerminalController", "tawcroot has no -i support: restricted-user session stays fake-root")
-        }
 
-        val isHardwareAccel = bootstrap?.wantsHardwareGpuDrivers() ?: false
+        // Requested identity mode BEFORE provisioning: until a real uid>=1000
+        // account exists, sudoer/restricted degrade to legacy root behavior.
+        val modeBeforeProvision = GuestAccountManager.effectiveIdentityModeFor(context, container)
 
-        // Ensure guest sudo wrapper + durable session identity (whoami/PS1) exist.
-        // The wrapper is identity-aware: user mode installs the sudo re-exec,
-        // sudo/root modes keep the no-op pass-through shim.
+        // Ensure guest sudo shim + durable session identity (whoami/PS1) exist.
+        // Nested host libproot.so cannot be exec'd from inside the guest on Android.
+        // applySessionIdentity provisions the real account (idempotent, marker
+        // file), so sudoer/restricted become usable on this very session.
         try {
             restoreEngine.installProotHelpers(rootfsFile)
-            restoreEngine.applySessionIdentity(rootfsFile, username, userType = userType)
+            restoreEngine.applySessionIdentity(
+                rootfsFile, username, identityMode = modeBeforeProvision
+            )
             ArchPacmanSecurity.applySecureMirrorlist(rootfsFile)
         } catch (e: Exception) {
             android.util.Log.w("TerminalController", "installProotHelpers/identity: ${e.message}")
         }
+
+        // Re-read the config: provisioning may have just persisted
+        // defaultUser/accountProvisioned. If the effective mode improved
+        // (root-degrade → sudoer/restricted), re-apply the identity files so
+        // the filesystem layout matches the argv built below.
+        val refreshed = containerId?.let { containerManager.getContainer(it) }
+        val effectiveMode = GuestAccountManager.effectiveIdentityModeFor(context, refreshed)
+        if (effectiveMode != modeBeforeProvision) {
+            try {
+                restoreEngine.applySessionIdentity(
+                    rootfsFile, username, identityMode = effectiveMode
+                )
+            } catch (e: Exception) {
+                Log.w("TerminalController", "identity re-apply: ${e.message}")
+            }
+        }
+
+        // Session user per mode: root sessions keep the resolved guest name
+        // (uid0 alias); sudoer/restricted target the real provisioned account.
+        val sessionUser = when (effectiveMode) {
+            ContainerConfig.IDENTITY_MODE_ROOT -> username
+            else -> refreshed?.defaultUser?.trim()?.takeIf { it.isNotEmpty() && it != "root" }
+                ?: username
+        }
+        val homeDir = if (sessionUser == "root") "/root" else "/home/$sessionUser"
+        val workDir = if (startDir.isNotBlank()) startDir else homeDir
+
+        val isHardwareAccel = bootstrap?.wantsHardwareGpuDrivers() ?: false
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val appThemeId = prefs.getString("terminal_theme", "default") ?: "default"
@@ -181,7 +275,7 @@ class TerminalController(
         )
         val appearance = GuestTerminalAppearance.resolve(
             rootfs = rootfsFile,
-            username = username,
+            username = sessionUser,
             prefs = prefs,
             appScheme = appScheme
         )
@@ -192,6 +286,29 @@ class TerminalController(
         fun b(path: String) = ProotBinary.bindSpec(path, hostGuest)
         val shellBin = GuestTerminalAppearance.resolveShellBinary(rootfsFile, appearance.shell)
         val shellArgs = appearance.shell.loginArgs
+
+        // Guest argv per identity mode (I-02).
+        val guestArgv: List<String> = when (effectiveMode) {
+            ContainerConfig.IDENTITY_MODE_SUDOER -> {
+                val suArgv = resolveGuestSuArgv(rootfsFile, sessionUser)
+                if (suArgv != null) {
+                    suArgv
+                } else {
+                    Log.w(
+                        "TerminalController",
+                        "sudoer mode: no su binary in guest — launching root shell fallback"
+                    )
+                    listOf(shellBin) + shellArgs
+                }
+            }
+            else -> listOf(shellBin) + shellArgs // root & restricted: user shell directly
+        }
+        if (effectiveMode == ContainerConfig.IDENTITY_MODE_RESTRICTED && runtime.useTawcroot) {
+            Log.w(
+                "TerminalController",
+                "restricted mode: tawcroot has no -i identity option — uid emulation is partial"
+            )
+        }
 
         val configuredGpuDriverMode = bootstrap?.getConfiguredGpuDriverMode(rootfsFile) ?: "auto"
         val resolvedGpuDriverMode = bootstrap?.resolveGpuDriverModeForRootfs(rootfsFile, configuredGpuDriverMode)
@@ -212,14 +329,6 @@ class TerminalController(
                 .toTypedArray()
         }
         val hostRuntimeEnv = ProotBinary.hostEnvPairs(context, runtime)
-        // Host proot binary the guest sudo re-exec wrapper should re-exec.
-        // tawcroot sessions must point at the classic libproot.so because the
-        // wrapper speaks the classic proot CLI.
-        val guestProotBin = if (runtime.useTawcroot) {
-            ProotBinary.classic(context).launcherPath
-        } else {
-            proot
-        }
         // Guest-safe session vars (no Android host LD_LIBRARY_PATH).
         // Do not set PS1 here — bashrc / starship / oh-my own the prompt (same as xfce4-terminal).
         val guestEnvPairs = arrayOf(
@@ -227,13 +336,9 @@ class TerminalController(
             "MESA_DEBUG=silent",
             "PROOT_L_MT=1",
             "HOME=$homeDir",
-            "USER=$username",
-            "LOGNAME=$username",
-            "OPENVM_USERNAME=$username",
-            // Host paths for the guest sudo re-exec wrapper (restricted-user mode).
-            "${ProotRunner.ENV_PROOT_ROOTFS}=$rootfs",
-            "${ProotRunner.ENV_PROOT_BIN}=$guestProotBin",
-            "${ProotRunner.ENV_HOST_TMP}=${hostTmpDir.absolutePath}",
+            "USER=$sessionUser",
+            "LOGNAME=$sessionUser",
+            "OPENVM_USERNAME=$sessionUser",
             "PWD=$workDir",
             "TMPDIR=/tmp",
             "PATH=${ContainerRestoreEngine.buildGuestPath(rootfsFile, homeDir)}",
@@ -282,28 +387,36 @@ class TerminalController(
             a.addAll(guestEnvPairs)
             a.add("OPENVM_RUNTIME=tawcroot")
             a.addAll(
-                ProotBinary.withGuestWorkingDir(workDir, listOf(shellBin) + shellArgs)
+                ProotBinary.withGuestWorkingDir(workDir, guestArgv)
             )
             // Host process env only: static tawcroot needs nothing special.
             a.toTypedArray() to arrayOf("TMPDIR=${context.cacheDir.absolutePath}")
         } else {
             val a = mutableListOf("--link2symlink")
-            // Identity: -i uid:gid for restricted-user mode, -0 otherwise
-            // (same position/order as ProotRunner.prootCommand).
-            a.addAll(identityArgs)
+            // Identity (I-02): PRoot credential emulation per mode.
+            when (effectiveMode) {
+                ContainerConfig.IDENTITY_MODE_RESTRICTED -> {
+                    // Emulated uid:gid of the real account; no sudo shim is
+                    // installed in this mode so package managers refuse on their own.
+                    val (uid, gid) = restoreEngine.detectGuestUidGid(rootfsFile, sessionUser)
+                        ?: (1000 to 1000)
+                    a.add("-i")
+                    a.add("$uid:$gid")
+                }
+                else -> a.add("-0") // root + sudoer start as emulated root
+            }
             a.add("-r")
             a.add(rootfs)
-            // Core binds in prootCommand order: /dev, /proc, /sys, /tmp, /dev/shm.
-            listOf(
-                b("/dev"),
-                b("/proc"),
-                b("/sys"),
-                "${hostTmpDir.absolutePath}:/tmp",
-                "${hostShmDir.absolutePath}:/dev/shm"
-            ).forEach { spec ->
-                a.add("-b")
-                a.add(spec)
-            }
+            a.add("-b")
+            a.add(b("/dev"))
+            a.add("-b")
+            a.add(b("/proc"))
+            a.add("-b")
+            a.add(b("/sys"))
+            a.add("-b")
+            a.add("${hostTmpDir.absolutePath}:/tmp")
+            a.add("-b")
+            a.add("${hostShmDir.absolutePath}:/dev/shm")
             LinuxIsolation.phoneStorageBindSpec(context)?.let { spec ->
                 a.add("-b")
                 a.add(spec)
@@ -327,11 +440,47 @@ class TerminalController(
             }
             a.add("-w")
             a.add(workDir)
-            a.add(shellBin)
-            a.addAll(shellArgs)
+            a.addAll(guestArgv)
             a.toTypedArray() to arrayOf(*hostRuntimeEnv, *guestEnvPairs)
         }
 
+        return SessionPlan(
+            containerId = containerId,
+            proot = proot,
+            args = args,
+            env = env,
+            appearance = appearance,
+            username = sessionUser,
+            homeDir = homeDir,
+            workDir = workDir
+        )
+    }
+
+    /**
+     * Resolve a usable `su` argv for sudoer sessions: /bin/su or /usr/bin/su
+     * (real ELFs on glibc distros), else busybox su (Alpine's /bin/su may be a
+     * guest-absolute symlink the host cannot follow, but /bin/busybox is a real
+     * file). Returns null when the guest has no su at all (the caller then
+     * falls back to the legacy root shell).
+     */
+    private fun resolveGuestSuArgv(rootfs: File, user: String): List<String>? {
+        val candidates = listOf(
+            "bin/su" to listOf("/bin/su"),
+            "usr/bin/su" to listOf("/usr/bin/su"),
+            "bin/busybox" to listOf("/bin/busybox", "su"),
+            "usr/bin/busybox" to listOf("/usr/bin/busybox", "su")
+        )
+        for ((rel, argv) in candidates) {
+            val f = File(rootfs, rel)
+            if (f.isFile || java.nio.file.Files.exists(f.toPath())) {
+                return argv + listOf("-l", user)
+            }
+        }
+        return null
+    }
+
+    /** Construct the session on the main thread and wire it into tabs/UI. */
+    private fun spawnSessionFromPlan(plan: SessionPlan, duplicateTheme: String?) {
         val nextSessionNum = terminalSessions.size + 1
         val sessionId = "session_${System.currentTimeMillis()}"
         val sessionTitle = "Tab $nextSessionNum"
@@ -339,19 +488,19 @@ class TerminalController(
         val session = TerminalSession(
             id = sessionId,
             title = sessionTitle,
-            prootPath = proot,
-            args = args,
-            env = env,
+            prootPath = plan.proot,
+            args = plan.args,
+            env = plan.env,
             terminalBridge = terminalBridge,
-            currentDir = workDir
+            currentDir = plan.workDir
         )
-        session.appearance = appearance
-        session.emulator.applyColorScheme(appearance.scheme)
-        session.emulator.cursorShape = appearance.cursorShape
+        session.appearance = plan.appearance
+        session.emulator.applyColorScheme(plan.appearance.scheme)
+        session.emulator.cursorShape = plan.appearance.cursorShape
         Log.i(
             "TerminalController",
-            "session appearance: matchGui=${appearance.matchedGui} shell=${appearance.shell} " +
-                "font=${appearance.fontFile?.name} rc=${appearance.terminalRcPath}"
+            "session appearance: matchGui=${plan.appearance.matchedGui} shell=${plan.appearance.shell} " +
+                "font=${plan.appearance.fontFile?.name} rc=${plan.appearance.terminalRcPath}"
         )
 
         val tvTerminalOutput = viewDelegate.getTerminalOutputView()
@@ -376,9 +525,22 @@ class TerminalController(
             }
         }
 
+        // I-09 contract: TerminalSession writes a readable failure banner into
+        // the emulator and fires this hook ~1.8 s later (main thread). Close the
+        // dead tab, refresh tab list/notification and surface the reason — a
+        // failed spawn used to leave a silent, empty tab behind.
+        session.onSpawnFailed = {
+            handleSpawnFailed(session, plan.containerId)
+        }
+
         terminalSessionManager.addSession(session)
+        // Duplicated-tab theme (see duplicateTerminalSession) — applied before
+        // start() so the first render already uses the source tab's look.
+        if (duplicateTheme != null) {
+            viewDelegate.getSessionThemes()[session.id] = duplicateTheme
+        }
         session.start()
-        containerId?.let { viewDelegate.updateSessionNotification(it, 0) }
+        plan.containerId?.let { viewDelegate.updateSessionNotification(it, 0) }
 
         if (terminalSessions.size == 1) {
             viewDelegate.acquireWakeLock()
@@ -389,6 +551,35 @@ class TerminalController(
         tabLayoutTerminal.addTab(tab)
         tab.select()
         updateTerminalUi()
+    }
+
+    /** Tear down a session whose process failed to spawn (I-09 onSpawnFailed hook). */
+    private fun handleSpawnFailed(session: TerminalSession, containerId: String?) {
+        val index = terminalSessions.indexOf(session)
+        if (index >= 0) {
+            viewDelegate.getTabLayoutTerminal().removeTabAt(index)
+            terminalSessionManager.removeSessionAt(index)
+        }
+        try {
+            session.close()
+        } catch (_: Throwable) {
+        }
+        if (terminalSessions.isEmpty()) {
+            viewDelegate.releaseWakeLock()
+            viewDelegate.switchToHomeTab()
+        } else {
+            viewDelegate.getTabLayoutTerminal().getTabAt(activeSessionIndex)?.select()
+            updateTerminalUi()
+        }
+        containerId?.let { viewDelegate.updateSessionNotification(it, 0) }
+        try {
+            Toast.makeText(
+                context,
+                "Terminal failed to start: ${session.spawnFailureReason ?: "unknown error"}",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Throwable) {
+        }
     }
 
     fun renameTerminalSession(index: Int, newName: String) {

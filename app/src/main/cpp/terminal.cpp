@@ -56,61 +56,86 @@ Java_com_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring she
                                               jstring cwd, jobjectArray args, jobjectArray envp,
                                               jintArray pid_out, jint rows, jint cols,
                                               jint xpixel, jint ypixel) {
-    const char *c_shell_path = env->GetStringUTFChars(shell_path, NULL);
-    const char *c_cwd = env->GetStringUTFChars(cwd, NULL);
-
+    // All locals that the cleanup block touches (or that a goto would jump
+    // past) are declared and initialized up here — C++ forbids a goto that
+    // bypasses a non-vacuous initialization.
+    const char *c_shell_path = shell_path != NULL ? env->GetStringUTFChars(shell_path, NULL) : NULL;
+    const char *c_cwd = cwd != NULL ? env->GetStringUTFChars(cwd, NULL) : NULL;
+    char **argv = NULL;
+    char **env_arr = NULL;
+    int master_fd = -1;
+    char *slave_name = NULL;
+    pid_t pid = (pid_t) -1;
+    jint result = -1;
     int args_count = 0;
+    int env_count = 0;
+
     if (args != NULL) {
         args_count = env->GetArrayLength(args);
     }
 
-    char **argv = (char **) malloc(sizeof(char *) * (args_count + 2));
+    argv = (char **) malloc(sizeof(char *) * (args_count + 2));
+    if (argv == NULL) {
+        LOGE("spawnShell: out of memory building argv");
+        goto cleanup;
+    }
     argv[0] = (char *) c_shell_path;
     for (int i = 0; i < args_count; i++) {
         jstring arg = (jstring) env->GetObjectArrayElement(args, i);
-        argv[i + 1] = (char *) env->GetStringUTFChars(arg, NULL);
+        const char *s = arg != NULL ? env->GetStringUTFChars(arg, NULL) : NULL;
+        argv[i + 1] = (char *) s;
+        if (arg != NULL) env->DeleteLocalRef(arg);
     }
     argv[args_count + 1] = NULL;
 
-    int env_count = 0;
     if (envp != NULL) {
         env_count = env->GetArrayLength(envp);
     }
 
-    char **env_arr = (char **) malloc(sizeof(char *) * (env_count + 1));
+    env_arr = (char **) malloc(sizeof(char *) * (env_count + 1));
+    if (env_arr == NULL) {
+        LOGE("spawnShell: out of memory building env");
+        goto cleanup;
+    }
     for (int i = 0; i < env_count; i++) {
         jstring e = (jstring) env->GetObjectArrayElement(envp, i);
-        env_arr[i] = (char *) env->GetStringUTFChars(e, NULL);
+        const char *s = e != NULL ? env->GetStringUTFChars(e, NULL) : NULL;
+        env_arr[i] = (char *) s;
+        if (e != NULL) env->DeleteLocalRef(e);
     }
     env_arr[env_count] = NULL;
 
-    int master_fd = open("/dev/ptmx", O_RDWR | O_CLOEXEC);
+    master_fd = open("/dev/ptmx", O_RDWR | O_CLOEXEC);
     if (master_fd < 0) {
         master_fd = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
     }
-    if (master_fd == -1 || grantpt(master_fd) == -1 || unlockpt(master_fd) == -1) {
-        LOGE("Failed to open PTY master");
-        if (pid_out != NULL && env->GetArrayLength(pid_out) > 0) {
-            jint fail = -1;
-            env->SetIntArrayRegion(pid_out, 0, 1, &fail);
-        }
-        return -1;
+    if (master_fd == -1) {
+        LOGE("Failed to open PTY master: %s", strerror(errno));
+        goto cleanup;
+    }
+    if (grantpt(master_fd) == -1 || unlockpt(master_fd) == -1) {
+        LOGE("Failed to grant/unlock PTY master: %s", strerror(errno));
+        close(master_fd);
+        master_fd = -1;
+        goto cleanup;
     }
 
-    char *slave_name = ptsname(master_fd);
+    slave_name = ptsname(master_fd);
     if (slave_name == NULL) {
-        LOGE("Failed to get PTY slave name");
+        LOGE("Failed to get PTY slave name: %s", strerror(errno));
         close(master_fd);
-        return -1;
+        master_fd = -1;
+        goto cleanup;
     }
 
     apply_pty_hygiene(master_fd, rows, cols, xpixel, ypixel);
 
-    pid_t pid = fork();
-    if (pid == -1) {
-        LOGE("Failed to fork");
+    pid = fork();
+    if (pid == (pid_t) -1) {
+        LOGE("Failed to fork: %s", strerror(errno));
         close(master_fd);
-        return -1;
+        master_fd = -1;
+        goto cleanup;
     }
 
     if (pid == 0) {
@@ -131,12 +156,12 @@ Java_com_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring she
 
         close_inherited_fds(-1);
 
-        if (chdir(c_cwd) != 0) {
+        if (c_cwd != NULL && chdir(c_cwd) != 0) {
             dprintf(2, "chdir(\"%s\"): %s\n", c_cwd, strerror(errno));
         }
 
         execve(c_shell_path, argv, env_arr);
-        dprintf(2, "exec(\"%s\"): %s\n", c_shell_path, strerror(errno));
+        dprintf(2, "exec(\"%s\"): %s\n", c_shell_path ? c_shell_path : "(null)", strerror(errno));
         _exit(1);
     }
 
@@ -144,25 +169,46 @@ Java_com_openvm_TerminalBridge_spawnShell(JNIEnv *env, jobject thiz, jstring she
         jint jpid = (jint) pid;
         env->SetIntArrayRegion(pid_out, 0, 1, &jpid);
     }
+    result = master_fd;
 
-    env->ReleaseStringUTFChars(shell_path, c_shell_path);
-    env->ReleaseStringUTFChars(cwd, c_cwd);
-
-    for (int i = 0; i < args_count; i++) {
-        jstring arg = (jstring) env->GetObjectArrayElement(args, i);
-        env->ReleaseStringUTFChars(arg, argv[i + 1]);
-        env->DeleteLocalRef(arg);
+cleanup:
+    // Guarantee a deterministic failure signal for the Kotlin caller: pid_out
+    // is -1 on every error path (it used to stay 0 on ptsname/fork failures).
+    if (result == -1 && pid_out != NULL && env->GetArrayLength(pid_out) > 0) {
+        jint fail = -1;
+        env->SetIntArrayRegion(pid_out, 0, 1, &fail);
+    }
+    // JNI hygiene: release every GetStringUTFChars on ALL paths (error paths
+    // used to leak the strings until the local ref table overflowed).
+    if (shell_path != NULL && c_shell_path != NULL) {
+        env->ReleaseStringUTFChars(shell_path, c_shell_path);
+    }
+    if (cwd != NULL && c_cwd != NULL) {
+        env->ReleaseStringUTFChars(cwd, c_cwd);
+    }
+    if (args != NULL && argv != NULL) {
+        for (int i = 0; i < args_count; i++) {
+            if (argv[i + 1] == NULL) continue;
+            jstring arg = (jstring) env->GetObjectArrayElement(args, i);
+            if (arg != NULL) {
+                env->ReleaseStringUTFChars(arg, argv[i + 1]);
+                env->DeleteLocalRef(arg);
+            }
+        }
     }
     free(argv);
-
-    for (int i = 0; i < env_count; i++) {
-        jstring e = (jstring) env->GetObjectArrayElement(envp, i);
-        env->ReleaseStringUTFChars(e, env_arr[i]);
-        env->DeleteLocalRef(e);
+    if (envp != NULL && env_arr != NULL) {
+        for (int i = 0; i < env_count; i++) {
+            if (env_arr[i] == NULL) continue;
+            jstring e = (jstring) env->GetObjectArrayElement(envp, i);
+            if (e != NULL) {
+                env->ReleaseStringUTFChars(e, env_arr[i]);
+                env->DeleteLocalRef(e);
+            }
+        }
     }
     free(env_arr);
-
-    return master_fd;
+    return result;
 }
 
 extern "C"
@@ -202,7 +248,12 @@ Java_com_openvm_TerminalBridge_setPtyUtf8Mode(JNIEnv *env, jobject thiz, jint fd
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_openvm_TerminalBridge_killProcess(JNIEnv *env, jobject thiz, jint pid, jint signal) {
-    if (pid <= 0) return -1;
+    // pid == 0 would signal the app's OWN process group — never allow that.
+    // A NEGATIVE pid is a process-group target: the shell launcher calls
+    // setsid() before exec, so its pgid == its pid and kill(-pid, sig) takes
+    // down the whole guest tree (children forked inside proot) instead of
+    // orphaning them when only the launcher pid is killed.
+    if (pid == 0) return -1;
     return kill((pid_t) pid, signal);
 }
 

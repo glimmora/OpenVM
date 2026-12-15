@@ -8,6 +8,8 @@ import android.view.View
 import com.openvm.x11.LorieView
 import com.openvm.x11.Prefs
 import java.io.File
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
 
 /** Native X11 window start and tryX11Connect. */
 
@@ -271,26 +273,13 @@ fun GuiSessionManager.startNativeX11Window() {
             tryX11Connect()
             viewDelegate.onSessionStarted()
 
-            // Poll X11 server logs
-            Thread {
-                val logFile = File(activity.cacheDir, "x11_server.log")
-                var lastPos = 0L
-                while (viewDelegate.isGuiVisible()) {
-                    if (logFile.exists()) {
-                        logFile.inputStream().use { input ->
-                            input.skip(lastPos)
-                            input.bufferedReader().use { reader ->
-                                var line: String?
-                                while (reader.readLine().also { line = it } != null) {
-                                    onLog("[X11-SVR] ${line ?: ""}")
-                                    lastPos = logFile.length()
-                                }
-                            }
-                        }
-                    }
-                    Thread.sleep(1000)
-                }
-            }.start()
+            // Poll X11 server logs. Daemon tailer — stopped and replaced on the
+            // next cold start, self-terminates when the session closes.
+            stopX11ServerLogTailer()
+            val tailer = Thread({ tailX11ServerLog() }, "X11LogTailer")
+            tailer.isDaemon = true
+            x11ServerLogTailer = tailer
+            tailer.start()
 
             // Start heartbeat monitor to detect dead sessions
             startX11HeartbeatMonitor()
@@ -352,6 +341,95 @@ fun GuiSessionManager.tryX11Connect() {
         onLog("! X11 connect error: ${e.message}")
         x11Service = null
         Handler(Looper.getMainLooper()).postDelayed({ tryX11Connect() }, 1000)
+    }
+}
+
+/**
+ * X11 server log tailer (at most one at a time). Daemon so it can never keep
+ * the JVM alive at app exit; interrupted and replaced whenever a new cold
+ * desktop session starts; self-terminates when the session lifecycle flag
+ * [GuiSessionManager.isX11Started] flips false (user stop / teardown), which
+ * replaces the old `isGuiVisible()` condition that never fired on session
+ * close and permanently killed tailing after any tab switch.
+ */
+@Volatile
+private var x11ServerLogTailer: Thread? = null
+
+private fun stopX11ServerLogTailer() {
+    try {
+        x11ServerLogTailer?.interrupt()
+    } catch (_: Throwable) {
+    }
+    x11ServerLogTailer = null
+}
+
+/**
+ * Canonical skip loop: InputStream.skip may skip fewer bytes than requested,
+ * so keep skipping (byte-by-byte fallback per the JDK contract) until [count]
+ * is consumed. Returns false on EOF before the target — file was rotated or
+ * truncated and the caller should restart from the head.
+ */
+private fun skipFully(input: InputStream, count: Long): Boolean {
+    var remaining = count
+    while (remaining > 0) {
+        val skipped = input.skip(remaining)
+        when {
+            skipped > 0 -> remaining -= skipped
+            input.read() == -1 -> return false
+            else -> remaining -= 1
+        }
+    }
+    return true
+}
+
+private fun GuiSessionManager.tailX11ServerLog() {
+    val logFile = File(activity.cacheDir, "x11_server.log")
+    var lastPos = 0L
+    var consecutiveErrors = 0
+    try {
+        while (isX11Started) {
+            if (logFile.isFile) {
+                try {
+                    // Rotated/truncated file: saved position is past EOF → re-read head.
+                    if (logFile.length() < lastPos) lastPos = 0L
+                    logFile.inputStream().use { input ->
+                        if (skipFully(input, lastPos)) {
+                            val chunk = input.readBytes()
+                            if (chunk.isNotEmpty()) {
+                                lastPos += chunk.size
+                                emitX11LogChunk(chunk)
+                            }
+                        } else {
+                            lastPos = 0L
+                        }
+                    }
+                    consecutiveErrors = 0
+                } catch (e: Exception) {
+                    // Transient glitch: keep going. Repeated failure (e.g. dead
+                    // delegate after activity destroy) → stop instead of a zombie loop.
+                    if (++consecutiveErrors >= 3) {
+                        Log.w("GuiSessionManager", "X11 log tailer giving up: ${e.message}")
+                        return
+                    }
+                }
+            }
+            try {
+                Thread.sleep(1000)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+    } catch (t: Throwable) {
+        Log.e("GuiSessionManager", "X11 log tailer stopped", t)
+    }
+}
+
+private fun GuiSessionManager.emitX11LogChunk(chunk: ByteArray) {
+    val lines = chunk.toString(StandardCharsets.UTF_8).split('\n')
+    for ((index, line) in lines.withIndex()) {
+        // A trailing \n produces one empty trailing element — not a real line.
+        if (index == lines.size - 1 && line.isEmpty()) break
+        onLog("[X11-SVR] ${line.removeSuffix("\r")}")
     }
 }
 

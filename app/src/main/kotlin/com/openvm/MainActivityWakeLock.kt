@@ -9,6 +9,14 @@ import androidx.preference.PreferenceManager
 /** Screen active & Wake lock management */
 
 /**
+ * Hard cap for the terminal PARTIAL_WAKE_LOCK. A lost release path must never hold
+ * the CPU awake forever (battery drain + Play Protect battery-heuristic flags).
+ * 12h covers the longest realistic session; active sessions re-acquire on refresh,
+ * so an expired lock is transparently replaced by the next acquire call.
+ */
+private const val TERMINAL_WAKELOCK_TIMEOUT_MS = 12L * 60 * 60 * 1000
+
+/**
  * Applies or clears [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] on the activity window
  * based on the "keepScreenOn" shared preference (default true).
  */
@@ -29,11 +37,30 @@ internal fun Activity.applyKeepScreenOnPreference() {
 }
 
 internal fun MainActivity.acquireWakeLock() {
-    if (wakeLock == null) {
+    // Already held — nothing to do (also covers repeat calls from both delegates).
+    val current = wakeLock
+    if (current != null && current.isHeld) return
+
+    // Drop a stale/expired reference so a timed-out lock is replaced, not reused.
+    if (current != null) {
+        try {
+            if (current.isHeld) current.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
+    }
+
+    try {
         val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "OpenVM:TerminalWakeLock")
-        wakeLock?.acquire()
-        Log.d("WakeLock", "WakeLock acquired")
+        // Bounded acquire: 12h safety net so a missed release cannot drain the
+        // battery indefinitely (SessionKeepAliveService holds its own lock for
+        // background survival; this one is Activity/session-scoped).
+        wakeLock?.acquire(TERMINAL_WAKELOCK_TIMEOUT_MS)
+        Log.d("WakeLock", "WakeLock acquired (${TERMINAL_WAKELOCK_TIMEOUT_MS / 3600000}h timeout)")
+    } catch (e: Exception) {
+        Log.e("WakeLock", "WakeLock acquire failed", e)
+        wakeLock = null
     }
 }
 

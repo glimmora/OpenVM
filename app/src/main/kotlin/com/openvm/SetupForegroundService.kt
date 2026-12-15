@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import java.io.File
 
 /**
  * SetupForegroundService
@@ -77,7 +78,105 @@ class SetupForegroundService : Service() {
         // Container config JSON passed from the wizard for preset-based installs
         const val EXTRA_CONTAINER_CONFIG = "container_config"
 
+        /** Catalog image JSON (see [ContainerImageCatalog.Image]) picked by the UI. */
+        const val EXTRA_CONTAINER_IMAGE = "container_image"
+
         @Volatile var pendingContainerConfigJson: String? = null
+
+        // ── Serial install queue ─────────────────────────────────────
+        // Only ONE install runs at a time. Extra start requests used to be
+        // swallowed silently by the isRunning guard, leaving the container
+        // stuck at 0% forever. Queue them (as container config JSON) and run
+        // them one by one as the active install finishes. The queue is small
+        // and persisted to prefs so it survives process death.
+        private val installQueue = java.util.ArrayDeque<String>()
+
+        @Volatile private var installQueueRestored = false
+
+        fun parseContainerId(configJson: String): String? = try {
+            org.json.JSONObject(configJson).optString("id").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+
+        /** Container ids waiting for their install turn (oldest first). */
+        fun getQueuedInstallIds(): List<String> =
+            synchronized(installQueue) { installQueue.mapNotNull { parseContainerId(it) } }
+
+        private fun installQueuePrefs(context: Context) =
+            context.getSharedPreferences("setup_install_queue", Context.MODE_PRIVATE)
+
+        private fun persistInstallQueue(context: Context) {
+            val snapshot = synchronized(installQueue) { installQueue.toList() }
+            val arr = org.json.JSONArray()
+            snapshot.forEach { arr.put(it) }
+            installQueuePrefs(context).edit().putString("queue", arr.toString()).commit()
+        }
+
+        private fun restoreInstallQueueOnce(context: Context) {
+            if (installQueueRestored) return
+            synchronized(installQueue) {
+                if (installQueueRestored) return
+                try {
+                    val raw = installQueuePrefs(context).getString("queue", null)
+                    if (!raw.isNullOrBlank()) {
+                        val arr = org.json.JSONArray(raw)
+                        for (i in 0 until arr.length()) {
+                            val json = arr.getString(i)
+                            val id = parseContainerId(json)
+                            if (id != null &&
+                                installQueue.none { parseContainerId(it) == id }
+                            ) {
+                                installQueue.addLast(json)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "restoreInstallQueue: ${e.message}")
+                }
+                installQueueRestored = true
+            }
+        }
+
+        /** @return queue size after adding (deduped per container id). */
+        private fun enqueueInstall(context: Context, configJson: String): Int {
+            restoreInstallQueueOnce(context)
+            val id = parseContainerId(configJson)
+            val size = synchronized(installQueue) {
+                if (id == null || installQueue.none { parseContainerId(it) == id }) {
+                    installQueue.addLast(configJson)
+                }
+                installQueue.size
+            }
+            persistInstallQueue(context)
+            return size
+        }
+
+        private fun removeInstallQueueId(context: Context, containerId: String) {
+            restoreInstallQueueOnce(context)
+            var removed = false
+            synchronized(installQueue) {
+                val iterator = installQueue.iterator()
+                while (iterator.hasNext()) {
+                    if (parseContainerId(iterator.next()) == containerId) {
+                        iterator.remove()
+                        removed = true
+                    }
+                }
+            }
+            if (removed) persistInstallQueue(context)
+        }
+
+        private fun pollInstallQueue(): String? = synchronized(installQueue) {
+            if (installQueue.isEmpty()) null else installQueue.removeFirst()
+        }
+
+        /** Drop all queued installs (user abort / service stop). */
+        fun clearInstallQueue(context: Context) {
+            restoreInstallQueueOnce(context)
+            synchronized(installQueue) { installQueue.clear() }
+            persistInstallQueue(context)
+        }
 
         // ── Static pending-state snapshot (survives receiver-registration races) ──
         // Bootstrap runs on a background thread. The first onChoiceRequired fires
@@ -153,6 +252,14 @@ class SetupForegroundService : Service() {
                 .replace("\r", "")
             // Skip empty noise after stripping control sequences.
             if (clean.isBlank()) return
+            // Persist non-transient lines so the install log survives process
+            // death and app close (contract: SetupLogPersistor).
+            if (!hasCr) {
+                try {
+                    SetupLogPersistor.append(activeInstallingContainerId, clean)
+                } catch (_: Exception) {
+                }
+            }
             synchronized(logBuffer) {
                 if (hasCr && logBuffer.isNotEmpty()) {
                     logBuffer[logBuffer.lastIndex] = clean
@@ -173,13 +280,22 @@ class SetupForegroundService : Service() {
             pendingInputHint = null
         }
 
-        // Helper: start the service from an Activity
-        fun start(context: Context, containerConfigJson: String? = null) {
+        // Helper: start the service from an Activity.
+        // [image] is the catalog entry the UI already picked — the install
+        // pipeline then skips the second manifest fetch (GitHub rate limits).
+        fun start(
+            context: Context,
+            containerConfigJson: String? = null,
+            image: ContainerImageCatalog.Image? = null
+        ) {
             pendingContainerConfigJson = containerConfigJson
             val intent = Intent(context, SetupForegroundService::class.java).apply {
                 action = ACTION_START
                 if (containerConfigJson != null) {
                     putExtra(EXTRA_CONTAINER_CONFIG, containerConfigJson)
+                }
+                if (image != null) {
+                    putExtra(EXTRA_CONTAINER_IMAGE, catalogImageToJson(image).toString())
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -191,6 +307,8 @@ class SetupForegroundService : Service() {
 
         // Helper: stop the service
         fun stop(context: Context) {
+            // User abort — queued installs are dropped along with the active one.
+            clearInstallQueue(context)
             // Clear static flags synchronously so the activity ignores late download
             // broadcasts from dying multi-thread workers before onDestroy runs.
             isRunningStatic = false
@@ -224,6 +342,9 @@ class SetupForegroundService : Service() {
 
     /** Last start intent (holds EXTRA_CONTAINER_CONFIG across redelivery). */
     private var lastStartIntent: Intent? = null
+
+    /** Catalog image carried by the active run's start intent (consumed in beginBootstrap). */
+    private var activeInstallImage: ContainerImageCatalog.Image? = null
 
     /** Periodically re-acquires the WakeLock to prevent Android from releasing it */
     private val wakeLockRenewalHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -346,16 +467,79 @@ class SetupForegroundService : Service() {
                 lastProgressPercent = -1
                 notifUpdater.reset()
                 cardProgressBroadcaster.reset()
+                // User abort — queued installs are dropped too.
+                clearInstallQueue(this)
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
                 if (intent != null) lastStartIntent = intent
+                restoreInstallQueueOnce(this)
                 // Keep companion pending in sync with redelivered intent extras.
                 intent?.getStringExtra(EXTRA_CONTAINER_CONFIG)?.let { json ->
                     if (pendingContainerConfigJson == null) pendingContainerConfigJson = json
                 }
+                // Catalog image picked by the UI; survives process death via the
+                // redelivered intent and is consumed in beginBootstrap().
+                intent?.getStringExtra(EXTRA_CONTAINER_IMAGE)?.let { json ->
+                    try {
+                        activeInstallImage = catalogImageFromJson(org.json.JSONObject(json))
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Ignoring unreadable container image extra: ${e.message}")
+                    }
+                }
+                if (isRunning) {
+                    // Serial installs: ONE at a time. A second start used to be
+                    // silently swallowed here and left that container stuck at
+                    // 0% forever — queue it and run it when the active install
+                    // finishes (see startNextQueuedInstall).
+                    val incomingJson = intent?.getStringExtra(EXTRA_CONTAINER_CONFIG)
+                    if (incomingJson == null) {
+                        Log.w(TAG, "Start while an install is running (no container config) — ignored")
+                    } else {
+                        val incomingId = parseContainerId(incomingJson)
+                        val activeId = activeInstallingContainerId
+                            ?: pendingContainerConfigJson?.let { parseContainerId(it) }
+                            ?: activeContainerId
+                        when {
+                            incomingId == null ->
+                                Log.w(TAG, "Start while running: unreadable container config — ignored")
+                            incomingId == activeId ->
+                                Log.i(TAG, "Install for $incomingId is already running — start ignored")
+                            getQueuedInstallIds().contains(incomingId) ->
+                                Log.i(TAG, "Install for $incomingId is already queued")
+                            else -> {
+                                val position = enqueueInstall(this, incomingJson)
+                                Log.i(
+                                    TAG,
+                                    "Install for container $incomingId queued " +
+                                        "(position $position; active: $activeId)"
+                                )
+                                appendLogLine(
+                                    "Container $incomingId queued — installs run one at a time"
+                                )
+                            }
+                        }
+                    }
+                    return START_REDELIVER_INTENT
+                }
                 if (!isRunning) {
+                    // A crash-restart redelivers the ACTIVE container's start intent.
+                    // If that container is already installed (success completed but
+                    // the process died before stopSelf) the intent is stale — skip
+                    // it and continue with whatever is still queued.
+                    val redeliverId = pendingContainerConfigJson?.let { parseContainerId(it) }
+                    if (redeliverId != null) {
+                        val config = ContainerManager(this).getContainer(redeliverId)
+                        if (config != null && config.isInstalled && !config.installFailed) {
+                            Log.i(TAG, "Start for installed container $redeliverId ignored (stale redelivery)")
+                            pendingContainerConfigJson = null
+                            lastStartIntent = null
+                            if (!startNextQueuedInstall()) stopSelf()
+                            return START_REDELIVER_INTENT
+                        }
+                        removeInstallQueueId(this, redeliverId)
+                    }
                     isRunning = true
                     isRunningStatic = true
                     lastProgressPercent = 0
@@ -426,6 +610,24 @@ class SetupForegroundService : Service() {
         Log.d(TAG, "Task removed (app swiped away) — installation continues in background")
     }
 
+    /**
+     * Android 15 (API 35) enforces a ~6h runtime cap on dataSync foreground
+     * services and calls this before killing us. Handle it like an install
+     * error: clean up the partial rootfs, flag the container for retry, and
+     * stop instead of dying mid-extract.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "onTimeout(startId=$startId, fgsType=$fgsType) — FGS time limit reached")
+        isRunning = false
+        handleInstallFailure(
+            error = "Installation interrupted by the Android background time limit — tap to retry",
+            notifTitle = "Installation Interrupted"
+        )
+        // The system expects the service to stop after onTimeout. Queued installs
+        // stay persisted; they resume on the next start.
+        stopSelf()
+    }
+
     /** Re-acquire the WakeLock periodically to prevent Android from releasing it */
     private fun scheduleWakeLockRenewal() {
         wakeLockRenewalHandler.postDelayed(object : Runnable {
@@ -471,6 +673,11 @@ class SetupForegroundService : Service() {
             }
             pendingContainerConfigJson = null
         }
+
+        // Hand the UI-picked catalog image to the pipeline (avoids a second
+        // manifest fetch; the pipeline verifies sha/size when it is incomplete).
+        bootstrap!!.presetImage = activeInstallImage
+        activeInstallImage = null
 
         bootstrap!!.startInstallation(object : Bootstrap.BootstrapCallback {
 
@@ -687,34 +894,142 @@ class SetupForegroundService : Service() {
                 } else {
                     dismissProgressNotificationOnly()
                 }
-                stopSelf()
+                // Serial queue: run the next queued install, if any.
+                if (!startNextQueuedInstall()) {
+                    stopSelf()
+                }
             }
 
             override fun onError(error: String) {
-                clearPending()
-                isRunningStatic = false
-                activeInstallingContainerId = null
-                lastCompleteSuccess = false
-                lastCompleteContainerId = null
-                lastCompleteMessage = error
-                notifUpdater.cancelPending()
-                broadcast(Intent(BROADCAST_ERROR).putExtra(EXTRA_ERROR, error))
-                // Remove ongoing progress notif; error notif uses a different id.
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        stopForeground(true)
-                    }
-                    getSystemService(NotificationManager::class.java)?.cancel(NOTIF_PROGRESS)
-                    getSystemService(NotificationManager::class.java)?.cancel(NOTIF_INPUT)
-                } catch (_: Exception) {
+                handleInstallFailure(error, notifTitle = "Setup Failed")
+                // Serial queue: run the next queued install, if any.
+                if (!startNextQueuedInstall()) {
+                    stopSelf()
                 }
-                postErrorNotification(error)
-                stopSelf()
             }
         })
+    }
+
+    /**
+     * Shared failure path for [onError] and [onTimeout]. A failed install used
+     * to leak the partial rootfs (hundreds of MB — GB) and never evicted the
+     * image cache, so disk filled up and every retry failed the free-space
+     * check. Now: persist the last error line, delete the partial rootfs, flag
+     * the container failed (the card shows "Failed — Retry"; the container is
+     * NEVER auto-deleted), prune the shared image cache, and notify the UI.
+     */
+    private fun handleInstallFailure(error: String, notifTitle: String) {
+        val failedCid = activeInstallingContainerId ?: activeContainerId
+        clearPending()
+        isRunningStatic = false
+        activeInstallingContainerId = null
+        lastCompleteSuccess = false
+        lastCompleteContainerId = failedCid
+        lastCompleteMessage = error
+        notifUpdater.cancelPending()
+        appendLogLine(error)
+        try {
+            // Last line of the log must survive process death (contract).
+            SetupLogPersistor.append(failedCid, error)
+        } catch (_: Exception) {
+        }
+        broadcast(Intent(BROADCAST_ERROR).apply {
+            putExtra(EXTRA_ERROR, error)
+            failedCid?.let { putExtra(EXTRA_CONTAINER_ID, it) }
+        })
+        // Remove ongoing progress notif; error notif uses a different id.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIF_PROGRESS)
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIF_INPUT)
+        } catch (_: Exception) {
+        }
+        postErrorNotification(error, notifTitle)
+        if (failedCid != null) {
+            try {
+                val containerManager = ContainerManager(this)
+                // (a) delete the partial rootfs via the shared safe wipe helper
+                wipePartialRootfs(File(filesDir, "containers/$failedCid/rootfs"))
+                // (b) flag the container failed — kept for "Failed — Retry"
+                containerManager.getContainer(failedCid)?.let { cfg ->
+                    if (!cfg.isInstalled) {
+                        containerManager.updateContainer(cfg.copy(installFailed = true))
+                    }
+                }
+                // (c) evict the shared image cache so a retry has room
+                containerManager.pruneRootfsCache()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failure cleanup for container $failedCid: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Pop the next queued install and start it inside this live service
+     * (serial installs). @return false when the queue is empty.
+     */
+    private fun startNextQueuedInstall(): Boolean {
+        while (true) {
+            val next = pollInstallQueue() ?: return false
+            persistInstallQueue(this)
+            val nextId = parseContainerId(next)
+            // Skip containers that completed through another path (stale queue).
+            val alreadyDone = nextId != null &&
+                ContainerManager(this).getContainer(nextId)
+                    ?.let { it.isInstalled && !it.installFailed } == true
+            if (alreadyDone) {
+                Log.i(TAG, "Skipping queued install of already-installed container $nextId")
+                continue
+            }
+            Log.i(TAG, "Starting next queued install: container ${nextId ?: "?"}")
+            appendLogLine("Starting next queued install…")
+            pendingContainerConfigJson = next
+            // Reset per-run state so the new install starts from a clean slate.
+            isRunning = true
+            isRunningStatic = true
+            activeContainerId = nextId
+            activeInstallingContainerId = nextId
+            lastProgressPercent = 0
+            lastDownloadCurrent = -1L
+            lastDownloadTotal = -1L
+            lastMessage = "Starting setup…"
+            lastProgressMessage = "Starting setup…"
+            lastCompleteSuccess = null
+            lastCompleteContainerId = null
+            lastCompleteMessage = ""
+            notifUpdater.reset()
+            cardProgressBroadcaster.reset()
+            clearPending()
+            clearLogBuffer()
+            appendLogLine("Starting setup…")
+            // Drop any leftover completion/input notifs from a prior run.
+            try {
+                getSystemService(NotificationManager::class.java)?.cancel(NOTIF_COMPLETE)
+                getSystemService(NotificationManager::class.java)?.cancel(NOTIF_INPUT)
+            } catch (_: Exception) {
+            }
+            publishProgressNotificationNow("Starting setup…", 0, deterministic = false)
+            // The previous run's delayed NOTIF_PROGRESS cancel (posted by
+            // dismissProgressNotificationOnly after success) fires ~800ms in —
+            // re-assert the FGS notification afterwards (with the CURRENT live
+            // values so an already-started run is never regressed).
+            mainHandler.postDelayed({
+                if (isRunning) {
+                    val pct = lastProgressPercent
+                    val msg = stripTimestamp(lastProgressMessage).ifBlank { "Setup in progress…" }
+                    publishProgressNotificationNow(msg, if (pct in 0..100) pct else 0, pct in 0..100)
+                }
+            }, 1000L)
+            mainHandler.postDelayed({
+                beginBootstrap()
+            }, 400)
+            return true
+        }
     }
 
     /**
@@ -964,10 +1279,10 @@ class SetupForegroundService : Service() {
         }
     }
 
-    private fun postErrorNotification(error: String) {
+    private fun postErrorNotification(error: String, title: String = "Setup Failed") {
         val notif = NotificationCompat.Builder(this, CHANNEL_SETUP)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle("Setup Failed")
+            .setContentTitle(title)
             .setContentText(error)
             .setStyle(NotificationCompat.BigTextStyle().bigText(error))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

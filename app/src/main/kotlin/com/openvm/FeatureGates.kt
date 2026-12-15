@@ -7,7 +7,8 @@ import androidx.preference.PreferenceManager
  * Release vs debug feature gates.
  *
  * Experimental settings (Wayland, tawcroot) are shown on all builds.
- * Debug-only surfaces: install logs, DE convert, and low-RAM simulation.
+ * Install logs are visible on all builds (I-04); DE convert and
+ * low-RAM simulation stay disabled.
  */
 object FeatureGates {
 
@@ -83,9 +84,16 @@ object FeatureGates {
     fun lowRamSimulationAllowed(): Boolean = false
 
     /**
-     * Install / setup log viewer from the container card.
+     * Install / setup log viewer — active in release too (I-04 UX decision:
+     * users need real logs to debug failed installs, not just developers).
      */
-    fun installLogsVisible(): Boolean = BuildConfig.DEBUG
+    val viewInstallLogs: Boolean = true
+
+    /**
+     * Install / setup log viewer from the container card (legacy name kept
+     * for existing call sites — now mirrors [viewInstallLogs]).
+     */
+    fun installLogsVisible(): Boolean = viewInstallLogs
 
     /**
      * DE conversion disabled in this source tree.

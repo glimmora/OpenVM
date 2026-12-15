@@ -17,6 +17,12 @@ local.properties
 *.aab
 app-metadata.properties
 
+# Signing material — never commit keystores or key blobs
+*.jks
+*.keystore
+*.p12
+*.pem
+
 # Profiling / heap dumps
 *.hprof
 captures/
@@ -29,3 +35,5 @@ Thumbs.db
 *.so
 *.tar
 *.tar.gz
+# scripts/build-toybox.sh pinned-source workspace
+.native-build/

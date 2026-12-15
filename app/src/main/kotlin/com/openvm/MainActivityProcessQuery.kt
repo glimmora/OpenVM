@@ -2,10 +2,35 @@ package com.openvm
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.openvm.x11.LorieView
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /** Process query + session rehydration after DeX disconnect / activity recreate. */
+
+/**
+ * TTL for cached `pgrep` probe results. Probing spawned a subprocess on the main
+ * thread every ~3s (stats poller → updateAdapterActiveState); the UI now only
+ * reads the cache and a background worker refreshes it at most every 10s per name.
+ */
+private const val PROCESS_PROBE_TTL_MS = 10_000L
+
+/** Single-thread executor so probe subprocesses never run on the main thread. */
+private val processProbeExecutor = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "openvm-proc-probe").apply { isDaemon = true }
+}
+
+/** Cached probe result per process name (running = true/false). */
+private val processProbeCache = ConcurrentHashMap<String, Boolean>()
+
+/** Last probe time (elapsedRealtime ms) per process name. */
+private val processProbeTime = ConcurrentHashMap<String, Long>()
+
+/** Process names with a probe currently in flight (dedupes concurrent probes). */
+private val processProbeInFlight = ConcurrentHashMap.newKeySet<String>()
 
 internal fun MainActivity.isUserSessionStopInProgress(): Boolean {
     return try {
@@ -26,6 +51,71 @@ internal fun MainActivity.isProcessRunning(name: String): Boolean {
     if (isAppProcessSuffixProbe(name)) {
         return isAppProcessSuffixRunning(name)
     }
+    return isProcessRunningCached(name)
+}
+
+/**
+ * Cache-first process probe (audit I-05: no *repeated* `pgrep` on the main thread).
+ *
+ *  - Fresh cache           → return cached value.
+ *  - Background + stale     → probe inline (caller is already off the main thread)
+ *                            and refresh the cache for UI readers.
+ *  - Main + stale, warmed   → kick a background refresh on [processProbeExecutor]
+ *                            and serve the last known value — UI reads cache only.
+ *  - Main + COLD (never probed this process) → probe synchronously ONCE. Session
+ *    rehydration after process death/DeX recreate relies on the *first* evidence
+ *    check; a blind false could clear the persisted binding for an orphaned but
+ *    still-live session. One-time cost of tens of ms per name, never repeated.
+ */
+private fun isProcessRunningCached(name: String): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    val fresh = processProbeTime[name]?.let { now - it <= PROCESS_PROBE_TTL_MS } == true
+    if (fresh) {
+        return processProbeCache[name] ?: false
+    }
+
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+        // Background caller (stats poller thread): probe synchronously, refresh cache.
+        val result = probeProcessRunningBlocking(name)
+        processProbeCache[name] = result
+        processProbeTime[name] = SystemClock.elapsedRealtime()
+        return result
+    }
+
+    // Main thread, cache warm but stale: never block — schedule a refresh,
+    // serve the last known value.
+    if (processProbeCache.containsKey(name)) {
+        if (processProbeInFlight.add(name)) {
+            try {
+                processProbeExecutor.execute {
+                    try {
+                        val result = probeProcessRunningBlocking(name)
+                        processProbeCache[name] = result
+                        processProbeTime[name] = SystemClock.elapsedRealtime()
+                    } catch (e: Exception) {
+                        Log.w("ProcessProbe", "Background probe failed for $name: ${e.message}")
+                    } finally {
+                        processProbeInFlight.remove(name)
+                    }
+                }
+            } catch (e: Exception) {
+                processProbeInFlight.remove(name)
+                Log.w("ProcessProbe", "Probe dispatch failed for $name: ${e.message}")
+            }
+        }
+        return processProbeCache[name] ?: false
+    }
+
+    // Main thread, COLD cache: probe once so the very first liveness/evidence
+    // check (session rehydrate) is accurate; afterwards the UI reads cache only.
+    val result = probeProcessRunningBlocking(name)
+    processProbeCache[name] = result
+    processProbeTime[name] = SystemClock.elapsedRealtime()
+    return result
+}
+
+/** Blocking `pgrep -f` probe with /proc fallback — worker/poller threads, or once on cold main-thread cache. */
+private fun probeProcessRunningBlocking(name: String): Boolean {
     return try {
         val process = Runtime.getRuntime().exec(arrayOf("pgrep", "-f", name))
         val reader = java.io.BufferedReader(java.io.InputStreamReader(process.inputStream))

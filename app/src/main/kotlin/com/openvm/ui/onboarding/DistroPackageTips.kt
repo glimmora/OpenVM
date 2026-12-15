@@ -1,6 +1,8 @@
 package com.openvm.ui.onboarding
 
 import androidx.compose.ui.graphics.Color
+import com.openvm.ContainerConfig
+import com.openvm.PackageManagerRegistry
 import com.openvm.ui.theme.DistroAlpine
 import com.openvm.ui.theme.DistroArch
 import com.openvm.ui.theme.DistroDebian
@@ -56,7 +58,8 @@ object DistroPackageTips {
             "ubuntu" -> ubuntu
             "kali" -> kali
             "alpine" -> alpine
-            else -> debian
+            "debian" -> debian
+            else -> guideFromRegistry(distroId) ?: genericGuide(distroId)
         }
     }
 
@@ -67,18 +70,18 @@ object DistroPackageTips {
 
     /**
      * Guides for [distroIds] (normalized). Empty / null → [primaryGuides].
-     * Dedupes (e.g. arch + archlinux) and preserves primary order.
+     * Dedupes by canonical guide id (e.g. arch + archlinux) and generates real
+     * per-package-manager guides via [PackageManagerRegistry] for every other
+     * distro — no Debian fallback for Void/Fedora/Gentoo/etc.
      */
     fun guidesFor(distroIds: List<String>?): List<DistroTipGuide> {
         if (distroIds.isNullOrEmpty()) return primaryGuides()
-        val wanted = distroIds.map { normalize(it) }.toSet()
-        val matched = allGuides().filter { guide ->
-            val id = normalize(guide.distroId)
-            id in wanted ||
-                (id == "archlinux" && ("arch" in wanted || "archlinux" in wanted)) ||
-                (id == "debian" && "debian" in wanted)
+        val byKey = LinkedHashMap<String, DistroTipGuide>()
+        for (raw in distroIds) {
+            val guide = forDistro(raw)
+            byKey[guide.distroId] = guide
         }
-        return matched.ifEmpty { primaryGuides() }
+        return byKey.values.toList().ifEmpty { primaryGuides() }
     }
 
     private fun normalize(distroId: String): String =
@@ -164,7 +167,7 @@ object DistroPackageTips {
         extraTips = listOf(
             "Copy a command above, paste it in Terminal, press Enter.",
             "Arch is experimental under PRoot. If package signatures are off, the app will warn you — do not use that environment for anything important.",
-            "If a package fails: sudo pacman -Syy then install again.",
+            "If a package fails: sudo pacman -Syyu (full refresh + upgrade) then install again.",
             "Phone files appear at /sdcard only if you turned on Mount phone storage."
         )
     )
@@ -187,4 +190,74 @@ object DistroPackageTips {
             "Phone files appear at /sdcard only if you turned on Mount phone storage."
         )
     )
+
+    /**
+     * Build a guide from [PackageManagerRegistry] for any supported distro that
+     * has no curated guide (Void, Fedora, openSUSE, Gentoo, NixOS, …).
+     * Commands always match the distro's REAL package manager.
+     */
+    private fun guideFromRegistry(distroId: String): DistroTipGuide? {
+        val norm = normalize(distroId)
+        val pm = PackageManagerRegistry.forDistro(norm) ?: return null
+        val updateCmd = pm.updateCmd
+        val installCmd = pm.installCmd
+        val removeCmd = pm.removeCmd
+        val tinyPkg = pm.tinyPkg
+        val firefox = PackageManagerRegistry.firefoxPkg(pm.id)
+        val commands = buildList {
+            if (updateCmd != null) {
+                add(PackageCommand("Update packages", "sudo $updateCmd"))
+            }
+            if (installCmd != null) {
+                if (firefox != null) {
+                    add(PackageCommand("Install Firefox", "sudo $installCmd $firefox"))
+                }
+                if (tinyPkg != null) {
+                    add(PackageCommand("Install a small package ($tinyPkg)", "sudo $installCmd $tinyPkg"))
+                }
+                if (removeCmd != null && firefox != null) {
+                    add(PackageCommand("Remove a package", "sudo $removeCmd $firefox"))
+                }
+            }
+            add(openCodeCommand)
+        }
+        val extras = buildList {
+            add("Copy a command above, paste it in Terminal, press Enter.")
+            if (pm.minimal) {
+                add("This distro is source-based / minimal — there is no automatic update flow; packages are built or fetched manually.")
+            }
+            add("Phone files appear at /sdcard only if you turned on Mount phone storage.")
+        }
+        return DistroTipGuide(
+            distroId = norm,
+            displayName = ContainerConfig.distroLabel(norm),
+            packageManager = pm.id,
+            accent = Color(ContainerConfig.distroColor(norm)),
+            summary = "${ContainerConfig.distroLabel(norm)} uses ${pm.id}." +
+                if (pm.minimal) " Source-based: no automatic update flow." else "",
+            commands = commands,
+            extraTips = extras
+        )
+    }
+
+    /** Unknown distro / no package manager: never show wrong (Debian) commands. */
+    private fun genericGuide(distroId: String): DistroTipGuide {
+        val norm = normalize(distroId)
+        return DistroTipGuide(
+            distroId = norm,
+            displayName = ContainerConfig.distroLabel(norm),
+            packageManager = "unknown",
+            accent = Color(ContainerConfig.distroColor(norm)),
+            summary = "Unknown package manager — check your distro's docs for install commands.",
+            commands = listOf(
+                openCodeCommand,
+                PackageCommand("System Status", "htop"),
+                PackageCommand("Disk Usage", "df -h")
+            ),
+            extraTips = listOf(
+                "Copy a command above, paste it in Terminal, press Enter.",
+                "Phone files appear at /sdcard only if you turned on Mount phone storage."
+            )
+        )
+    }
 }

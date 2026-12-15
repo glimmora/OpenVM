@@ -34,6 +34,7 @@ fun GuiSessionManager.ensureArchX11HostDeps(rootFsDir: File) {
     val pulsePkgs = if (needPulse) "pulseaudio pulseaudio-alsa libpulse" else ""
     val cmd = """
         set +e
+        set -o pipefail
         export LANG=C
         if ! command -v pacman >/dev/null 2>&1; then
           echo "! pacman not found"
@@ -41,8 +42,11 @@ fun GuiSessionManager.ensureArchX11HostDeps(rootFsDir: File) {
         fi
         mkdir -p /var/tmp 2>/dev/null || true
         if [ ! -d /var/lib/pacman/sync ] || [ -z "${d}(ls -A /var/lib/pacman/sync 2>/dev/null)" ]; then
-          echo "pacman -Sy (sync DBs)…"
-          pacman -Sy --noconfirm --noprogressbar --disable-download-timeout
+          # NEVER a bare -Sy (partial upgrade bricks Arch/Artix under PRoot):
+          # always sync DBs + full system upgrade before installing packages.
+          echo "pacman -Syu (sync DBs + full upgrade)…"
+          pacman -Syu --noconfirm --needed --noprogressbar --disable-download-timeout
+          echo "pacman -Syu exit=${d}?"
         fi
 
         # --- critical: xkeyboard-config alone (host Lorie cannot start without it) ---
@@ -147,23 +151,18 @@ fun GuiSessionManager.ensureArchX11HostDeps(rootFsDir: File) {
  * One-shot when any required binary is missing; needs network.
  */
 fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
-    val osRelease = try {
-        File(rootFsDir, "etc/os-release").takeIf { it.isFile }?.readText().orEmpty()
-    } catch (_: Exception) {
-        ""
-    }
-    val isArch = osRelease.contains("arch", ignoreCase = true)
-    val isDebianFamily = osRelease.contains("debian", ignoreCase = true) ||
-        osRelease.contains("ubuntu", ignoreCase = true) ||
-        osRelease.contains("kali", ignoreCase = true) ||
-        File(rootFsDir, "etc/debian_version").isFile
+    // PackageManagerRegistry decides which package manager owns this rootfs —
+    // the old Arch/Debian-only gate is gone; every distro whose pm is supported
+    // (pacman/apt/dnf/yum/apk/zypper/xbps) now gets a Wayland install path.
+    val pmInfo = PackageManagerRegistry.forRootfsWithFallback(rootFsDir)
+    val pmId = pmInfo?.id
 
     val needLabwc = !File(rootFsDir, "usr/bin/labwc").isFile
     val needXwayland = !File(rootFsDir, "usr/bin/Xwayland").isFile
     val needWlr = !File(rootFsDir, "usr/bin/wlr-randr").isFile
     val needSwaybg = !File(rootFsDir, "usr/bin/swaybg").isFile
     // Debian Xwayland needs libtirpc; partial apt under proot often leaves it missing
-    val needTirpc = isDebianFamily && sequenceOf(
+    val needTirpc = pmId == "apt" && sequenceOf(
         "usr/lib/aarch64-linux-gnu/libtirpc.so.3",
         "lib/aarch64-linux-gnu/libtirpc.so.3",
         "usr/lib/libtirpc.so.3"
@@ -178,8 +177,8 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
     }
 
     val d = "${'$'}"
-    val cmd = when {
-        isArch -> {
+    val cmd = when (pmId) {
+        "pacman" -> {
             val pkgs = buildList {
                 if (needLabwc) add("labwc")
                 if (needXwayland) add("xorg-xwayland")
@@ -188,25 +187,28 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                 add("xdg-desktop-portal")
                 add("xdg-desktop-portal-gtk")
             }.joinToString(" ")
-            onLog("Arch Wayland: installing $pkgs (one-time, needs network)…")
+            onLog("Arch family Wayland: installing $pkgs (one-time, needs network)…")
             """
                 set +e
+                set -o pipefail
                 export LANG=C
                 if ! command -v pacman >/dev/null 2>&1; then
                   echo "! pacman not found"
                   exit 1
                 fi
                 mkdir -p /var/tmp 2>/dev/null || true
-                echo "pacman -Sy (refresh package DBs)…"
-                pacman -Sy --noconfirm --noprogressbar --disable-download-timeout
+                # Full sync+upgrade first — a bare -Sy is a partial upgrade and
+                # breaks Arch/Artix/Manjaro installs.
+                echo "pacman -Syu (refresh DBs + full upgrade)…"
+                pacman -Syu --noconfirm --needed --noprogressbar --disable-download-timeout
                 echo "pacman -S --needed --overwrite $pkgs"
                 pacman -S --noconfirm --needed --noprogressbar --disable-download-timeout \
                   --overwrite '*' $pkgs
                 ec=${d}?
                 echo "wayland pkgs pacman exit=${d}ec"
                 if [ ! -x /usr/bin/labwc ] || [ ! -x /usr/bin/Xwayland ]; then
-                  echo "Retry: pacman -Syy then reinstall…"
-                  pacman -Syy --noconfirm --noprogressbar --disable-download-timeout
+                  echo "Retry: pacman -Syyu then reinstall…"
+                  pacman -Syyu --noconfirm --noprogressbar --disable-download-timeout
                   pacman -S --noconfirm --needed --noprogressbar --disable-download-timeout \
                     --overwrite '*' $pkgs
                   echo "wayland pkgs retry exit=${d}?"
@@ -224,7 +226,7 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                 exit 0
             """.trimIndent()
         }
-        isDebianFamily -> {
+        "apt" -> {
             // Debian/Ubuntu: xwayland (not xorg-xwayland); libtirpc required by Xwayland
             // First Wayland boot only — X11 install scripts intentionally omit these.
             val pkgs = buildList {
@@ -237,13 +239,20 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                 add("xdg-desktop-portal")
                 add("xdg-desktop-portal-gtk")
             }.joinToString(" ")
-            onLog("Debian/Ubuntu Wayland (first boot): installing $pkgs…")
+            onLog("Debian-family Wayland (first boot): installing $pkgs…")
             """
                 set +e
+                set -o pipefail
                 export LANG=C
                 export DEBIAN_FRONTEND=noninteractive
                 if ! command -v apt-get >/dev/null 2>&1; then
                   echo "! apt-get not found"
+                  exit 1
+                fi
+                # Gate dpkg state repair on a REAL dpkg binary — never fabricate
+                # /var/lib/dpkg on a distro that is not actually Debian-family.
+                if [ ! -x /usr/bin/dpkg ]; then
+                  echo "! /usr/bin/dpkg missing — refusing to fabricate dpkg state"
                   exit 1
                 fi
                 mkdir -p /var/lib/dpkg /var/tmp /tmp
@@ -261,8 +270,11 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                   sed -i 's/ main${d}/ main restricted universe multiverse${d}/g' /etc/apt/sources.list 2>/dev/null || true
                   sed -i 's/ main / main restricted universe multiverse /g' /etc/apt/sources.list 2>/dev/null || true
                 fi
+                # pipefail is on: $? below is apt-get's real exit code, not tail's.
                 echo "apt-get update…"
                 apt-get update -y 2>&1 | tail -20
+                ec_upd=${d}?
+                echo "apt-get update exit=${d}ec_upd"
                 echo "apt-get install -y $pkgs"
                 apt-get install -y --no-install-recommends \
                   -o Dpkg::Options::="--force-confdef" \
@@ -315,8 +327,58 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                 exit 0
             """.trimIndent()
         }
+        "dnf", "yum", "apk", "zypper", "xbps" -> {
+            val pm = pmInfo ?: return
+            val pmBin = if (pm.id == "xbps") "xbps-install" else pm.id
+            val xwaylandPkg = when (pm.id) {
+                "apk" -> "xwayland"
+                "xbps" -> "xorg-server-xwayland"
+                else -> "xorg-x11-server-Xwayland"
+            }
+            val pkgs = buildList {
+                if (needLabwc) add("labwc")
+                if (needXwayland) add(xwaylandPkg)
+                if (needWlr) add("wlr-randr")
+                if (needSwaybg) add("swaybg")
+                add("xdg-desktop-portal")
+                add("xdg-desktop-portal-gtk")
+            }.joinToString(" ")
+            onLog("${pm.id} Wayland: installing $pkgs (one-time, needs network)…")
+            // Commands come from PackageManagerRegistry — the single source.
+            val updateCmd = pm.updateCmd ?: "true"
+            val installCmd = pm.installCmd ?: "true"
+            """
+                set +e
+                set -o pipefail
+                export LANG=C
+                if ! command -v $pmBin >/dev/null 2>&1; then
+                  echo "! $pmBin not found"
+                  exit 1
+                fi
+                mkdir -p /var/tmp /tmp
+                echo "$updateCmd"
+                $updateCmd
+                ec_upd=${d}?
+                echo "update exit=${d}ec_upd"
+                echo "$installCmd $pkgs"
+                $installCmd $pkgs
+                ec=${d}?
+                echo "wayland pkgs ${pm.id} exit=${d}ec"
+                if [ ! -x /usr/bin/labwc ]; then
+                  echo "! labwc still missing — try in Terminal: $installCmd labwc"
+                  exit 1
+                fi
+                if [ ! -x /usr/bin/Xwayland ]; then
+                  echo "! Xwayland still missing — try in Terminal: $installCmd $xwaylandPkg"
+                  exit 1
+                fi
+                echo "✓ Wayland packages ready (${pm.id})"
+                ls -la /usr/bin/labwc /usr/bin/Xwayland /usr/bin/wlr-randr /usr/bin/swaybg 2>&1 | head -10
+                exit 0
+            """.trimIndent()
+        }
         else -> {
-            onLog("! Wayland deps missing and distro is not Arch/Debian — install labwc + Xwayland manually")
+            onLog("! Wayland deps missing and package manager '${pmId ?: "unknown"}' is not supported — install labwc + Xwayland manually")
             return
         }
     }
@@ -327,6 +389,11 @@ fun GuiSessionManager.ensureWaylandGuestDeps(rootFsDir: File) {
                 line.startsWith("✓") ||
                 line.startsWith("pacman") ||
                 line.startsWith("apt") ||
+                line.startsWith("dnf") ||
+                line.startsWith("yum") ||
+                line.startsWith("apk") ||
+                line.startsWith("zypper") ||
+                line.startsWith("xbps") ||
                 line.contains("error", ignoreCase = true) ||
                 line.contains("conflict", ignoreCase = true) ||
                 line.contains("installing", ignoreCase = true) ||
@@ -428,6 +495,9 @@ fun GuiSessionManager.prepareGuiRootfs(rootFsDir: File) {
     // Doing them every boot was freezing/force-closing the app (read of large
     // browser binaries, multi‑KB script regen, proot helpers).
     bootstrap.setupDNS(rootFsDir)
+    // Dynamic guest DNS on top of the static write above: only fills resolv.conf
+    // when it is missing/empty/loopback-only — never clobbers valid DNS.
+    ensureGuestDns(rootFsDir)
 
     val isArch = com.openvm.gui.isArchRootfs(rootFsDir)
     val launch = File(rootFsDir, "usr/local/bin/openvm-launch")
@@ -719,3 +789,63 @@ fun GuiSessionManager.prepareGuiRootfs(rootFsDir: File) {
 /** Peek small scripts only — never load multi‑MB ELF into a String. */
 internal fun GuiSessionManager.fileLooksLikeOldBrowserBlock(file: File): Boolean =
     com.openvm.gui.fileLooksLikeOldBrowserBlock(file)
+
+/** The exact static pair the legacy Bootstrap.setupDNS wrote (hardcode to replace). */
+private val legacyStaticResolvConf = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n"
+
+/**
+ * Dynamic guest DNS: write the device's current resolvers ([GuestDns.resolvers])
+ * into the guest /etc/resolv.conf when it is missing, empty, or loopback-only.
+ * NEVER overwrites a resolv.conf that already holds a valid non-loopback
+ * nameserver (user/DHCP/systemd-resolved config wins) — the only exception is
+ * the exact static 8.8.8.8/1.1.1.1 pair this app used to hardcode, which gets
+ * replaced once real device resolvers are available.
+ *
+ * Complements `bootstrap.setupDNS()` in Bootstrap.kt (owned by I-01): the
+ * install-time/static write should also call `GuestDns.resolvers(context)`
+ * instead of the hardcoded pair (Bootstrap.kt ~line 624).
+ */
+fun GuiSessionManager.ensureGuestDns(rootFsDir: File) {
+    try {
+        val resolvConf = File(rootFsDir, "etc/resolv.conf")
+        val current = if (resolvConf.isFile) resolvConf.readText() else ""
+        val servers = GuestDns.resolvers(activity)
+        if (servers.isEmpty()) return
+        val hasValid = resolvConfHasValidNameserver(current)
+        val isLegacyStatic = current == legacyStaticResolvConf
+        val haveDynamic = servers != GuestDns.FALLBACK
+        if (hasValid && !(isLegacyStatic && haveDynamic)) {
+            return // valid non-loopback nameserver already present — do not touch
+        }
+        // Never write through a symlink (Arch systemd-resolved stub etc.);
+        // replace the link itself with a plain file so PRoot guests always resolve.
+        try {
+            if (java.nio.file.Files.isSymbolicLink(resolvConf.toPath())) resolvConf.delete()
+        } catch (_: Exception) {
+        }
+        resolvConf.parentFile?.mkdirs()
+        resolvConf.writeText(servers.joinToString("") { "nameserver $it\n" })
+        onLog("✓ Guest DNS → ${servers.joinToString(", ")}")
+    } catch (e: Exception) {
+        onLog("! Guest DNS: ${e.message}")
+        android.util.Log.w("GuiSessionManager", "ensureGuestDns: ${e.message}")
+    }
+}
+
+/** True when [text] contains a usable non-loopback `nameserver` entry. */
+internal fun resolvConfHasValidNameserver(text: String): Boolean =
+    text.lineSequence().any { line ->
+        val t = line.trim()
+        if (t.isEmpty() || t.startsWith("#")) return@any false
+        val parts = t.split(Regex("\\s+"))
+        parts.size >= 2 && parts[0].equals("nameserver", ignoreCase = true) &&
+            isUsableGuestNameserver(parts[1])
+    }
+
+private fun isUsableGuestNameserver(ip: String): Boolean {
+    val v = ip.trim()
+    if (v.isEmpty()) return false
+    if (v == "0.0.0.0" || v == "::" || v == "::1") return false
+    if (v.startsWith("127.")) return false
+    return true
+}

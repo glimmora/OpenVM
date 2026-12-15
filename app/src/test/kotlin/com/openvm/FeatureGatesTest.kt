@@ -12,7 +12,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Experimental settings/runtime are on all builds. Install logs, DE convert,
+ * Experimental settings/runtime are on all builds. Install-log viewing is enabled
+ * for every build (release reads the persisted setup log). DE convert and the
  * low-RAM simulation stay debug-only.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +35,7 @@ class FeatureGatesTest {
         assertTrue(FeatureGates.experimentalRuntimeAllowed())
         assertTrue(FeatureGates.isLibhybrisAllowed())
         assertFalse(FeatureGates.lowRamSimulationAllowed())
-        assertEquals(BuildConfig.DEBUG, FeatureGates.installLogsVisible())
+        assertTrue(FeatureGates.installLogsVisible())
         assertFalse(FeatureGates.deConversionAllowed())
         assertFalse(FeatureGates.legacyPackageInstallAllowed())
     }

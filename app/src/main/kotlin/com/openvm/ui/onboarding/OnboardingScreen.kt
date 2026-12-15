@@ -1,5 +1,7 @@
 package com.openvm.ui.onboarding
 
+import android.app.Activity
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,8 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.openvm.BatteryOptimizationHelper
 import com.openvm.LegalDocuments
 import com.openvm.R
 import com.openvm.ui.legal.LegalDocumentScreen
@@ -150,11 +156,18 @@ fun OnboardingScreen(
         onContinueAfterAllow = onCreateContainer,
         onSkipFinished = onFinished
     )
+
+    // Optional battery-optimization exemption (audit I-05): never blocks onboarding.
+    var batteryIgnored by remember { mutableStateOf(BatteryOptimizationHelper.isIgnored(context)) }
+    var batteryPromptSkipped by remember { mutableStateOf(false) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionActions.refresh()
+                // Re-check after the user returns from the system exemption dialog.
+                batteryIgnored = BatteryOptimizationHelper.isIgnored(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -243,7 +256,19 @@ fun OnboardingScreen(
                             accentColor = accentColor,
                             isDarkTheme = isDarkTheme,
                             notificationGranted = permissionActions.notificationGranted,
-                            storageGranted = permissionActions.storageGranted
+                            storageGranted = permissionActions.storageGranted,
+                            batteryIgnored = batteryIgnored,
+                            batteryPromptSkipped = batteryPromptSkipped,
+                            onBatteryEnable = {
+                                view.performClickHaptic()
+                                (context as? Activity)?.let {
+                                    BatteryOptimizationHelper.requestExemption(it)
+                                }
+                            },
+                            onBatterySkip = {
+                                view.performLightHaptic()
+                                batteryPromptSkipped = true
+                            }
                         )
                     }
 
@@ -396,7 +421,11 @@ private fun OnboardingPageContent(
     accentColor: Color,
     isDarkTheme: Boolean,
     notificationGranted: Boolean = false,
-    storageGranted: Boolean = false
+    storageGranted: Boolean = false,
+    batteryIgnored: Boolean = false,
+    batteryPromptSkipped: Boolean = false,
+    onBatteryEnable: () -> Unit = {},
+    onBatterySkip: () -> Unit = {}
 ) {
     val scroll = rememberScrollState()
     val topAligned = page.kind == OnboardingPageKind.Expectations ||
@@ -497,6 +526,31 @@ private fun OnboardingPageContent(
                     storageGranted = storageGranted
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                BatteryOptimizationCard(
+                    accentColor = accentColor,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    ignored = batteryIgnored,
+                    promptSkipped = batteryPromptSkipped,
+                    onEnable = onBatteryEnable,
+                    onSkip = onBatterySkip
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "On Android 10 and newer, backups and file exports use " +
+                            "the system file picker (SAF) — no storage permission is requested.",
+                        color = textSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Default,
+                        lineHeight = 17.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
             OnboardingPageKind.Standard -> {
                 if (page.bullets.isNotEmpty()) {
@@ -540,6 +594,108 @@ private fun OnboardingPageContent(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Optional battery-optimization exemption card (audit I-05).
+ *
+ * Explains why the exemption keeps Linux sessions alive in the background and
+ * offers an "Enable" button (system exemption dialog) plus "Skip" — purely
+ * optional, never blocks the onboarding flow. Status re-checks on every
+ * ON_RESUME so returning from the system dialog updates the label.
+ */
+@Composable
+private fun BatteryOptimizationCard(
+    accentColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    ignored: Boolean,
+    promptSkipped: Boolean,
+    onEnable: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.BatteryChargingFull,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Keep sessions alive in background",
+                color = textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Default,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (ignored) "On" else "Optional",
+                color = if (ignored) accentColor else textSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Default
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Android may pause your Linux desktop or terminal when the screen " +
+                "is off. Exempting OpenVM from battery optimization keeps sessions " +
+                "running in realtime while you use other apps. You can skip this and " +
+                "enable it later in Settings.",
+            color = textSecondary,
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Default,
+            lineHeight = 18.sp
+        )
+        if (!ignored && !promptSkipped) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onEnable,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Text(
+                        text = "Enable",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Default
+                    )
+                }
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Text(
+                        text = "Skip",
+                        color = textSecondary,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Default
+                    )
                 }
             }
         }

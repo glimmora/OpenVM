@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -21,6 +22,17 @@ class ContainerManager(private val context: Context) {
         private const val PREFS_NAME = "linux_go_containers"
         private const val KEY_CONTAINERS = "containers"
         private const val MAX_CONTAINERS = 20
+
+        private const val CLONE_MARGIN_BYTES = 200L * 1024 * 1024 // 200 MB safety margin
+
+        /** SharedPreferences file holding per-container user settings. */
+        private const val CONTAINER_SETTINGS_TEMPLATE = "container_%s_settings"
+
+        /** SharedPreferences file with cached per-container stats (keyed `<id>_*`). */
+        private const val STATS_CACHE_PREFS = "container_stats_cache"
+
+        /** Shared session-state prefs ("active_container_id" lives here). */
+        private const val STATE_PREFS = "openvm_state"
 
         /**
          * Best-effort recursive delete that never throws [AssertionError] from
@@ -56,6 +68,181 @@ class ContainerManager(private val context: Context) {
             } catch (_: Throwable) {
                 !file.exists()
             }
+        }
+
+        /**
+         * Mirror of `MainActivity.isGuestRuntimeRunning()` — probes the classic
+         * proot / tawcroot guest runtimes without needing an Activity. Used by
+         * [cloneContainer] and the backup service to refuse work on live sessions.
+         */
+        @JvmStatic
+        fun isGuestRuntimeProcessAlive(): Boolean {
+            return isProcessNameRunning("libproot.so") ||
+                isProcessNameRunning("libtawcroot.so") ||
+                isProcessNameRunning("proot") ||
+                isProcessNameRunning("tawcroot")
+        }
+
+        private fun isProcessNameRunning(name: String): Boolean {
+            return try {
+                val process = Runtime.getRuntime().exec(arrayOf("pgrep", "-f", name))
+                val line = process.inputStream.bufferedReader().readLine()
+                process.inputStream.close()
+                process.waitFor()
+                !line.isNullOrBlank()
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /** True while the app's `:x11` / `:wayland` display-server processes exist. */
+        private fun isDisplayServerProcessAlive(ctx: Context): Boolean {
+            return try {
+                val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                am.runningAppProcesses?.any {
+                    it.processName == ctx.packageName + ":x11" ||
+                        it.processName == ctx.packageName + ":wayland"
+                } == true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /**
+         * True when a live Linux session is attached to [containerId].
+         *
+         * Probes (in order): the session keep-alive foreground service state, the
+         * persisted `active_container_id` combined with the display-server process,
+         * and the persisted id combined with a guest-runtime pgrep probe. Safe to
+         * call from any Context (service / activity / worker).
+         */
+        @JvmStatic
+        fun isContainerSessionActive(ctx: Context, containerId: String): Boolean {
+            if (containerId.isBlank()) return false
+            try {
+                if (SessionKeepAliveService.isRunning && containerId == SessionKeepAliveService.activeContainerId) {
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+            val activeId = try {
+                ctx.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+                    .getString("active_container_id", null)
+            } catch (_: Exception) {
+                null
+            }
+            if (activeId == containerId) {
+                if (isDisplayServerProcessAlive(ctx)) return true
+                if (isGuestRuntimeProcessAlive()) return true
+            }
+            return false
+        }
+
+        /**
+         * Recursive copy that preserves symlinks (as symlinks), the executable
+         * bit (from `source.canExecute()`), r/w flags and lastModified timestamps.
+         * Sockets/FIFOs are skipped (a clone, like a backup, must not carry them).
+         *
+         * @return number of regular-file bytes copied (excludes symlinks).
+         */
+        @JvmStatic
+        fun copyTreePreservingFlags(source: File, target: File): Long {
+            var copiedBytes = 0L
+            source.walkTopDown().forEach { src ->
+                val rel = try {
+                    src.relativeTo(source).path
+                } catch (_: Exception) {
+                    return@forEach
+                }
+                if (rel.isEmpty()) return@forEach
+                val dest = File(target, rel)
+                val path = src.toPath()
+                val isLink = try {
+                    java.nio.file.Files.isSymbolicLink(path)
+                } catch (_: Exception) {
+                    false
+                }
+                if (isLink) {
+                    try {
+                        dest.parentFile?.mkdirs()
+                        if (dest.exists()) dest.delete()
+                        val linkTarget = java.nio.file.Files.readSymbolicLink(path)
+                        java.nio.file.Files.createSymbolicLink(dest.toPath(), linkTarget)
+                    } catch (e: Exception) {
+                        // SELinux/edge cases: fall back to dereferenced copy when the
+                        // link target exists inside the tree, otherwise skip.
+                        try {
+                            if (src.isFile) {
+                                dest.parentFile?.mkdirs()
+                                java.nio.file.Files.copy(
+                                    path, dest.toPath(),
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                                )
+                            } else {
+                                Log.w(TAG, "copyTree: skipping unresolvable symlink ${src.absolutePath}: ${e.message}")
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                    return@forEach
+                }
+                if (src.isDirectory) {
+                    dest.mkdirs()
+                } else if (src.isFile) {
+                    dest.parentFile?.mkdirs()
+                    java.nio.file.Files.copy(
+                        path, dest.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                    copiedBytes += src.length()
+                } else {
+                    // Socket / FIFO / device — never clone.
+                    return@forEach
+                }
+                try {
+                    if (src.canExecute()) dest.setExecutable(true, false)
+                    if (src.canRead()) dest.setReadable(true, false)
+                    if (src.canWrite()) dest.setWritable(true, false)
+                    dest.setLastModified(src.lastModified())
+                } catch (_: Exception) {
+                }
+            }
+            return copiedBytes
+        }
+
+        /** On-disk size of a rootfs: regular files only, skipping the volatile
+         *  tmp/run/proc/sys/dev trees (same exclusions the backup tar uses). */
+        private fun rootfsDiskSize(rootfs: File): Long {
+            var size = 0L
+            val rootPath = rootfs.absolutePath
+            val stack = ArrayDeque<File>()
+            stack.addLast(rootfs)
+            while (stack.isNotEmpty()) {
+                val dir = stack.removeLast()
+                val kids = try {
+                    dir.listFiles()
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                for (f in kids) {
+                    try {
+                        val p = f.toPath()
+                        if (java.nio.file.Files.isSymbolicLink(p)) continue
+                        val rel = f.absolutePath.removePrefix(rootPath).trimStart('/')
+                        if (rel.startsWith("tmp/") || rel.startsWith("run/") ||
+                            rel.startsWith("proc/") || rel.startsWith("sys/") ||
+                            rel.startsWith("dev/") || rel == "tmp" || rel == "run" ||
+                            rel == "proc" || rel == "sys" || rel == "dev" ||
+                            rel.startsWith("var/run/")
+                        ) {
+                            continue
+                        }
+                        if (f.isDirectory) stack.addLast(f) else size += f.length()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            return size
         }
     }
 
@@ -150,6 +337,36 @@ class ContainerManager(private val context: Context) {
         list.removeAll { it.id == id }
         saveContainers(list)
 
+        // Audit fix: the per-container settings prefs ("container_<id>_settings") held
+        // user data (name, orientation, gpu driver, …) and were never cleared — data
+        // residue survived deletion and could leak into a future container with a
+        // colliding id. Also drop cached stats and any stale active-session pointer.
+        try {
+            context.getSharedPreferences(CONTAINER_SETTINGS_TEMPLATE.format(id), Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        } catch (t: Throwable) {
+            Log.w(TAG, "clear container settings prefs failed: ${t.message}")
+        }
+        try {
+            val stats = context.getSharedPreferences(STATS_CACHE_PREFS, Context.MODE_PRIVATE)
+            stats.edit()
+                .remove("${id}_storage_used")
+                .remove("${id}_storage_total")
+                .remove("${id}_ram_used")
+                .remove("${id}_ram_total")
+                .remove("${id}_system_storage_used")
+                .remove("${id}_system_ram_used")
+                .apply()
+        } catch (_: Exception) {
+        }
+        try {
+            val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            if (id == state.getString("active_container_id", null)) {
+                state.edit().remove("active_container_id").apply()
+            }
+        } catch (_: Exception) {
+        }
+
         // Delete the rootfs directory in a background thread.
         // Never use Kotlin's File.deleteRecursively() here: it can throw AssertionError
         // ("rootDir must be verified to be directory beforehand") when a path is not a
@@ -170,6 +387,229 @@ class ContainerManager(private val context: Context) {
     }
 
     fun canAddMore(): Boolean = getContainers().size < MAX_CONTAINERS
+
+    // ── Clone ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Clone an existing container: full rootfs copy (symlinks + exec bits +
+     * timestamps preserved) into a brand-new container with a fresh UUID id.
+     *
+     * Contract (used by the container settings UI):
+     * - Refuses while the SOURCE container's session is running.
+     * - Refuses when free space < source rootfs size + 200 MB margin.
+     * - Copies atomically via a `.cloning-tmp` directory renamed into place.
+     * - Config: username / guiMode / distro / de / wm / software / installRecommends
+     *   are carried over; `createdAt` is now, name is `[newName]` or "<name> (copy)",
+     *   install state is NOT marked failed, and stats start clean.
+     *
+     * @return [Result.success] with the new container id, or [Result.failure] with a
+     *         user-readable message.
+     */
+    fun cloneContainer(id: String, newName: String? = null): Result<String> {
+        val source = getContainer(id)
+        if (source == null) {
+            return Result.failure(IllegalArgumentException("Container not found"))
+        }
+        if (!canAddMore()) {
+            return Result.failure(IllegalStateException("Maximum number of containers ($MAX_CONTAINERS) reached"))
+        }
+
+        val sourceRootfs = File(getContainerRootfsPath(id))
+        if (!sourceRootfs.isDirectory) {
+            return Result.failure(IllegalStateException("The container has no filesystem to clone yet"))
+        }
+
+        // (a) Never clone a rootfs that a live session is mutating.
+        if (isContainerSessionActive(context, id)) {
+            return Result.failure(
+                IllegalStateException("Stop the running session for this container before cloning it")
+            )
+        }
+
+        // Also refuse while an install/restore is in flight — the source rootfs
+        // could be half-written (the install service does not target a specific
+        // container probe from here, so any active install blocks cloning).
+        val installBusy = try {
+            SetupForegroundService.isRunningStatic || BackupRestoreService.isRunning
+        } catch (_: Exception) {
+            false
+        }
+        if (installBusy) {
+            return Result.failure(
+                IllegalStateException("Wait for the running install/backup operation to finish before cloning")
+            )
+        }
+
+        // (b) Disk headroom: usable >= source size + 200 MB.
+        val sourceSize = rootfsDiskSize(sourceRootfs)
+        val usable = try {
+            context.filesDir.usableSpace
+        } catch (_: Exception) {
+            -1L
+        }
+        if (usable >= 0 && usable < sourceSize + CLONE_MARGIN_BYTES) {
+            val needMb = (sourceSize + CLONE_MARGIN_BYTES) / (1024 * 1024)
+            val haveMb = usable / (1024 * 1024)
+            return Result.failure(
+                IllegalStateException("Not enough free storage to clone. Need ~${needMb} MB, have ${haveMb} MB.")
+            )
+        }
+
+        // (e) Atomic staging: copy into `.cloning-tmp-<newId>`, rename on success.
+        val newId = UUID.randomUUID().toString().take(8)
+        val containersDir = File(context.filesDir, "containers")
+        val tmpDir = File(containersDir, ".cloning-tmp-$newId")
+        val finalDir = File(containersDir, newId)
+
+        try {
+            if (tmpDir.exists()) safeDeleteRecursively(tmpDir)
+            val tmpRootfs = File(tmpDir, "rootfs")
+            if (!tmpRootfs.mkdirs()) {
+                return Result.failure(IOException("Could not create staging directory for the clone"))
+            }
+
+            Log.i(TAG, "cloneContainer: ${source.name} ($id) → $newId (${sourceSize / (1024 * 1024)} MB)")
+            val copied = copyTreePreservingFlags(sourceRootfs, tmpRootfs)
+            Log.i(TAG, "cloneContainer: copied ${copied / (1024 * 1024)} MB of files into staging")
+
+            if (!tmpDir.renameTo(finalDir)) {
+                throw IOException("Could not move the cloned container into place")
+            }
+
+            // (d) Config: identity carried over, fresh bookkeeping. Using source.copy()
+            // keeps every config field (username, identityMode, hostname, defaultShell,
+            // defaultUser, accountProvisioned, rootPasswordSet, …) in sync with future
+            // ContainerConfig additions; only the clone-specific bits are overridden.
+            // installFailed is explicitly reset — a clone starts from a clean state.
+            val clone = source.copy(
+                id = newId,
+                name = (newName?.trim()?.takeIf { it.isNotEmpty() }) ?: "${source.name} (copy)",
+                createdAt = System.currentTimeMillis(),
+                installFailed = false
+            )
+            if (!addContainer(clone)) {
+                safeDeleteRecursively(finalDir)
+                return Result.failure(IllegalStateException("Maximum number of containers ($MAX_CONTAINERS) reached"))
+            }
+
+            // Per-container settings (username identity, shell/hostname display prefs,
+            // orientation, gpu driver mode, …) travel with the clone; stats do not.
+            try {
+                val srcPrefs = context.getSharedPreferences(
+                    CONTAINER_SETTINGS_TEMPLATE.format(id), Context.MODE_PRIVATE
+                )
+                val dstPrefs = context.getSharedPreferences(
+                    CONTAINER_SETTINGS_TEMPLATE.format(newId), Context.MODE_PRIVATE
+                )
+                val editor = dstPrefs.edit()
+                srcPrefs.all.forEach { (key, value) ->
+                    when (value) {
+                        is String -> editor.putString(key, value)
+                        is Int -> editor.putInt(key, value)
+                        is Long -> editor.putLong(key, value)
+                        is Float -> editor.putFloat(key, value)
+                        is Boolean -> editor.putBoolean(key, value)
+                    }
+                }
+                editor.commit()
+            } catch (t: Throwable) {
+                Log.w(TAG, "cloneContainer: settings copy failed: ${t.message}")
+            }
+            // Stats reset: ensure the new id has zero cached stats.
+            try {
+                context.getSharedPreferences(STATS_CACHE_PREFS, Context.MODE_PRIVATE).edit()
+                    .remove("${newId}_storage_used")
+                    .remove("${newId}_storage_total")
+                    .remove("${newId}_ram_used")
+                    .remove("${newId}_ram_total")
+                    .remove("${newId}_system_storage_used")
+                    .remove("${newId}_system_ram_used")
+                    .apply()
+            } catch (_: Exception) {
+            }
+
+            Log.i(TAG, "cloneContainer: success → ${clone.name} ($newId)")
+            return Result.success(newId)
+        } catch (t: Throwable) {
+            Log.e(TAG, "cloneContainer failed", t)
+            safeDeleteRecursively(tmpDir)
+            return Result.failure(
+                IllegalStateException(t.message ?: "Clone failed: ${t.javaClass.simpleName}")
+            )
+        }
+    }
+
+    // ── Rootfs cache maintenance ──────────────────────────────────────────────
+
+    /**
+     * Evict LRU rootfs cache archives, keeping the [keepLast] newest by
+     * lastModified. Also removes orphan staging files (>24 h old) that do not
+     * belong to a running install/restore.
+     *
+     * Contract: called by the install flow when disk space runs low or after a
+     * failed install.
+     *
+     * @return total bytes freed.
+     */
+    fun pruneRootfsCache(keepLast: Int = 2): Long {
+        val keep = keepLast.coerceAtLeast(0)
+        val cacheDir = getRootfsCacheDir()
+        val files = try {
+            cacheDir.listFiles()?.filter { it.isFile } ?: emptyList()
+        } catch (_: Exception) {
+            return 0L
+        }
+        if (files.isEmpty()) return 0L
+
+        // Never yank a tarball from under a live install/backup/restore.
+        val busy = try {
+            SetupForegroundService.isRunningStatic || BackupRestoreService.isRunning
+        } catch (_: Exception) {
+            false
+        }
+        if (busy) {
+            Log.i(TAG, "pruneRootfsCache skipped — install/backup service is running")
+            return 0L
+        }
+
+        var freed = 0L
+        val archives = files
+            .filter { it.name.endsWith(".tar.gz") || it.name.endsWith(".tar.xz") }
+            .sortedByDescending { it.lastModified() }
+
+        // LRU eviction: everything past the newest `keep` archives goes.
+        for (i in keep until archives.size) {
+            val victim = archives[i]
+            val len = victim.length()
+            if (victim.delete()) {
+                freed += len
+                Log.i(TAG, "pruneRootfsCache: evicted LRU ${victim.name} (${len / (1024 * 1024)} MB)")
+            }
+        }
+
+        // Orphan sweep: any file that is not a rootfs archive and older than 24 h
+        // is leftover staging from a dead operation — not part of an active install
+        // (guarded by `busy` above).
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000L
+        val archiveNames = archives.take(keep).map { it.name }.toHashSet()
+        for (f in files) {
+            if (f.name in archiveNames) continue
+            if (!f.name.endsWith(".tar.gz") && !f.name.endsWith(".tar.xz") &&
+                f.lastModified() < cutoff
+            ) {
+                val len = f.length()
+                if (f.delete()) {
+                    freed += len
+                    Log.i(TAG, "pruneRootfsCache: removed orphan ${f.name}")
+                }
+            }
+        }
+
+        if (freed > 0) {
+            Log.i(TAG, "pruneRootfsCache: freed ${freed / (1024 * 1024)} MB (keepLast=$keep)")
+        }
+        return freed
+    }
 
     // ── Paths ────────────────────────────────────────────────────────────────
 

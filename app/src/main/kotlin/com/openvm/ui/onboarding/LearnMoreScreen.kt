@@ -190,6 +190,28 @@ private val topics = listOf(
         )
     ),
     LearnTopic(
+        id = "identity",
+        emoji = "👤",
+        title = "Who am I?",
+        tagline = "Your user inside the box",
+        analogy = "OpenVM signs you in as the user you configured during setup (default “openvm”). whoami shows that name; sudo borrows admin rights inside the container only.",
+        reveals = listOf(
+            "A “root session” is uid 0 emulated by PRoot — not real kernel root. It can never reach Android itself.",
+            "The real security boundary is Android's app sandbox: the whole environment runs as one ordinary Android app.",
+            "Passwords are container-local. If you skip setting one, a default password is created and you can change it later."
+        ),
+        quiz = Quiz(
+            question = "Inside OpenVM, being “root” means…",
+            options = listOf(
+                "Real administrator of the whole phone",
+                "Emulated container privileges via PRoot",
+                "The Android owner account"
+            ),
+            correctIndex = 1,
+            success = "Right — PRoot emulates the identity inside the container; Android still sandboxes the app."
+        )
+    ),
+    LearnTopic(
         id = "commands",
         emoji = "⚡",
         title = "Commands",
@@ -230,7 +252,7 @@ private val topics = listOf(
 private val tryCommands = listOf(
     TryCommand("See where you are", "pwd", "Prints the current folder."),
     TryCommand("List files", "ls", "Shows what’s in this folder."),
-    TryCommand("Who am I?", "whoami", "Your Linux username."),
+    TryCommand("Who am I?", "whoami", "Your Linux username inside the container."),
     TryCommand("Install Firefox (Debian/Ubuntu)", "sudo apt update && sudo apt install -y firefox", "apt on Debian/Ubuntu."),
     TryCommand("Install Firefox (Arch)", "sudo pacman -S --noconfirm firefox", "pacman on Arch."),
     TryCommand("Install OpenCode", DistroPackageTips.OPENCODE_INSTALL, "Works in Terminal with network.")
@@ -574,7 +596,7 @@ private fun EmptyTopicState(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Container → Expect → Distro → Desktop → Terminal → Commands",
+            text = "Container → Expect → Distro → Desktop → Terminal → Who am I? → Commands",
             color = textPrimary,
             fontSize = 12.sp,
             fontFamily = FontFamily.Default,

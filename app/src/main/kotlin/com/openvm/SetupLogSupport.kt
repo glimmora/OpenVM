@@ -1,5 +1,6 @@
 package com.openvm
 
+import android.util.Log
 import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
@@ -13,8 +14,13 @@ import java.util.Locale
  */
 object SetupLogSupport {
 
+    private const val TAG = "SetupLogSupport"
+
     /** Match [SetupForegroundService] ring-buffer size. */
     const val MAX_LOG_LINES = 2000
+
+    /** Placeholder the mini-log starts with ([MainViewModel] default). */
+    const val READY_PLACEHOLDER = "[READY] System offline."
 
     /**
      * PRoot cannot chmod extracted files to 0777. Pacman emits one warning per
@@ -41,6 +47,42 @@ object SetupLogSupport {
             "[$timestamp] $message"
         }
     }
+
+    /**
+     * Release-safe setup log reader: prefer the on-disk [SetupLogPersistor]
+     * (survives process death — release "View logs" works after a crash), fall
+     * back to the in-memory service buffer when the persisted bucket is empty
+     * (fresh install / old build without a persisted log).
+     *
+     * @return raw log text (ANSI kept — the mini-log renders it); may be blank.
+     */
+    fun loadSetupLogText(containerId: String?, maxLines: Int = MAX_LOG_LINES): String {
+        val persisted = SetupLogPersistor.tail(containerId, maxLines)
+        if (persisted.isNotEmpty()) {
+            return persisted.joinToString("\n")
+        }
+        val snapshot = try {
+            SetupForegroundService.getLogSnapshot()
+        } catch (e: Exception) {
+            Log.w(TAG, "in-memory log buffer read failed: ${e.message}")
+            ""
+        }
+        if (snapshot.isBlank()) return ""
+        // Keep the same line bound as the persisted branch.
+        return snapshot.lineSequence().toList().takeLast(maxLines).joinToString("\n")
+    }
+
+    /** True when the mini-log still shows the idle placeholder. */
+    fun isPlaceholderLog(text: String?): Boolean =
+        text == null || text == READY_PLACEHOLDER
+
+    /** Strip ANSI escapes so logs are readable in plain text (diagnostics export). */
+    fun stripAnsi(line: String): String = line
+        .replace(Regex("\u001B\\[[0-9;?]*[A-Za-z]"), "")
+        .replace(Regex("\u001B\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)"), "")
+        .replace(Regex("\u001B."), "")
+        .replace("\u001B", "")
+        .replace("\r", "")
 
     /**
      * Append or in-place-replace a log line on the status mini-log.

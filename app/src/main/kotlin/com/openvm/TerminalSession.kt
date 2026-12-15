@@ -45,6 +45,23 @@ class TerminalSession(
     var exitStatus: Int? = null
         private set
 
+    /** True when the proot/shell spawn failed — session wants its tab closed by the controller. */
+    @Volatile
+    var spawnFailed = false
+        private set
+
+    /** Human-readable spawn failure reason (null unless [spawnFailed]). */
+    @Volatile
+    var spawnFailureReason: String? = null
+        private set
+
+    /**
+     * Fired ~[SPAWN_FAILURE_CLOSE_MS] after a spawn failure. The controller
+     * (owner of tabs/snackbar) should close this session's tab here.
+     * Read [spawnFailed] / [spawnFailureReason] for the error state.
+     */
+    var onSpawnFailed: (() -> Unit)? = null
+
     @Volatile
     var appearance: GuestTerminalAppearance.Resolved? = null
 
@@ -95,9 +112,11 @@ class TerminalSession(
 
     private var lastGoodTui: PublishedTuiFrame? = null
     private var tuiHoldFlushRunnable: Runnable? = null
+    private var spawnFailureRunnable: Runnable? = null
     private val TUI_HOLD_FLUSH_MS = 1800L
 
     fun start() {
+        var failure: String? = null
         try {
             val hostCwd = File(prootPath).parent ?: "/"
             val pidOut = intArrayOf(0)
@@ -119,9 +138,87 @@ class TerminalSession(
                 ptyInputStream = FileInputStream(ptyPfd!!.fileDescriptor)
                 isRunning = true
                 startIoThreads()
+            } else {
+                failure = "proot launcher spawn returned -1"
             }
         } catch (e: Exception) {
             Log.e("TerminalSession", "Failed to start session $id", e)
+            failure = e.message ?: e.javaClass.simpleName
+        }
+        if (failure != null) {
+            handleSpawnFailure(failure)
+        }
+    }
+
+    /**
+     * A failed spawn used to leave a silent, empty terminal tab. Now we
+     * (1) Log.e with full container/launcher context, (2) push a readable
+     * banner into the emulator buffer (same write pattern as the
+     * [MSG_PROCESS_EXITED] path) so the user sees WHY, and (3) mark
+     * [spawnFailed] so the controller can close the tab / snackbar after
+     * [SPAWN_FAILURE_CLOSE_MS] via [onSpawnFailed].
+     */
+    private fun handleSpawnFailure(reason: String) {
+        isRunning = false
+        spawnFailed = true
+        spawnFailureReason = reason
+        val rootfsHint = args.firstOrNull { it.startsWith("/") } ?: "?"
+        Log.e(
+            "TerminalSession",
+            "Shell spawn failed: session=$id proot=$prootPath rootfs=$rootfsHint " +
+                "args=${args.joinToString(" ")} reason=$reason"
+        )
+        val banner = buildString {
+            append("\r\n\u001B[1;31m[OpenVM] Failed to start this terminal!\u001B[0m\r\n")
+            append("  reason : ").append(reason).append("\r\n")
+            append("  proot  : ").append(prootPath).append("\r\n")
+            append("  rootfs : ").append(rootfsHint).append("\r\n")
+            append("\u001B[90mThis tab closes itself shortly — see logcat tag 'TerminalSession'.\u001B[0m\r\n")
+        }
+        try {
+            emulator.write(banner)
+        } catch (_: Throwable) {
+        }
+        renderSnapshot()
+        onSessionUpdated?.invoke()
+        cancelSpawnFailureClose()
+        val runnable = Runnable {
+            spawnFailureRunnable = null
+            if (spawnFailed) onSpawnFailed?.invoke()
+        }
+        spawnFailureRunnable = runnable
+        mainHandler.postDelayed(runnable, SPAWN_FAILURE_CLOSE_MS)
+    }
+
+    private fun cancelSpawnFailureClose() {
+        spawnFailureRunnable?.let { mainHandler.removeCallbacks(it) }
+        spawnFailureRunnable = null
+    }
+
+    /**
+     * Kill the WHOLE guest process group. The launcher child calls setsid()
+     * before exec (terminal.cpp), so its pid doubles as the process-group id:
+     * kill(-pid, SIGKILL) reaches every descendant (shells, TUIs, daemons
+     * forked inside proot) instead of orphaning them when only the launcher
+     * pid dies. Fallbacks cover a rejected group kill (stale pgid edge):
+     * direct pid kill via JNI, then Os.kill. The waiter thread still reaps
+     * the direct child via waitpid.
+     */
+    private fun killProcessGroup(pid: Int) {
+        var killed = false
+        try {
+            killed = terminalBridge.killProcess(-pid, OsConstants.SIGKILL) == 0
+        } catch (_: Throwable) {
+        }
+        if (!killed) {
+            try {
+                terminalBridge.killProcess(pid, OsConstants.SIGKILL)
+            } catch (_: Throwable) {
+                try {
+                    Os.kill(pid, OsConstants.SIGKILL)
+                } catch (_: Throwable) {
+                }
+            }
         }
     }
 
@@ -407,6 +504,7 @@ class TerminalSession(
     fun close() {
         isRunning = false
         cancelTuiHoldFlush()
+        cancelSpawnFailureClose()
         lastGoodTui = null
         pendingUpdateRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingUpdateRunnable = null
@@ -414,14 +512,7 @@ class TerminalSession(
         processToTerminal.close()
         terminalToProcess.close()
         if (shellPid > 0) {
-            try {
-                terminalBridge.killProcess(shellPid, OsConstants.SIGKILL)
-            } catch (_: Throwable) {
-                try {
-                    Os.kill(shellPid, OsConstants.SIGKILL)
-                } catch (_: Throwable) {
-                }
-            }
+            killProcessGroup(shellPid)
         }
         try {
             ptyOutputStream?.close()
@@ -508,8 +599,7 @@ class TerminalSession(
             }
             decoder.decode(decodeBuf, outChars, false)
             if (decodeBuf.hasRemaining()) {
-                leftoverLen = decodeBuf.remaining().coerceAtMost(leftover.size)
-                decodeBuf.get(leftover, 0, leftoverLen)
+                keepIncompleteUtf8Tail(decodeBuf)
             }
             outChars.flip()
             if (outChars.hasRemaining()) {
@@ -521,10 +611,47 @@ class TerminalSession(
                 scheduleUiUpdate()
             }
         }
+
+        /**
+         * The decoder stops in front of a trailing partial multi-byte sequence.
+         * Keep only that sequence — scanned back over continuation bytes
+         * (10xxxxxx) to the last character boundary — for the next read, and
+         * decode any refused prefix right now. The old code hard-clamped the
+         * tail to 4 bytes, silently DROPPING the rest of a large malformed
+         * burst (no U+FFFD, no log) instead of resynchronizing properly.
+         */
+        private fun keepIncompleteUtf8Tail(buf: ByteBuffer) {
+            while (buf.hasRemaining()) {
+                val remaining = buf.remaining()
+                val startPos = buf.position()
+                // A UTF-8 character is at most 4 bytes: 1 lead + 3 continuation
+                // bytes, so the partial tail starts at the first lead byte
+                // within the last 4 slots of what the decoder refused.
+                var tailStart = remaining - 1
+                var steps = 0
+                while (tailStart > 0 && steps < 3 &&
+                    (buf.get(startPos + tailStart).toInt() and 0xC0) == 0x80
+                ) {
+                    tailStart--
+                    steps++
+                }
+                if (tailStart == 0) break // whole remainder is one partial sequence
+                val limit = buf.limit()
+                buf.limit(startPos + tailStart)
+                decoder.decode(buf, outChars, false)
+                buf.limit(limit)
+                if (buf.position() == startPos) break // no progress — pure garbage
+            }
+            leftoverLen = 0
+            while (buf.hasRemaining() && leftoverLen < leftover.size) {
+                leftover[leftoverLen++] = buf.get()
+            }
+        }
     }
 
     companion object {
         private const val MSG_NEW_INPUT = 1
         private const val MSG_PROCESS_EXITED = 4
+        private const val SPAWN_FAILURE_CLOSE_MS = 1800L
     }
 }
