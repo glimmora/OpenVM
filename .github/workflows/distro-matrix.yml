@@ -151,20 +151,39 @@ jobs:
           fi
           echo "structure ok: ./etc present, $ENTRIES tar entries" | tee -a dm-logs/steps.log
 
-      - name: "Install qemu-user-static + enable binfmt (boot/full only)"
+      - name: "Install qemu-aarch64-static (apt with pinned-binary fallback)"
         if: needs.prepare.outputs.scope != 'smoke'
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y qemu-user-static binfmt-support
-          sudo update-binfmts --enable qemu-aarch64 || true
-          test -e /usr/bin/qemu-aarch64-static
+          QEMU_BIN=""
+          if command -v qemu-aarch64-static >/dev/null 2>&1; then
+            QEMU_BIN="$(command -v qemu-aarch64-static)"
+          elif sudo apt-get update >/dev/null 2>&1 \
+               && sudo apt-get install -y --no-install-recommends qemu-user-static >/dev/null 2>&1 \
+               && [ -x /usr/bin/qemu-aarch64-static ]; then
+            QEMU_BIN=/usr/bin/qemu-aarch64-static
+          else
+            # ubuntu-latest has moved to a release whose apt pockets may lack
+            # qemu-user-static — fall back to the pinned multiarch static binary
+            # (x86_64 host binary; works natively inside the chroot as the
+            # explicit interpreter, no binfmt registration needed).
+            echo "apt route unavailable ($(grep -E '^(PRETTY_NAME)=' /etc/os-release || true)) — pinned static binary"
+            sudo curl -sSfL --retry 3 -o /usr/local/bin/qemu-aarch64-static \
+              "https://github.com/multiarch/qemu-user-static/releases/download/v7.2.0-1/qemu-aarch64-static"
+            sudo chmod +x /usr/local/bin/qemu-aarch64-static
+            QEMU_BIN=/usr/local/bin/qemu-aarch64-static
+          fi
+          "$QEMU_BIN" --version | head -1
+          test -x "$QEMU_BIN" || { echo "::error::qemu-aarch64-static missing at $QEMU_BIN"; exit 1; }
+          echo "QEMU_BIN=$QEMU_BIN" >> "$GITHUB_ENV"
+          echo "qemu: $QEMU_BIN" | tee -a dm-logs/steps.log
 
-      - name: "Copy qemu-aarch64-static into the rootfs (binfmt resolves the interpreter inside the chroot)"
+      - name: "Copy qemu-aarch64-static into the rootfs (explicit interpreter for the chroot)"
         if: needs.prepare.outputs.scope != 'smoke'
         run: |
           set -euo pipefail
-          sudo cp /usr/bin/qemu-aarch64-static rootfs/usr/bin/
+          sudo cp "$QEMU_BIN" rootfs/usr/bin/
+          sudo chmod +x rootfs/usr/bin/qemu-aarch64-static
           echo "qemu-aarch64-static copied into rootfs/usr/bin" | tee -a dm-logs/steps.log
 
       - name: "Boot test: chroot /etc/os-release + distro id + citest user/probe + package manager"

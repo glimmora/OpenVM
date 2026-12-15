@@ -56,13 +56,20 @@ done
 [ -n "$GUEST_SH" ] || fail "no guest shell found in $ROOTFS"
 log "guest shell: $GUEST_SH"
 
+# Explicit interpreter: the workflow copies the x86_64 qemu-aarch64-static into
+# the rootfs, so every guest run goes through it NATIVELY — no binfmt
+# registration required (ubuntu-latest no longer ships a working qemu-user-static).
+GUEST_QEMU=/usr/bin/qemu-aarch64-static
+sudo test -x "$ROOTFS$GUEST_QEMU" \
+  || fail "qemu-aarch64-static missing at $ROOTFS$GUEST_QEMU (workflow must copy it)"
+
 # _guest <seconds> '<command string>' — the actual chroot invocation.
 # `timeout` cannot wrap shell functions, so the wrapper is inlined here:
 # every guest run is bounded (pm 600 s, the quick probes 60-120 s) so a
 # wedged emulation cannot hang a matrix job until its 40-min timeout.
 _guest() {
   local secs="$1"; shift
-  local -a cmd=(sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb chroot "$ROOTFS")
+  local -a cmd=(sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb chroot "$ROOTFS" "$GUEST_QEMU")
   if [ "$GUEST_SH" = "/bin/busybox" ]; then
     cmd+=(/bin/busybox sh -c "$1")
   else

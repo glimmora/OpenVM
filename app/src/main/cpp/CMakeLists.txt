@@ -111,6 +111,12 @@ Checking for HAVE_INCOHERENT_MMAP: OK
 Checking getconf large file support flags work: OK
 ")
 
+# The runtime engines are arm64-only (the app never loads them on other ABIs —
+# the E2E emulator build injects x86_64 purely so the APK is installable).
+# Building them for any other ABI is both wrong (they would be staged into
+# jniLibs/arm64-v8a mis-compiled) and wasteful; gate the whole engine build.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+
 ExternalProject_Add(talloc
     URL               ${OPENVM_TALLOC_URL}
     URL_HASH          SHA256=${OPENVM_TALLOC_SHA256}
@@ -187,9 +193,13 @@ ExternalProject_Add(termux_proot
                           ${OPENVM_JNILIBS_ARM64}/libtalloc.so.2
 )
 
+endif()
+
 # Even when AGP builds a specific target instead of `all`, make sure the
-# runtime engines are built before the terminal JNI lib is linked.
+# runtime engines are built before the terminal JNI lib is linked (arm64 only).
 add_library(terminal SHARED terminal.cpp)
 find_library(log-lib log)
 target_link_libraries(terminal ${log-lib} android)
-add_dependencies(terminal termux_proot)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    add_dependencies(terminal termux_proot)
+endif()

@@ -101,20 +101,25 @@ cp "$SRC/scripts/android_miniconfig" "$MINICONFIG"
 # xzcat is used by ExtractionUtils.extractTarXz; absent from the stock
 # android_miniconfig. (CONFIG_XZ does not exist in 0.8.15 — only CONFIG_XZCAT.)
 grep -q '^CONFIG_XZCAT=y$' "$MINICONFIG" || printf 'CONFIG_XZCAT=y\n' >> "$MINICONFIG"
-# The NDK sysroot has no selinux headers (lib/lsm.h includes <selinux/selinux.h>
-# when SELinux support is on) and the app never uses the SELinux applets —
-# disable the support explicitly.
-sed -i -E 's/^CONFIG_([A-Z0-9_]*SELINUX[A-Z0-9_]*)=y$/# CONFIG_\1 is not set/' "$MINICONFIG"
-grep -q '^# CONFIG_TOYBOX_SELINUX is not set' "$MINICONFIG" \
-    || printf '# CONFIG_TOYBOX_SELINUX is not set\n' >> "$MINICONFIG"
+# The NDK sysroot ships none of the host libraries the stock android_miniconfig
+# enables: selinux (lib/lsm.h → <selinux/selinux.h>), OpenSSL (lib/hash.c →
+# <openssl/md5.h>), zlib (<zlib.h>), smack (<sys/smack.h>). toybox has built-in
+# portable fallbacks for all of them — disable the optional system libs.
+for flag in TOYBOX_SELINUX TOYBOX_SMACK TOYBOX_LIBCRYPTO TOYBOX_LIBZ; do
+    sed -i -E "s/^CONFIG_${flag}=y$/# CONFIG_${flag} is not set/" "$MINICONFIG"
+    grep -q "^# CONFIG_${flag} is not set" "$MINICONFIG" \
+        || printf '# CONFIG_%s is not set\n' "$flag" >> "$MINICONFIG"
+done
 ( cd "$SRC" && KCONFIG_ALLCONFIG="$MINICONFIG" scripts/genconfig.sh -n ) \
     || die "toybox genconfig failed"
-# Belt & suspenders: genconfig may re-enable selinux via defaults — scrub the
+# Belt & suspenders: genconfig may re-enable the flags via defaults — scrub the
 # generated .config too before the build.
-sed -i -E 's/^CONFIG_([A-Z0-9_]*SELINUX[A-Z0-9_]*)=y$/# CONFIG_\1 is not set/' "$SRC/.config"
-grep -q 'SELINUX.*=y' "$SRC/.config" \
-    && die "toybox config still has SELinux enabled (no selinux headers in the NDK)" \
-    || log "SELinux support disabled"
+for flag in TOYBOX_SELINUX TOYBOX_SMACK TOYBOX_LIBCRYPTO TOYBOX_LIBZ; do
+    sed -i -E "s/^CONFIG_${flag}=y$/# CONFIG_${flag} is not set/" "$SRC/.config"
+done
+grep -qE '^(CONFIG_TOYBOX_(SELINUX|SMACK|LIBCRYPTO|LIBZ))=y' "$SRC/.config" \
+    && die "toybox config still requires host libs missing from the NDK" \
+    || log "system-lib support disabled (selinux/smack/libcrypto/libz)"
 for applet in TAR GZIP XZCAT FIND CHMOD LN CP MV RM CAT SED; do
     grep -q "^CONFIG_${applet}=y$" "$SRC/.config" \
         || die "toybox config is missing the $applet applet (app requires it)"
