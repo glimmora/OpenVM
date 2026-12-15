@@ -1226,6 +1226,14 @@ jobs:
             esac
             sudo rm -rf "$rootfs/var/cache/"* "$rootfs/var/tmp/"* "$rootfs/tmp/"* \
                    "$rootfs/root/.bash_history" "$rootfs/root/.cache"
+            # FHS temp dirs: some base tarballs ship /tmp as 0755 root:root
+            # (verified: openvm-debian-minimal 1.0.0 — tar shows drwxr-xr-x
+            # ./tmp). On-device the app bind-mounts its own /tmp over this
+            # path, but consumers with uid separation (chroot/QEMU tooling)
+            # break on it — apt's _apt sandbox user cannot mkstemp there and
+            # the whole apt-get update fails. Ship the sticky FHS mode.
+            sudo mkdir -p "$rootfs/tmp" "$rootfs/var/tmp"
+            sudo chmod 1777 "$rootfs/tmp" "$rootfs/var/tmp"
             # pacman gpg-agent sockets + any stray sockets/FIFOs would make tar fail
             sudo rm -f "$rootfs/etc/pacman.d/gnupg/S."* 2>/dev/null || true
             sudo find "$rootfs" -xdev \( -type s -o -type p \) -delete 2>/dev/null || true

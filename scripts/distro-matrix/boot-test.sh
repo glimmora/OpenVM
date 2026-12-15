@@ -77,6 +77,34 @@ fi
   || fail "$ROOTFS/dev/null missing — the guest shell cannot even redirect output"
 log "guest /dev,/proc,/sys prepared (bind mounts; /dev/null present)"
 
+# --- (0c) normalize FHS temp dirs (uid-separated chroots) -------------------
+# Some base tarballs ship /tmp as 0755 root:root (verified: openvm-debian-
+# minimal 1.0.0 — tar shows drwxr-xr-x ./tmp). On-device the app bind-mounts
+# its own /tmp over this path so the mode never mattered there, but in a
+# uid-separated chroot apt's sandboxed _apt user fails `mkstemp /tmp/apt.sig.*`
+# with EACCES and the whole `apt-get update` breaks on a file mode, not on
+# anything we meant to test. 1777 is the FHS sticky mode every distro ships.
+sudo mkdir -p "$ROOTFS/tmp" "$ROOTFS/var/tmp"
+sudo chmod 1777 "$ROOTFS/tmp" "$ROOTFS/var/tmp"
+
+# --- (0d) apt sandbox OFF for the CI chroot only -----------------------------
+# apt's privilege drop to the _apt user does a REAL setuid() and installs a
+# seccomp filter — neither can be honored correctly inside a qemu-user-static
+# chroot: the dropped process then hits EACCES on /tmp (debian/trixie, sqv
+# method) or fails to exec the verifier outright (ubuntu/26.04, "Could not
+# execute 'gpgv'"). The app's real runtime is PRoot, which flattens every
+# guest uid onto the app uid — there is NO sandbox in the deployment model
+# we ship. Configuring apt's documented sandbox override mirrors the real
+# model instead of weakening the test: the package-manager gate keeps
+# exercising repositories, dependency resolution and real installs.
+case "$DISTRO" in
+  debian|ubuntu|kali|pardus|deepin|trisquel|parrot|devuan|openkylin|aosc|alt)
+    sudo mkdir -p "$ROOTFS/etc/apt/apt.conf.d"
+    printf 'APT::Sandbox::User "root";\n' \
+      | sudo tee "$ROOTFS/etc/apt/apt.conf.d/99-openvm-ci-sandbox" >/dev/null
+    ;;
+esac
+
 # --- (1) resolve a guest shell (usr-merged images keep sh under /usr/bin) ---
 GUEST_SH=""
 for p in /bin/sh /usr/bin/sh /bin/bash /usr/bin/bash /usr/bin/dash /bin/busybox; do
@@ -289,10 +317,14 @@ if [ "${DM_OPCODE_TEST:-0}" = "1" ]; then
         if guest_t 600 'curl -fSL --retry 3 --connect-timeout 20 -o /tmp/opencode.tgz https://github.com/sst/opencode/releases/latest/download/opencode-linux-arm64.tar.gz' >> "$OPC_LOG" 2>&1; then
           SZ="$(guest_t 30 'wc -c < /tmp/opencode.tgz 2>/dev/null' 2>/dev/null | tr -d '[:space:]')"
           log "opencode: tarball downloaded (${SZ:-?} bytes)"
-          # (c) extract, install on the standard PATH, execute --version
+          # (c) extract, install on the standard PATH, execute --version.
+          #     PATH mirrors the device's guest PATH exactly (ProotRunner:
+          #     /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin)
+          #     — the harness guest PATH deliberately lacks /usr/local/bin,
+          #     so export it here or the probe reads "command not found".
           if guest_t 300 'mkdir -p /tmp/ocx && tar -xzf /tmp/opencode.tgz -C /tmp/ocx && cp /tmp/ocx/opencode /usr/local/bin/opencode && chmod 0755 /usr/local/bin/opencode' >> "$OPC_LOG" 2>&1; then
             log "opencode: installed to /usr/local/bin/opencode"
-            VER="$(guest_t 300 'opencode --version' 2>&1)"
+            VER="$(guest_t 300 'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; opencode --version' 2>&1)"
             RC=$?
             if [ $RC -eq 0 ] && [ -n "$VER" ]; then
               log "opencode: EXECUTED OK — version: $(printf '%s' "$VER" | head -1)"
