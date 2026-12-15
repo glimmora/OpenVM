@@ -198,9 +198,18 @@ jobs:
             if [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
               echo -1 | sudo tee /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1 || true
             fi
-            printf '%s' ":qemu-aarch64:M::\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:$QEMU_BIN:F" \
+            # Mask byte 7 (EI_OSABI) is "don't care" — matching the upstream
+            # multiarch/qemu-user-static registration. glibc 2.41+ ships
+            # static-pie tools with OSABI=3 (GNU/Linux) — notably ldconfig —
+            # while most dynamic binaries still carry OSABI=0 (SYSV). A fully-masked
+            # OSABI byte makes binfmt refuse the OSABI=3 files with ENOEXEC
+            # ("ldconfig: Exec format error" in every apt install on trixie/
+            # resolute) even though qemu runs them fine (reproduced: qemu 7.2
+            # executes the extracted ldconfig with rc=0). e_type low byte is
+            # masked 0xfe so ET_EXEC(2) and ET_DYN(3) both match (PIE).
+            printf '%s' ":qemu-aarch64:M::\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:$QEMU_BIN:F" \
               | sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null
-            echo "binfmt registered: qemu-aarch64 -> $QEMU_BIN (flags: F)"
+            echo "binfmt registered: qemu-aarch64 -> $QEMU_BIN (flags: F; OSABI=don't-care)"
           fi
           echo "QEMU_BIN=$QEMU_BIN" >> "$GITHUB_ENV"
           echo "qemu: $QEMU_BIN" | tee -a dm-logs/steps.log

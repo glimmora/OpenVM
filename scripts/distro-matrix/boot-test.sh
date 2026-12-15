@@ -36,6 +36,7 @@ STEPS="$LOGDIR/steps.log"
 # Best-effort teardown of the bind mounts below (job VMs are ephemeral, but
 # the runner workspace gets uploaded after the job — leave it clean).
 cleanup_mounts() {
+  sudo umount "$ROOTFS/dev/pts" 2>/dev/null || true
   sudo umount "$ROOTFS/dev"  2>/dev/null || true
   sudo umount "$ROOTFS/proc" 2>/dev/null || true
   sudo umount "$ROOTFS/sys"  2>/dev/null || true
@@ -65,6 +66,13 @@ sudo mkdir -p "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys"
 sudo mount --bind /dev  "$ROOTFS/dev"  2>/dev/null || log "note: /dev bind-mount unavailable"
 sudo mount -t proc proc "$ROOTFS/proc" 2>/dev/null || log "note: /proc mount unavailable"
 sudo mount --bind /sys  "$ROOTFS/sys"  2>/dev/null || log "note: /sys bind-mount unavailable"
+# devpts: apt logs through a pty and some maintainer scripts test for it
+# ("E: Can not write log ... posix_openpt (19: No such device)") — mount a
+# private devpts so package scripts behave like they do on-device (the app
+# bind-mounts /dev from Android, which carries /dev/pts).
+sudo mkdir -p "$ROOTFS/dev/pts"
+sudo mount -t devpts devpts "$ROOTFS/dev/pts" 2>/dev/null \
+  || log "note: /dev/pts mount unavailable (apt log-channel falls back)"
 if [ ! -c "$ROOTFS/dev/null" ]; then
   # bind-mount fallback: character devices are arch-neutral, create the
   # minimum set a shell/package-manager needs.
