@@ -175,6 +175,24 @@ jobs:
           fi
           "$QEMU_BIN" --version | head -1
           test -x "$QEMU_BIN" || { echo "::error::qemu-aarch64-static missing at $QEMU_BIN"; exit 1; }
+          # Register binfmt_misc for aarch64 ELFs. The explicit interpreter
+          # handles the FIRST exec into the chroot, but guest binaries execve
+          # OTHER guest binaries constantly (sh -> cat/apt/dnf) — those nested
+          # execs hit the x86_64 host kernel directly and die with ENOEXEC
+          # ("rc=127 command not found") unless binfmt is registered. The F
+          # flag opens the interpreter before the chroot credentials switch.
+          if ! mountpoint -q /proc/sys/fs/binfmt_misc; then
+            sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null \
+              || echo "::warning::binfmt_misc mount failed — nested guest execs will fail"
+          fi
+          if mountpoint -q /proc/sys/fs/binfmt_misc; then
+            if [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
+              echo -1 | sudo tee /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1 || true
+            fi
+            printf '%s' ":qemu-aarch64:M::\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:$QEMU_BIN:F" \
+              | sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null
+            echo "binfmt registered: qemu-aarch64 -> $QEMU_BIN (flags: F)"
+          fi
           echo "QEMU_BIN=$QEMU_BIN" >> "$GITHUB_ENV"
           echo "qemu: $QEMU_BIN" | tee -a dm-logs/steps.log
 

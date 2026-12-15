@@ -22,10 +22,12 @@ include(ExternalProject)
 # aarch64 default max-page-size is 64 KB (≥ 16 KB); scripts/verify-apk-native.sh
 # asserts the final p_align of everything that ships.
 #
-# Outputs are staged into app/src/main/jniLibs/arm64-v8a (NOT into
-# CMAKE_LIBRARY_OUTPUT_DIRECTORY) so AGP packages them through the single
-# jniLibs source set — avoiding "more than one file was found with OS
-# independent path lib/arm64-v8a/libproot.so" packaging conflicts.
+# Outputs are staged into CMAKE_LIBRARY_OUTPUT_DIRECTORY (AGP's .cxx build
+# output dir): AGP fingerprints the jniLibs SOURCE SET when the task graph is
+# built, so files that appear there DURING the build are silently never
+# packaged (verified on CI: libproot.so built fine but never entered the APK,
+# while files staged before Gradle shipped). The CMake library output dir is
+# a tracked build output — every .so copied there is packaged for the ABI.
 # ─────────────────────────────────────────────────────────────────────────────
 
 set(OPENVM_PROOT_REPO "https://github.com/termux/proot.git" CACHE STRING "termux/proot upstream")
@@ -53,10 +55,10 @@ endif()
 # name masked this. Resolve the real make binary once, with REQUIRED.
 find_program(OPENVM_HOST_MAKE make REQUIRED)
 
-# jniLibs staging dir (app/src/main/jniLibs) + arm64 ABI subfolder.
-set(OPENVM_JNILIBS_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs)
-set(OPENVM_JNILIBS_ARM64   ${OPENVM_JNILIBS_DIR}/arm64-v8a)
-file(MAKE_DIRECTORY ${OPENVM_JNILIBS_ARM64})
+# Staging dir for the built engines (= CMAKE_LIBRARY_OUTPUT_DIRECTORY under
+# AGP; the standalone fallback above points it at <build>/libs).
+set(OPENVM_ENGINE_OUT ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
+file(MAKE_DIRECTORY ${OPENVM_ENGINE_OUT})
 
 # NDK llvm binutils live next to the NDK clang driver.
 get_filename_component(OPENVM_LLVM_BIN ${CMAKE_C_COMPILER} DIRECTORY)
@@ -210,18 +212,18 @@ ExternalProject_Add(termux_proot
                           PROOT_UNBUNDLE_LOADER=/data/local/tmp/openvm-proot
                           HAS_LOADER_32BIT=
                           proot
-    # Stage into jniLibs (packaged by AGP from the jniLibs source set).
+    # Stage into the CMake library output dir (packaged by AGP as build output).
     INSTALL_COMMAND   ${CMAKE_COMMAND} -E copy_if_different
                           <SOURCE_DIR>/src/proot
-                          ${OPENVM_JNILIBS_ARM64}/libproot.so
+                          ${OPENVM_ENGINE_OUT}/libproot.so
     COMMAND           ${CMAKE_COMMAND} -E copy_if_different
                           <SOURCE_DIR>/src/loader/loader
-                          ${OPENVM_JNILIBS_ARM64}/libprootloader.so
+                          ${OPENVM_ENGINE_OUT}/libprootloader.so
     # proot DT_NEEDED=libtalloc.so.2 — the app puts nativeLibraryDir on
     # LD_LIBRARY_PATH, so shipping the real (versioned) soname there resolves.
     COMMAND           ${CMAKE_COMMAND} -E copy_if_different
                           ${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/lib/libtalloc.so.2
-                          ${OPENVM_JNILIBS_ARM64}/libtalloc.so.2
+                          ${OPENVM_ENGINE_OUT}/libtalloc.so.2
 )
 
 endif()
