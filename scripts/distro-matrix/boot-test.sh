@@ -33,6 +33,15 @@ LOGDIR="${3:?usage: boot-test.sh <rootfs-dir> <distro> <log-dir>}"
 mkdir -p "$LOGDIR"
 STEPS="$LOGDIR/steps.log"
 
+# Best-effort teardown of the bind mounts below (job VMs are ephemeral, but
+# the runner workspace gets uploaded after the job — leave it clean).
+cleanup_mounts() {
+  sudo umount "$ROOTFS/dev"  2>/dev/null || true
+  sudo umount "$ROOTFS/proc" 2>/dev/null || true
+  sudo umount "$ROOTFS/sys"  2>/dev/null || true
+}
+trap cleanup_mounts EXIT
+
 log()  { printf '%s\n' "$*" | tee -a "$STEPS"; }
 fail() { printf '::error::%s\n' "$*" >&2; log "FAIL $*"; exit 1; }
 
@@ -47,6 +56,26 @@ fi
 sudo rm -f "$ROOTFS/etc/resolv.conf"
 sudo cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf" \
   || fail "could not install the harness resolv.conf into $ROOTFS"
+
+# --- (0b) /dev, /proc, /sys: the app bind-mounts these into the guest at -----
+# runtime via PRoot; a raw chroot has NONE of them, and even something as
+# basic as `cat x 2>/dev/null` fails when /dev/null does not exist (that is
+# what made the first boot round report "cannot create /dev/null").
+sudo mkdir -p "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys"
+sudo mount --bind /dev  "$ROOTFS/dev"  2>/dev/null || log "note: /dev bind-mount unavailable"
+sudo mount -t proc proc "$ROOTFS/proc" 2>/dev/null || log "note: /proc mount unavailable"
+sudo mount --bind /sys  "$ROOTFS/sys"  2>/dev/null || log "note: /sys bind-mount unavailable"
+if [ ! -c "$ROOTFS/dev/null" ]; then
+  # bind-mount fallback: character devices are arch-neutral, create the
+  # minimum set a shell/package-manager needs.
+  sudo mknod -m 666 "$ROOTFS/dev/null"    c 1 3 2>/dev/null || true
+  sudo mknod -m 666 "$ROOTFS/dev/zero"   c 1 5 2>/dev/null || true
+  sudo mknod -m 666 "$ROOTFS/dev/random" c 1 8 2>/dev/null || true
+  sudo mknod -m 666 "$ROOTFS/dev/urandom" c 1 9 2>/dev/null || true
+fi
+[ -c "$ROOTFS/dev/null" ] \
+  || fail "$ROOTFS/dev/null missing — the guest shell cannot even redirect output"
+log "guest /dev,/proc,/sys prepared (bind mounts; /dev/null present)"
 
 # --- (1) resolve a guest shell (usr-merged images keep sh under /usr/bin) ---
 GUEST_SH=""

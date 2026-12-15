@@ -46,9 +46,12 @@ set(OPENVM_ALIGN_LDFLAGS "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=163
 if(NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY)
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/libs)
 endif()
-if(NOT CMAKE_MAKE_PROGRAM)
-    set(CMAKE_MAKE_PROGRAM make)
-endif()
+# Host GNU make for the ExternalProject builds (talloc/proot are autoconf+
+# GNUmake projects). AGP sets CMAKE_MAKE_PROGRAM to NINJA — using it here makes
+# the talloc build step run `ninja` in a directory with no build.ninja
+# ("ninja: error: loading 'build.ninja'"); the standalone fallback of the same
+# name masked this. Resolve the real make binary once, with REQUIRED.
+find_program(OPENVM_HOST_MAKE make REQUIRED)
 
 # jniLibs staging dir (app/src/main/jniLibs) + arm64 ABI subfolder.
 set(OPENVM_JNILIBS_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs)
@@ -159,8 +162,8 @@ ExternalProject_Add(talloc
                           --disable-python
                           --cross-compile
                           --cross-answers=${CMAKE_CURRENT_BINARY_DIR}/talloc-cross-answers.txt
-    BUILD_COMMAND     ${CMAKE_MAKE_PROGRAM}
-    INSTALL_COMMAND  ${CMAKE_MAKE_PROGRAM} install
+    BUILD_COMMAND     ${OPENVM_HOST_MAKE}
+    INSTALL_COMMAND  ${OPENVM_HOST_MAKE} install
 )
 
 # ─── proot + loader ──────────────────────────────────────────────────────────
@@ -191,15 +194,16 @@ ExternalProject_Add(termux_proot
     LOG_BUILD         TRUE
     # bionic (NDK) is strict about implicit declarations; upstream glibc gets
     # strcmp/memset transitively. loader-info.awk uses gawk-only extensions —
-    # rewritten to POSIX awk for mawk-only images.
-    PATCH_COMMAND     git -C <SOURCE_DIR> apply ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-ashmem-string.patch
-                      COMMAND         git -C <SOURCE_DIR> apply ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-loader-awk-mawk.patch
+    # rewritten to POSIX awk for mawk-only images. apply-or-skip.sh keeps the
+    # patch step idempotent when the stamp re-runs against a patched source.
+    PATCH_COMMAND     bash ${CMAKE_CURRENT_SOURCE_DIR}/patches/apply-or-skip.sh <SOURCE_DIR> ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-ashmem-string.patch
+                      COMMAND         bash ${CMAKE_CURRENT_SOURCE_DIR}/patches/apply-or-skip.sh <SOURCE_DIR> ${CMAKE_CURRENT_SOURCE_DIR}/patches/proot-loader-awk-mawk.patch
     CONFIGURE_COMMAND ""
     BUILD_COMMAND     ${CMAKE_COMMAND} -E env
                           OBJCOPY=${OPENVM_OBJCOPY}
                           OBJDUMP=${OPENVM_OBJDUMP}
                           STRIP=${OPENVM_STRIP}
-                      ${CMAKE_MAKE_PROGRAM} -C <SOURCE_DIR>/src V=1
+                      ${OPENVM_HOST_MAKE} -C <SOURCE_DIR>/src V=1
                           CC=${OPENVM_PROOT_CC}
                           CPPFLAGS=${OPENVM_PROOT_CPPFLAGS}
                           LDFLAGS=${OPENVM_PROOT_LDFLAGS}
