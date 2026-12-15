@@ -120,3 +120,16 @@ val PrimaryContainerTint = Color(0xFF3B3373)
 
 /** Dark ink for text placed on filled accent surfaces in light theme. */
 val TextOnAccent = Color(0xFF17102E)
+
+// ── Setup / Diagnostics / Account-management additions (reliability overhaul) ──
+/** Amber accent used by the setup timeline, variant chips and account sheet. */
+val Amber = Color(0xFFFFB454)
+
+/** Success state color (diagnostics checklists, install completion). */
+val SuccessGreen = Color(0xFF3FB950)
+
+/** Error state color (failed installs, diagnostics FAIL rows, retry dialogs). */
+val ErrorRed = Color(0xFFF85149)
+
+/** Default user-facing accent hex (account sheet fallback + theming). */
+const val DEFAULT_ACCENT_HEX = "#FFB454"

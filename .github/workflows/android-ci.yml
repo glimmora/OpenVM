@@ -99,11 +99,30 @@ jobs:
         run: |
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          yes | "$SDKMANAGER" "ndk;28.2.13676358" >/dev/null
+          CLANG_REL="toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang"
           NDK_HOME="$SDK/ndk/28.2.13676358"
-          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang" \
+          if [ ! -x "$NDK_HOME/$CLANG_REL" ]; then
+            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            if [ -x "$SDKMANAGER" ]; then
+              set +o pipefail
+              yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+              set -o pipefail
+              # Keep the install log for debugging; a non-zero exit is not fatal —
+              # the direct-download fallback below is the authoritative backstop.
+              ("$SDKMANAGER" "ndk;28.2.13676358" > "$RUNNER_TEMP/ndk-install.log" 2>&1) \
+                || { echo "::warning::sdkmanager exited non-zero:"; tail -20 "$RUNNER_TEMP/ndk-install.log" || true; }
+            fi
+            if [ ! -x "$NDK_HOME/$CLANG_REL" ]; then
+              echo "sdkmanager route failed — direct dl.google.com fallback"
+              mkdir -p "$SDK/ndk"
+              curl -sSfL --retry 3 -o "$RUNNER_TEMP/ndk.zip" \
+                "https://dl.google.com/android/repository/android-ndk-r28c-linux.zip"
+              unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+              mv "$RUNNER_TEMP/android-ndk-r28c" "$NDK_HOME"
+              rm -f "$RUNNER_TEMP/ndk.zip"
+            fi
+          fi
+          test -x "$NDK_HOME/$CLANG_REL" \
             || { echo "::error::NDK 28.2.13676358 aarch64 clang not found at $NDK_HOME" >&2; exit 1; }
           # Export both common NDK env names for the I-03 helper scripts.
           echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"

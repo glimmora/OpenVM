@@ -108,11 +108,17 @@ jobs:
             exit 1
           fi
           jq -e 'has("url") and has("sha256") and has("distro")' <<<"$META" >/dev/null
+          # Shell vars first (usable in THIS step), then mirror to $GITHUB_ENV
+          # for the SUBSEQUENT steps (writing to GITHUB_ENV only affects later steps).
+          DM_URL="$(jq -r .url <<<"$META")"
+          DM_SHA256="$(jq -r .sha256 <<<"$META")"
+          DM_DISTRO="$(jq -r .distro <<<"$META")"
+          DM_SIZE="$(jq -r .size_bytes <<<"$META")"
           {
-            echo "DM_URL=$(jq -r .url <<<"$META")"
-            echo "DM_SHA256=$(jq -r .sha256 <<<"$META")"
-            echo "DM_DISTRO=$(jq -r .distro <<<"$META")"
-            echo "DM_SIZE=$(jq -r .size_bytes <<<"$META")"
+            echo "DM_URL=$DM_URL"
+            echo "DM_SHA256=$DM_SHA256"
+            echo "DM_DISTRO=$DM_DISTRO"
+            echo "DM_SIZE=$DM_SIZE"
           } >> "$GITHUB_ENV"
           echo "image=${{ matrix.id }} distro=$DM_DISTRO size_bytes=$DM_SIZE" | tee -a dm-logs/steps.log
 

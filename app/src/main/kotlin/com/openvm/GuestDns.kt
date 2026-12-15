@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
-import android.net.wifi.WifiManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.net.InetAddress
@@ -20,15 +19,11 @@ import java.net.InetAddress
  *
  * Resolution order:
  *  1. `ConnectivityManager.getLinkProperties(activeNetwork)?.dnsServers` — the best
- *     source, but it requires **ACCESS_NETWORK_STATE**, which is NOT yet declared
- *     in AndroidManifest.xml (manifest is owned by I-05/integrator — they must add
- *     `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`).
- *     Until the permission lands we gate on
- *     [ContextCompat.checkSelfPermission] and swallow [SecurityException], so this
- *     path lights up automatically once the manifest is fixed — no code change needed.
- *  2. `WifiManager.connectionInfo.dns1/dns2` — needs only ACCESS_WIFI_STATE which is
- *     already granted (deprecated but functional; Wi-Fi DHCP DNS).
- *  3. Static fallback (never returns an empty list).
+ *     source. Requires **ACCESS_NETWORK_STATE**, which is declared in
+ *     AndroidManifest.xml (normal permission, granted at install time). Still gated
+ *     on [ContextCompat.checkSelfPermission] with a [SecurityException] guard so
+ *     stripped/forked builds degrade gracefully.
+ *  2. Static fallback (never returns an empty list).
  *
  * Never returns loopback / 0.0.0.0 addresses, and never returns an empty list.
  */
@@ -47,14 +42,13 @@ object GuestDns {
     fun resolvers(context: Context): List<String> {
         val appCtx = context.applicationContext
         fromLinkProperties(appCtx)?.let { return it }
-        fromWifiDhcp(appCtx)?.let { return it }
         return FALLBACK
     }
 
     /**
-     * 1) ConnectivityManager LinkProperties — requires ACCESS_NETWORK_STATE.
-     * Gated on checkSelfPermission (auto-improves once I-05/integrator adds the
-     * permission to the manifest) and hardened against SecurityException.
+     * 1) ConnectivityManager LinkProperties — requires ACCESS_NETWORK_STATE
+     *      (a normal permission, declared in the manifest; gated on
+     *      checkSelfPermission and hardened against SecurityException).
      */
     private fun fromLinkProperties(ctx: Context): List<String>? {
         try {
@@ -84,32 +78,11 @@ object GuestDns {
             }
             return out.toList().takeIf { it.isNotEmpty() }
         } catch (_: SecurityException) {
-            // ACCESS_NETWORK_STATE still missing — fall through to Wi-Fi DHCP.
+            // ACCESS_NETWORK_STATE missing (stripped fork) — use the static fallback.
             return null
         } catch (e: Exception) {
             Log.w(TAG, "LinkProperties DNS: ${e.message}")
             return null
-        }
-    }
-
-    /**
-     * 2) Wi-Fi DHCP DNS — ACCESS_WIFI_STATE is already in the manifest.
-     * `connectionInfo`/`dns1` are deprecated since API 31 but still functional
-     * and are the only option that needs no extra permission.
-     */
-    @Suppress("DEPRECATION")
-    private fun fromWifiDhcp(ctx: Context): List<String>? {
-        return try {
-            val wm = ctx.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
-            val info = wm.connectionInfo ?: return null
-            listOf(info.dns1, info.dns2)
-                .filter { it != 0 }
-                .map { intToIp(it) }
-                .filter(::isUsableNameserver)
-                .takeIf { it.isNotEmpty() }
-        } catch (e: Exception) {
-            Log.w(TAG, "WifiManager DNS: ${e.message}")
-            null
         }
     }
 
@@ -119,10 +92,6 @@ object GuestDns {
         val ip = host.substringBefore('%')
         return ip.takeIf { isUsableNameserver(it) }
     }
-
-    /** DHCP int (little-endian) → dotted quad. */
-    private fun intToIp(v: Int): String =
-        "${v and 0xff}.${v shr 8 and 0xff}.${v shr 16 and 0xff}.${v shr 24 and 0xff}"
 
     /** Reject loopback / unspecified / empty nameservers. */
     private fun isUsableNameserver(ip: String): Boolean {

@@ -143,6 +143,7 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
         rawLogText.lineSequence()
             .map { SetupLogSupport.stripAnsi(it) }
             .filter { it.isNotBlank() && !SetupLogSupport.isInstallLogNoise(it) }
+            .toList()
             .takeLast(200)
             .joinToString("\n")
     }
