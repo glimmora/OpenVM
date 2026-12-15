@@ -291,6 +291,36 @@ jobs:
             sudo rmdir "$rootfs/dev" "$rootfs/proc" "$rootfs/sys" 2>/dev/null || true
           }
 
+          # link_fhs_tools <rootfs> <store-root> <family...> — make non-FHS
+          # store binaries reachable from the classic FHS PATH: the app and the
+          # CI matrix exec guest commands with PATH=/usr/sbin:/usr/bin:/sbin:/bin
+          # and never source /etc/profile.d. For every plain family NAME (matched
+          # as "*-<fam>*" inside <store-root>/store, so 'coreutils' catches both
+          # coreutils-9.12 and coreutils-full-9.12) the FIRST matching store dir
+          # is linked wholesale into /usr/bin with two-hop relative targets:
+          # ../../ from /usr/bin reaches the image root, a single .. would dangle
+          # inside /usr/<store>. Families absent from the store are skipped
+          # silently; the count is logged. NOTE: the family args must stay plain
+          # names — a glob char inside a quoted variable would never re-expand.
+          link_fhs_tools() {
+            local rootfs="$1" store="$2"; shift 2
+            local fam d t rel linked=0
+            sudo mkdir -p "$rootfs/usr/bin"
+            for fam in "$@"; do
+              for d in "$rootfs$store"/store/*-"$fam"*; do
+                [ -d "$d/bin" ] || continue
+                rel="${d#"$rootfs"}"
+                for t in "$d"/bin/*; do
+                  [ -f "$t" ] || [ -L "$t" ] || continue
+                  sudo ln -sfn "../../$rel/bin/$(basename "$t")" "$rootfs/usr/bin/$(basename "$t")"
+                  linked=$((linked+1))
+                done
+                break
+              done
+            done
+            echo "link_fhs_tools ($store): $linked symlinks into /usr/bin"
+          }
+
           # docker pull with retry; library/* images are mirrored by mirror.gcr.io
           # (no Docker Hub anonymous rate limits) — prefer the mirror, fall back
           # to docker.io. Docker progress goes to stderr; ONLY the pulled ref is
@@ -393,12 +423,33 @@ jobs:
               [ -n "$envguest" ] \
                 || { echo "::error::guix: no coreutils env found under /gnu/store"; return 1; }
               sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/etc/profile.d" \
-                "$rootfs/root/.config/guix" "$rootfs/tmp"
+                "$rootfs/root/.config/guix" "$rootfs/tmp" "$rootfs/home"
               sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
               sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
-              sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+              # ../../: two hops from /usr/bin reach the image root — a single
+              # `..` resolves to /usr/gnu/... and leaves env DANGLING in-guest
+              # (the app execs guest argv through /usr/bin/env).
+              sudo ln -sfn "../../$envguest" "$rootfs/usr/bin/env"
               sudo ln -sfn /var/guix/profiles/per-user/root/current-guix \
                 "$rootfs/root/.config/guix/current"
+              # FHS-reachable coretools for NON-login shells: the app and the CI
+              # matrix exec guests with the classic PATH and never source
+              # profile.d — the tarball leaves /usr/bin EMPTY otherwise.
+              link_fhs_tools "$rootfs" /gnu coreutils grep sed gawk tar findutils gzip xz
+              # user database: the binary tarball ships NONE — no /etc/passwd,
+              # no shadow binaries anywhere in the store. The app's account
+              # wizard and the CI harness both need a regular-file database.
+              printf '%s\n' \
+                'root:x:0:0:root:/root:/bin/bash' \
+                'nobody:x:65534:65534:unprivileged:/nonexistent:/bin/sh' \
+                | sudo tee "$rootfs/etc/passwd" >/dev/null
+              printf '%s\n' \
+                'root:x:0:' \
+                'nogroup:x:65534:' \
+                'users:x:100:' \
+                | sudo tee "$rootfs/etc/group" >/dev/null
+              printf 'root:!:1:::::\n' | sudo tee "$rootfs/etc/shadow" >/dev/null
+              sudo chmod 600 "$rootfs/etc/shadow"
               # login-shell skeleton: /etc/profile sources profile.d
               printf '%s\n' \
                 '# /etc/profile: synthesized by the OpenVM image builder' \
@@ -406,18 +457,36 @@ jobs:
                 | sudo tee "$rootfs/etc/profile" >/dev/null
               # PATH: store coreutils/grep/sed/tar/gzip/xz + the current-guix
               # profile bin (guix CLI); GUIX_LOCPATH silences locale warnings.
+              # For-loop per family — `echo <glob> | head -1` joins MULTI-match
+              # globs with spaces and once shipped absolute RUNNER paths into
+              # /etc/profile.d (gzip-1.14 and xz-5.4.5 are grafted twice in the
+              # binary tarball); never again.
               corebin="$(dirname "$envguest")"
-              guixgrep="$(echo "$rootfs"/gnu/store/*-grep-*/bin | head -1)"; guixgrep="${guixgrep#"$rootfs"}"
-              guixsed="$(echo "$rootfs"/gnu/store/*-sed-*/bin | head -1)";   guixsed="${guixsed#"$rootfs"}"
-              guixtar="$(echo "$rootfs"/gnu/store/*-tar-*/bin | head -1)";   guixtar="${guixtar#"$rootfs"}"
-              guixgzip="$(echo "$rootfs"/gnu/store/*-gzip-*/bin | head -1)"; guixgzip="${guixgzip#"$rootfs"}"
-              guixxz="$(echo "$rootfs"/gnu/store/*-xz-*/bin | head -1)";     guixxz="${guixxz#"$rootfs"}"
-              guixlocale="$(echo "$rootfs"/gnu/store/*-glibc-utf8-locales-*/lib/locale | head -1)"; guixlocale="${guixlocale#"$rootfs"}"
+              guixgrep=""; for d in "$rootfs"/gnu/store/*-grep-*/bin; do [ -d "$d" ] && { guixgrep="${d#"$rootfs"}"; break; }; done
+              guixsed="";   for d in "$rootfs"/gnu/store/*-sed-*/bin;   do [ -d "$d" ] && { guixsed="${d#"$rootfs"}"; break; };   done
+              guixtar="";   for d in "$rootfs"/gnu/store/*-tar-*/bin;   do [ -d "$d" ] && { guixtar="${d#"$rootfs"}"; break; };   done
+              guixgzip="";  for d in "$rootfs"/gnu/store/*-gzip-*/bin;  do [ -d "$d" ] && { guixgzip="${d#"$rootfs"}"; break; };  done
+              guixxz="";    for d in "$rootfs"/gnu/store/*-xz-*/bin;    do [ -d "$d" ] && { guixxz="${d#"$rootfs"}"; break; };    done
+              guixlocale=""; for d in "$rootfs"/gnu/store/*-glibc-utf8-locales-*/lib/locale; do [ -d "$d" ] && { guixlocale="${d#"$rootfs"}"; break; }; done
+              guixpath="$corebin"
+              for pe in "$guixgrep" "$guixsed" "$guixtar" "$guixgzip" "$guixxz"; do
+                [ -n "$pe" ] && guixpath="$guixpath:$pe"
+              done
+              # TLS: the tarball ships no CA bundle at all — without one every
+              # https fetch inside the guest fails.
+              if sudo test -e /etc/ssl/certs/ca-certificates.crt; then
+                sudo mkdir -p "$rootfs/etc/ssl/certs"
+                sudo cp /etc/ssl/certs/ca-certificates.crt "$rootfs/etc/ssl/certs/ca-certificates.crt"
+              else
+                echo "::warning::guix: no runner CA bundle at /etc/ssl/certs/ca-certificates.crt"
+              fi
               printf '%s\n' \
                 'export GUIX_PROFILE="/var/guix/profiles/per-user/root/current-guix"' \
                 '. "$GUIX_PROFILE/etc/profile"' \
-                "export PATH=\"$corebin:$guixgrep:$guixsed:$guixtar:$guixgzip:$guixxz:\$PATH\"" \
+                "export PATH=\"$guixpath:\$PATH\"" \
                 "${guixlocale:+export GUIX_LOCPATH=\"$guixlocale\"}" \
+                'export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"' \
+                'export GIT_SSL_CAINFO="/etc/ssl/certs/ca-certificates.crt"' \
                 'export HOME="/root"' \
                 'export TMPDIR="/tmp"' \
                 | sudo tee "$rootfs/etc/profile.d/openvm-guix.sh" >/dev/null
@@ -670,7 +739,7 @@ jobs:
                 done
                 [ -n "$bashguest" ] \
                   || { echo "::error::nixos-full: no bash found under /nix/store"; return 1; }
-                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" \
+                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/home" \
                   "$rootfs/etc/profile.d" "$rootfs/root/.config/nixpkgs" "$rootfs/tmp"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
@@ -678,7 +747,36 @@ jobs:
                 for e in "$rootfs"/nix/store/*-coreutils*/bin/env; do
                   [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
                 done
-                [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+                # ../../: two hops from /usr/bin reach the image root — a single
+                # `..` resolves to /usr/nix/... and leaves env DANGLING in-guest
+                # (the app execs guest argv through /usr/bin/env).
+                [ -z "$envguest" ] || sudo ln -sfn "../../$envguest" "$rootfs/usr/bin/env"
+                # FHS-reachable coretools beyond /run/current-system: the app and
+                # the CI matrix exec guest commands with the classic PATH and
+                # never source profile.d.
+                link_fhs_tools "$rootfs" /nix coreutils shadow gnugrep gnused gawk \
+                  gnutar findutils gzip xz busybox
+                # user database: the LXC tarball creates /etc/passwd only at
+                # real NixOS boot-time activation — it ships NONE, and the app's
+                # provisioning refuses to run (guest useradd is reachable here,
+                # but the wizard guard wants a regular-file database first).
+                if [ ! -s "$rootfs/etc/passwd" ] || sudo test -L "$rootfs/etc/passwd"; then
+                  printf '%s\n' \
+                    'root:x:0:0:root:/root:/bin/sh' \
+                    'nobody:x:65534:65534:unprivileged:/nonexistent:/bin/sh' \
+                    | sudo tee "$rootfs/etc/passwd" >/dev/null
+                fi
+                if [ ! -s "$rootfs/etc/group" ] || sudo test -L "$rootfs/etc/group"; then
+                  printf '%s\n' \
+                    'root:x:0:' \
+                    'nogroup:x:65534:' \
+                    'users:x:100:' \
+                    | sudo tee "$rootfs/etc/group" >/dev/null
+                fi
+                if [ ! -s "$rootfs/etc/shadow" ] || sudo test -L "$rootfs/etc/shadow"; then
+                  printf 'root:!:1:::::\n' | sudo tee "$rootfs/etc/shadow" >/dev/null
+                  sudo chmod 600 "$rootfs/etc/shadow"
+                fi
                 # /etc/os-release ships as a symlink to a dedicated *-etc-os-release
                 # store path — resolvable inside the container, but NOT for
                 # host-side readers (the runner's os-pretty step, and the app's
@@ -830,20 +928,83 @@ jobs:
                 done
                 [ -n "$bashguest" ] \
                   || { echo "::error::nixos: no bash found under /nix/store"; return 1; }
-                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin"
+                sudo mkdir -p "$rootfs/bin" "$rootfs/usr/bin" "$rootfs/home"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/sh"
                 sudo ln -sfn "..$bashguest" "$rootfs/bin/bash"
                 envguest=""
                 for e in "$rootfs"/nix/store/*-coreutils*/bin/env; do
                   [ -e "$e" ] && { envguest="${e#"$rootfs"}"; break; }
                 done
-                [ -z "$envguest" ] || sudo ln -sfn "..$envguest" "$rootfs/usr/bin/env"
+                # ../../: two hops from /usr/bin reach the image root — a single
+                # `..` resolves to /usr/nix/... and leaves env DANGLING in-guest
+                # (the app execs guest argv through /usr/bin/env).
+                [ -z "$envguest" ] || sudo ln -sfn "../../$envguest" "$rootfs/usr/bin/env"
+                # FHS-reachable coretools: the app + the CI matrix exec guest
+                # commands with the classic FHS PATH and never source
+                # profile.d — the nixos/nix container ships /usr/bin EMPTY.
+                link_fhs_tools "$rootfs" /nix coreutils shadow gnugrep gnused gawk \
+                  gnutar findutils gzip xz busybox
+                # /etc/{passwd,group,shadow} + /etc/nix/nix.conf ship as ABSOLUTE
+                # /nix/store symlinks — valid in-guest but DANGLING for every
+                # host-side reader (the app's account provisioning, the CI
+                # harness fallback). Replace them with regular files resolved
+                # through the rootfs.
+                for ef in passwd group shadow nix/nix.conf; do
+                  if sudo test -L "$rootfs/etc/$ef"; then
+                    etgt="$(sudo readlink "$rootfs/etc/$ef")"
+                    case "$etgt" in
+                      /nix/store/*)
+                        if sudo test -s "$rootfs$etgt"; then
+                          sudo cp "$rootfs$etgt" "$rootfs/etc/$ef.ovmk"
+                          sudo mv -f "$rootfs/etc/$ef.ovmk" "$rootfs/etc/$ef"
+                          echo "nixos: /etc/$ef absolute store symlink → regular file"
+                        else
+                          echo "::warning::nixos: /etc/$ef target $etgt missing — synthesizing a default"
+                          sudo rm -f "$rootfs/etc/$ef"
+                          case "$ef" in
+                            passwd)
+                              printf 'root:x:0:0:root:/root:/bin/sh\nnobody:x:65534:65534:unprivileged:/nonexistent:/bin/sh\n' \
+                                | sudo tee "$rootfs/etc/$ef" >/dev/null ;;
+                            group)
+                              printf 'root:x:0:\nnogroup:x:65534:\nusers:x:100:\n' \
+                                | sudo tee "$rootfs/etc/$ef" >/dev/null ;;
+                            shadow)
+                              printf 'root:!:1:::::\n' | sudo tee "$rootfs/etc/$ef" >/dev/null
+                              sudo chmod 600 "$rootfs/etc/$ef" ;;
+                            nix/nix.conf)
+                              printf '# synthesized default (store copy missing at build time)\n' \
+                                | sudo tee "$rootfs/etc/$ef" >/dev/null ;;
+                          esac
+                        fi
+                        ;;
+                      *)
+                        echo "::warning::nixos: /etc/$ef symlink target $etgt unexpected — leaving as-is"
+                        ;;
+                    esac
+                  fi
+                done
+                # TLS: the container's CA symlinks point at a profile path that
+                # does not exist inside the image — every https fetch in the
+                # guest would fail. Ship the runner's Mozilla bundle instead.
+                if sudo test -e /etc/ssl/certs/ca-certificates.crt; then
+                  sudo mkdir -p "$rootfs/etc/ssl/certs"
+                  sudo rm -f "$rootfs/etc/ssl/certs/ca-bundle.crt" "$rootfs/etc/ssl/certs/ca-certificates.crt"
+                  sudo cp /etc/ssl/certs/ca-certificates.crt "$rootfs/etc/ssl/certs/ca-bundle.crt"
+                  sudo cp /etc/ssl/certs/ca-certificates.crt "$rootfs/etc/ssl/certs/ca-certificates.crt"
+                else
+                  echo "::warning::nixos: no runner CA bundle at /etc/ssl/certs/ca-certificates.crt"
+                fi
+                # /usr/share points at a profile dir that does not exist —
+                # drop the dangling symlink rather than shipping it.
+                if sudo test -L "$rootfs/usr/share" && ! sudo test -e "$rootfs/usr/share/"; then
+                  sudo rm -f "$rootfs/usr/share"
+                fi
                 sudo mkdir -p "$rootfs/etc/profile.d"
                 printf '%s\n' \
                   'export PATH="/root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/nix/var/nix/profiles/default/sbin:/usr/bin:/bin"' \
                   'export NIX_PATH="/nix/var/nix/profiles/per-user/root/channels:/root/.nix-defexpr/channels"' \
-                  'export NIX_SSL_CERT_FILE="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
-                  'export GIT_SSL_CAINFO="/nix/var/nix/profiles/default/etc/ssl/certs/ca-bundle.crt"' \
+                  'export NIX_SSL_CERT_FILE="/etc/ssl/certs/ca-bundle.crt"' \
+                  'export GIT_SSL_CAINFO="/etc/ssl/certs/ca-bundle.crt"' \
                   | sudo tee "$rootfs/etc/profile.d/openvm-nix.sh" >/dev/null
                 # The nixos/nix container is NOT a full NixOS and ships no
                 # /etc/os-release — synthesize one (the app, the build's

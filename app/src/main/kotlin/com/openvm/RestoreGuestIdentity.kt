@@ -10,6 +10,23 @@ import java.util.ArrayDeque
 /** Session identity, passwd/uid, metadata, username detect. */
 
 /**
+ * K2 negative marker (sibling of [GuestAccountManager.PROVISION_MARKER]):
+ * written only after 3 hard provisioning failures (passwd present, guest
+ * create failed AND the host-side fallback failed). Its presence makes
+ * [provisionGuestAccounts] return false immediately, so images that cannot
+ * host guest accounts (e.g. Guix: no useradd/adduser/su in the immutable
+ * store) stop retrying every session.
+ */
+private const val PROVISION_UNSUPPORTED_MARKER = "var/lib/openvm/account_provisioned_unsupported"
+
+/**
+ * K2 attempt counter (plain digits, default 0) backing the negative-marker
+ * decision above. A missing /etc/passwd ("possibly still installing") is
+ * never counted — only real failures are.
+ */
+private const val PROVISION_ATTEMPTS_FILE = "var/lib/openvm/account_provision_attempts"
+
+/**
  * Apply session identity files for [username] on [rootfs], honoring the
  * container's privilege mode (I-02).
  *
@@ -301,7 +318,11 @@ internal fun ContainerRestoreEngine.applyConfiguredHostname(
  *     config.username → "openvm".
  *  2. Create it via useradd → busybox adduser → adduser fallback chain
  *     ([GuestAccountManager.buildCreateUserScript]); supplemental groups
- *     wheel/users/audio/video when present.
+ *     wheel/users/audio/video when present. Images with NO user tooling
+ *     at all (Guix: immutable store, no shadow suite, no su) get the
+ *     account written HOST-SIDE ([provisionUserHostSide]) so it still
+ *     resolves for the proot -i session identity; the password steps stay
+ *     soft-fail as before.
  *  3. Password: [password] param → container pref written by the wizard
  *     ([GuestAccountManager.PREF_GUEST_PASSWORD], consumed then deleted) →
  *     empty-password policy (hash cleared: passwordless `su`, honest and
@@ -313,6 +334,13 @@ internal fun ContainerRestoreEngine.applyConfiguredHostname(
  *  5. Hostname from config when set (see [applyConfiguredHostname]).
  *  6. Persist defaultUser/accountProvisioned/rootPasswordSet on the config.
  *
+ * Failure policy (K2): a missing /etc/passwd is "possibly still installing"
+ * and never counts. If passwd exists but BOTH the guest chain and the
+ * host-side fallback fail, [PROVISION_ATTEMPTS_FILE] is incremented; at 3
+ * attempts the rootfs is marked [PROVISION_UNSUPPORTED_MARKER] and
+ * provisioning never retries again (sessions keep running as emulated
+ * root — identity mode degrades quietly instead of looping forever).
+ *
  * Returns true when a usable account exists afterwards (already provisioned
  * fast-path included). Never throws.
  */
@@ -321,6 +349,11 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
     onLog: (String) -> Unit = {},
     password: String? = null
 ): Boolean {
+    // K2: this rootfs already exhausted 3 real attempts — do not retry.
+    if (File(rootfs, PROVISION_UNSUPPORTED_MARKER).isFile) {
+        onLog("ℹ provision: previously marked unsupported")
+        return false
+    }
     val marker = File(rootfs, GuestAccountManager.PROVISION_MARKER)
     val config = try {
         GuestAccountManager.findContainerByRootfs(context, rootfs)
@@ -350,7 +383,9 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
     }
 
     if (!File(rootfs, "etc/passwd").isFile) {
-        // Restore not finished yet (or legacy rootfs) — retry next session.
+        // Legacy/sparse rootfs without a user database (old NixOS-minimal
+        // images even ship a dangling /etc/passwd symlink) — not a hard
+        // error; possibly still installing. Not counted as a failed attempt.
         return false
     }
 
@@ -377,7 +412,10 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
 
     val shell = GuestAccountManager.resolveShell(rootfs, config?.defaultShell)
 
-    // 2) Create the account (idempotent per-user).
+    // 2) Create the account (idempotent per-user). Distros with no user
+    //    management tools at all (Guix: no useradd/adduser/su in the
+    //    immutable store) fall back to a host-side passwd/group write so
+    //    the account still resolves for identity (proot -i uid:gid).
     val rcCreate = GuestAccountManager.runGuestRoot(
         context, rootfs,
         GuestAccountManager.buildCreateUserScript(user, shell)
@@ -388,7 +426,14 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
     }
     if (rcCreate != 0) {
         onLog("! provision: user creation failed for '$user' (exit $rcCreate)")
-        return false
+        onLog("ℹ provision: falling back to host-side account creation (image has no useradd)")
+        if (!provisionUserHostSide(rootfs, user, shell, onLog)) {
+            recordFailedProvisionAttempt(rootfs, onLog)
+            return false
+        }
+        // Host-side account exists — continue with the password/home/marker
+        // steps below exactly like a guest-side success (password steps may
+        // still soft-fail on images without chpasswd/shadow; that is fine).
     }
 
     // 3) Passwords (user + root mirror).
@@ -478,6 +523,137 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
 
     onLog("✓ Guest account provisioned: '$user' (uid>=1000, shell $shell)")
     return true
+}
+
+/**
+ * Host-side account fallback (K2) for images whose guest has no usable
+ * useradd/adduser (Guix ships neither — the store is immutable and there is
+ * no shadow suite).
+ *
+ * HONEST scope: this only makes the account RESOLVE — getpwnam lookups and
+ * the proot -i uid:gid session identity — plus a home directory created
+ * through app-side file writes. It cannot give the guest su/sudo or a
+ * password database those images simply do not have; the password steps of
+ * [provisionGuestAccounts] intentionally stay soft-fail.
+ *
+ * Idempotent: an existing "user:" line in /etc/passwd counts as success.
+ * Returns true only when the passwd line verifiably persisted (read back).
+ */
+private fun provisionUserHostSide(
+    rootfs: File,
+    user: String,
+    shell: String,
+    onLog: (String) -> Unit
+): Boolean {
+    val passwd = File(rootfs, "etc/passwd")
+    if (!passwd.isFile) {
+        onLog("! provision: host-side fallback needs a regular /etc/passwd")
+        return false
+    }
+    return try {
+        val raw = passwd.readText()
+        val lines = raw.lines()
+        // grep -q "^user:" equivalent, reading the file instead of exec'ing.
+        if (lines.any { it.startsWith("$user:") }) {
+            onLog("provision: host-side — '$user' already present in /etc/passwd (idempotent)")
+            return true
+        }
+        // Smallest free uid >= 1000 (same policy as the guest-side script);
+        // GID mirrors the UID so `proot -i uid:gid` stays symmetric.
+        val usedUids = mutableSetOf<Int>()
+        for (line in lines) {
+            if (line.isBlank() || line.startsWith("#")) continue
+            val parts = line.split(':')
+            if (parts.size >= 3) {
+                parts[2].toIntOrNull()?.let { usedUids.add(it) }
+            }
+        }
+        var uid = 1000
+        while (uid in usedUids) uid++
+        val gid = uid
+        val sh = shell.trim().ifBlank { "/bin/sh" }
+        onLog("provision: host-side passwd append — $user:x:$uid:$gid:OpenVM user:/home/$user:$sh")
+        // Start on a fresh line even when a malformed passwd lacks its final
+        // newline — a plain append would otherwise corrupt the last entry.
+        val prefix = if (raw.isNotEmpty() && !raw.endsWith("\n")) "\n" else ""
+        passwd.appendText(prefix + "$user:x:$uid:$gid:OpenVM user:/home/$user:$sh\n")
+
+        // Group entry — best effort; not every image ships a regular
+        // /etc/group, and a group failure must not fail the whole fallback.
+        try {
+            val group = File(rootfs, "etc/group")
+            if (group.isFile) {
+                val groupRaw = group.readText()
+                if (groupRaw.lines().any { it.startsWith("$user:") }) {
+                    onLog("provision: host-side — '$user' already present in /etc/group")
+                } else {
+                    val groupPrefix = if (groupRaw.isNotEmpty() && !groupRaw.endsWith("\n")) "\n" else ""
+                    group.appendText(groupPrefix + "$user:x:$gid:\n")
+                    onLog("provision: host-side group append — $user:x:$gid:")
+                }
+            } else {
+                onLog("⚠ provision: host-side group skipped — /etc/group is not a regular file")
+            }
+        } catch (e: Exception) {
+            onLog("⚠ provision: host-side group step failed (${e.message}) — continuing")
+        }
+
+        // Home directory + success sentinel; permission bits are owner-only
+        // (single-argument setters). Failures are logged but never abort —
+        // success below is defined purely by the passwd line persisting.
+        try {
+            val home = File(rootfs, "home/$user")
+            if (!home.isDirectory) home.mkdirs()
+            val sentinel = File(home, ".openvm-home-ok")
+            if (!sentinel.isFile) sentinel.writeText("openvm host-side provision ok\n")
+            if (!home.setWritable(true) || !home.setReadable(true) || !home.setExecutable(true)) {
+                onLog("⚠ provision: host-side home permissions could not be fully applied (continuing)")
+            }
+        } catch (e: Exception) {
+            onLog("⚠ provision: host-side home step failed (${e.message}) — continuing")
+        }
+
+        // Success is defined by the passwd line actually being on disk.
+        val persisted = passwd.readLines().any { it.startsWith("$user:") }
+        if (!persisted) {
+            onLog("! provision: host-side passwd append did not persist")
+        }
+        persisted
+    } catch (e: Exception) {
+        onLog("! provision: host-side fallback failed: ${e.message}")
+        Log.w(ContainerRestoreEngine.TAG, "provisionUserHostSide: ${e.message}")
+        false
+    }
+}
+
+/**
+ * Count one HARD provisioning failure (passwd present, guest create failed AND
+ * [provisionUserHostSide] failed). A missing /etc/passwd ("still installing")
+ * is never counted. At 3 attempts the rootfs is marked
+ * [PROVISION_UNSUPPORTED_MARKER] so provisioning stops retrying every session.
+ */
+private fun recordFailedProvisionAttempt(rootfs: File, onLog: (String) -> Unit) {
+    try {
+        val attemptsFile = File(rootfs, PROVISION_ATTEMPTS_FILE)
+        val previous = if (attemptsFile.isFile) {
+            attemptsFile.readText().trim().toIntOrNull() ?: 0
+        } else {
+            0
+        }
+        val attempts = previous + 1
+        attemptsFile.parentFile?.mkdirs()
+        attemptsFile.writeText(attempts.toString())
+        if (attempts >= 3) {
+            val unsupported = File(rootfs, PROVISION_UNSUPPORTED_MARKER)
+            unsupported.parentFile?.mkdirs()
+            unsupported.writeText("attempts=$attempts\n")
+            onLog("! provision: giving up after 3 failed attempts — this image cannot host guest accounts; sessions run as root")
+        } else {
+            onLog("⚠ provision: attempt $attempts of 3 failed — retrying next session")
+        }
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "recordFailedProvisionAttempt: ${e.message}")
+    }
 }
 
 /**

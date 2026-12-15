@@ -98,7 +98,9 @@ sudo test -x "$ROOTFS$GUEST_QEMU" \
 # pre-export the NixOS store PATH for those distros only.
 case "$DISTRO" in
   nixos|nixos-full)
-    GUEST_PREP='export PATH=/run/current-system/sw/bin:/nix/var/nix/profiles/system/sw/bin:/usr/bin:/bin; ' ;;
+    GUEST_PREP='export PATH=/run/current-system/sw/bin:/nix/var/nix/profiles/system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin; ' ;;
+  guix)
+    GUEST_PREP='export PATH=/root/.config/guix/current/bin:/var/guix/profiles/per-user/root/current-guix/bin:/usr/bin:/bin; ' ;;
   *) GUEST_PREP='' ;;
 esac
 
@@ -124,7 +126,11 @@ guest()   { _guest 0 "$@"; }        # unbounded (host-side failure paths)
 guest_t() { local s="$1"; shift; _guest "$s" "$@"; }
 
 # --- (2) boot: the guest shell must execute and read /etc/os-release -------
-if guest_t 120 'cat /etc/os-release 2>/dev/null || echo "(no /etc/os-release)"' \
+# `cat` is NOT assumed: sparse minimal images (pre-2026-12 nixos/guix) ship
+# /usr/bin EMPTY, and non-FHS stores put coreutils outside the classic PATH —
+# the `while read` tail is a pure shell-builtin fallback that still proves
+# the guest can open and read a filesystem path.
+if guest_t 120 'cat /etc/os-release 2>/dev/null || { [ -f /etc/os-release ] && while IFS= read -r l; do echo "$l"; done < /etc/os-release; } || echo "(no /etc/os-release)"' \
      > "$LOGDIR/os-release.txt" 2>&1; then
   log "chroot boot ok; /etc/os-release:"
   sed 's/^/  | /' "$LOGDIR/os-release.txt" | tee -a "$STEPS"
@@ -150,6 +156,7 @@ case "$DISTRO" in
   rocky)                      expected_id="rocky" ;;
   void)                       expected_id="void" ;;
   nixos|nixos-full)           expected_id="nixos" ;;
+  guix)                       expected_id="guix" ;;
   *) log "id-assert-skipped (no ID map entry for distro '$DISTRO')" ;;
 esac
 if [ -n "$expected_id" ]; then
@@ -187,7 +194,7 @@ sudo mkdir -p "$ROOTFS/home/citest"
 printf '%s\n' "$PROBE" | sudo tee "$ROOTFS/home/citest/probe.txt" >/dev/null
 sudo chown -R 1234:1234 "$ROOTFS/home/citest" 2>/dev/null \
   || sudo chown 1234 "$ROOTFS/home/citest/probe.txt" 2>/dev/null || true
-BACK="$(guest_t 60 'cat /home/citest/probe.txt' 2>&1)" \
+BACK="$(guest_t 60 'cat /home/citest/probe.txt 2>/dev/null || { while IFS= read -r l; do echo "$l"; done < /home/citest/probe.txt; }' 2>&1)" \
   || fail "probe read-back failed: chroot could not read /home/citest/probe.txt"
 [ "$BACK" = "$PROBE" ] \
   || fail "probe mismatch: wrote '$PROBE' but chroot read back '$BACK'"

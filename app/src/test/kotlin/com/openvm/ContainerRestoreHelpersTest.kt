@@ -10,6 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
 import kotlin.io.path.createTempDirectory
 
 class ContainerRestoreHelpersTest {
@@ -142,6 +144,85 @@ class ContainerRestoreHelpersTest {
                 "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 path
             )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** NixOS/Guix keep tools in store profiles, not FHS dirs — PATH must see them. */
+    @Test
+    fun buildGuestPathAddsNonFhsStoreBins() {
+        val root = createTempDirectory("guest-path-nix").toFile()
+        try {
+            val storeBin = File(root, "nix/store/4n8xp3ls-foo/bin").apply { mkdirs() }
+            File(storeBin, "hello").writeText("x")
+            File(root, "root/bin").mkdirs()
+            // nix-env style relative profile symlink: /root/.nix-profile → store path.
+            Files.createSymbolicLink(
+                File(root, "root/.nix-profile").toPath(),
+                Paths.get("../../nix/store/4n8xp3ls-foo")
+            )
+            val path = ContainerRestoreEngine.buildGuestPath(root, "/root")
+            assertTrue(path.contains("/root/bin"))
+            assertTrue(path.contains("/root/.nix-profile/bin"))
+            // Store bins sit after user-local bins but before the FHS system tail.
+            assertTrue(path.indexOf("/root/bin") < path.indexOf("/root/.nix-profile/bin"))
+            assertTrue(
+                path.endsWith("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun buildGuestPathIgnoresDanglingStoreSymlinks() {
+        val root = createTempDirectory("guest-path-dangling").toFile()
+        try {
+            File(root, "root").mkdirs()
+            // Guest-absolute symlink whose target is missing from the rootfs.
+            Files.createSymbolicLink(
+                File(root, "root/.nix-profile").toPath(),
+                Paths.get("/nix/store/gone-4n8xp3ls-foo")
+            )
+            val path = ContainerRestoreEngine.buildGuestPath(root, "/home/nobody")
+            assertEquals(
+                "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                path
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun guestPathExistsResolvesAbsoluteSymlink() {
+        val root = createTempDirectory("guest-exists").toFile()
+        try {
+            File(root, "nix/store/4n8xp3ls-bar/bin").mkdirs()
+            val runDir = File(root, "run/current-system").apply { mkdirs() }
+            // NixOS-style guest-absolute symlink; host-side resolution misses it.
+            Files.createSymbolicLink(
+                File(runDir, "sw").toPath(),
+                Paths.get("/nix/store/4n8xp3ls-bar")
+            )
+            assertTrue(
+                ContainerRestoreEngine.guestPathExists(root, "/run/current-system/sw/bin")
+            )
+            // Dangling store symlink must not be considered present.
+            File(root, "root").mkdirs()
+            Files.createSymbolicLink(
+                File(root, "root/.nix-profile").toPath(),
+                Paths.get("/nix/store/gone-4n8xp3ls-foo")
+            )
+            assertFalse(
+                ContainerRestoreEngine.guestPathExists(root, "/root/.nix-profile/bin")
+            )
+            // Bind-mount targets outside the rootfs stay false.
+            assertFalse(ContainerRestoreEngine.guestPathExists(root, "/proc"))
+            // Null/blank input is rejected safely.
+            assertFalse(ContainerRestoreEngine.guestPathExists(root, null))
+            assertFalse(ContainerRestoreEngine.guestPathExists(root, " "))
         } finally {
             root.deleteRecursively()
         }
