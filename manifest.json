@@ -632,12 +632,12 @@
     },
     {
       "id": "nixos-full-minimal",
-      "version": "1.0.4",
-      "tag": "v1.0.4",
-      "filename": "openvm-nixos-full-minimal-aarch64-1.0.4.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.4/openvm-nixos-full-minimal-aarch64-1.0.4.tar.gz",
-      "sha256": "fc4a21f9b0cd2d976bdab00d2ed3d5ab521ea2d540fc1423ba23e996ec7eed5e",
-      "size_bytes": 325243244,
+      "version": "1.0.5",
+      "tag": "v1.0.5",
+      "filename": "openvm-nixos-full-minimal-aarch64-1.0.5.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.5/openvm-nixos-full-minimal-aarch64-1.0.5.tar.gz",
+      "sha256": "2a582a55951f5a71c5c61fb703e80d0d10c395fbe1a8e21710b90ace7b4e5e73",
+      "size_bytes": 325246192,
       "arch": "aarch64",
       "distro": "nixos-full",
       "desktop": "minimal",
@@ -774,5 +774,5 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-15T07:25:02Z"
+  "updated_at": "2026-12-15T07:26:52Z"
 }
