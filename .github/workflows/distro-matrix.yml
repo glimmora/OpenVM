@@ -79,7 +79,7 @@ jobs:
       count: ${{ steps.select.outputs.count }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Parse manifest.json → matrix (scope + optional id filter)"
         id: select
@@ -105,7 +105,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Resolve image metadata from manifest.json (jq by id)"
         run: |
@@ -232,7 +232,7 @@ jobs:
 
       - name: "Upload test log (dm artifact, always)"
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dm-${{ matrix.id }}
           path: dm-logs/

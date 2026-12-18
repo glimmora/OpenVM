@@ -35,21 +35,21 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Cache Robolectric android-all jars (~/.m2, not covered by setup-gradle)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/repository
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
@@ -68,7 +68,7 @@ jobs:
 
       - name: Upload test/lint reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: app/build/reports/**
@@ -93,7 +93,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Install NDK 28.2.13676358 (repo-pinned ndkVersion; runner SDK has no NDK preinstalled)"
         run: |
@@ -144,7 +144,7 @@ jobs:
           fi
 
       - name: Upload native engines artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-engines
           path: out/native
@@ -158,21 +158,21 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: "Checkout (full history: versionCode = git rev-list --count HEAD)"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle (caches ~/.gradle, wrapper and build cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: "Download native engines (from the native-engines job)"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: native-engines
           path: out/native
@@ -201,7 +201,7 @@ jobs:
           done
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openvm-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -218,12 +218,12 @@ jobs:
       contents: write
     steps:
       - name: Checkout (persisted GITHUB_TOKEN credentials, used to push fixes)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21 (temurin; bytecode targets stay Java 17 in compileOptions)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
