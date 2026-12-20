@@ -120,7 +120,13 @@ class TerminalImeEditText @JvmOverloads constructor(
         when (keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 pendingDeadKeyAccent = 0
-                onImeEnter?.invoke()
+                if (keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER && applicationKeypad()) {
+                    // Application keypad mode (DECPAM): numpad Enter is SS3 M, not CR —
+                    // same mapping as TerminalKeyHandler.sequenceFor.
+                    onImeCommit?.invoke("\u001BOM")
+                } else {
+                    onImeEnter?.invoke()
+                }
                 return true
             }
             KeyEvent.KEYCODE_DEL -> {
@@ -373,7 +379,8 @@ class TerminalImeEditText @JvmOverloads constructor(
                             return true
                         }
                         KeyEvent.KEYCODE_FORWARD_DEL -> {
-                            onImeBackspace?.invoke()
+                            // Delete-under-cursor, same CSI 3~ sequence as the hardware path.
+                            onImeCommit?.invoke("\u001B[3~")
                             clearFieldQuietly()
                             return true
                         }

@@ -49,9 +49,11 @@ object XfceTerminalXfconfParser {
     }
 
     private fun unescapeXml(raw: String): String =
-        raw.replace("&amp;", "&")
-            .replace("&lt;", "<")
+        // Named entities first, "&amp;" last — unescaping &amp; first would
+        // double-unescape sequences like "&amp;lt;" into "<".
+        raw.replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
+            .replace("&amp;", "&")
 }
