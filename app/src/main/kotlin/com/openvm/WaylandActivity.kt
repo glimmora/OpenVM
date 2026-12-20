@@ -104,6 +104,9 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
     internal var lastTouchX = 0f
     internal var lastTouchY = 0f
     internal var isDragging = false
+    /** Screen coords where the current trackpad gesture started (tap vs drag). */
+    internal var trackpadDownX = 0f
+    internal var trackpadDownY = 0f
 
     // Popups for overlays to prevent native EGL rendering from drawing over them
     internal var pillPopup: PopupWindow? = null
@@ -149,7 +152,11 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
             if (isPillPopupInitialized && pillPopup?.isShowing != true && !isFinishing && !isDestroyed) {
                 showPillPopup()
             }
-            pillWatchdogHandler.postDelayed(this, 3000)
+            // Stop the self-repost chain once the activity is destroyed so the
+            // watchdog cannot keep the torn-down activity alive in :wayland.
+            if (!isDestroyed) {
+                pillWatchdogHandler.postDelayed(this, 3000)
+            }
         }
     }
 
@@ -552,6 +559,8 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        // Stop self-reposting overlay timers before tearing anything else down.
+        cancelOverlayTimers()
         hideLoadingPopup()
         try {
             unregisterReceiver(terminateReceiver)
@@ -753,6 +762,8 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 MotionEvent.ACTION_DOWN -> {
                     lastTouchX = x
                     lastTouchY = y
+                    trackpadDownX = x
+                    trackpadDownY = y
                     isDragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -795,11 +806,10 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 0
             )
 
-            // If it's a tap (ACTION_UP without much drag), we simulate a left click
+            // If it's a tap (ACTION_UP without much drag from the gesture start), we simulate a left click
             if (action == MotionEvent.ACTION_UP) {
-                val dragDistance = Math.hypot((x - lastTouchX).toDouble(), (y - lastTouchY).toDouble())
                 val duration = event.eventTime - event.downTime
-                if (dragDistance < 20 && duration < 300) {
+                if (isTrackpadTap(trackpadDownX, trackpadDownY, x, y, duration)) {
                     // Send Mouse Down
                     val mouseDown = obtainMouseEvent(
                         event.downTime,
