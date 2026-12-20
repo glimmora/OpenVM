@@ -30,7 +30,8 @@ class TerminalMouseEncodingExtraTest {
     fun legacyReleaseIsEncodedAsButton3() {
         // X10/normal protocols have no release event; xterm reports button 3 (35).
         assertEquals("\u001B[M#!!", enc(col = 1, row = 1, button = 0, isRelease = true))
-        assertEquals("\u001B[M#B!", enc(col = 33, row = 1, button = 1, isRelease = true))
+        // 32+3='#', 32+33='A', 32+1='!' — release replaces the button, coords unchanged.
+        assertEquals("\u001B[M#A!", enc(col = 33, row = 1, button = 1, isRelease = true))
     }
 
     @Test

@@ -45,8 +45,10 @@ class TerminalByteQueueBackpressureTest {
 
     @Test
     fun closeUnblocksWriterAndReaderSeesEofAfterDrain() {
-        val q = TerminalByteQueue(16)
-        val full = ByteArray(16)
+        // The queue floors its capacity at 64 slots — fill all of them so the
+        // writer genuinely blocks instead of completing into spare room.
+        val q = TerminalByteQueue(64)
+        val full = ByteArray(64)
         assertTrue(q.write(full, 0, full.size))
 
         val result = arrayOf(true)
@@ -62,8 +64,8 @@ class TerminalByteQueueBackpressureTest {
         assertFalse(result[0])
 
         // Buffered bytes are still readable after close; then EOF.
-        assertEquals(16, q.read(ByteArray(32), block = false))
-        assertEquals(-1, q.read(ByteArray(32), block = false))
+        assertEquals(64, q.read(ByteArray(128), block = false))
+        assertEquals(-1, q.read(ByteArray(128), block = false))
     }
 
     @Test
