@@ -12,7 +12,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -449,7 +448,6 @@ internal fun MainActivity.performOnCreateSetup() {
             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val clip = android.content.ClipData.newPlainText("Setup Log", tvMiniLog.text)
             clipboard.setPrimaryClip(clip)
-            Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
         }
 
         downloadLogLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -458,9 +456,13 @@ internal fun MainActivity.performOnCreateSetup() {
                     contentResolver.openOutputStream(it)?.use { os ->
                         os.write(tvMiniLog.text.toString().toByteArray())
                     }
-                    Toast.makeText(this, "Log saved", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Failed to save log", Toast.LENGTH_SHORT).show()
+                    Log.w("MainActivity", "Failed to save log", e)
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Could not save log")
+                        .setMessage(e.message ?: "The selected location could not be written.")
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
                 }
             }
         }
@@ -617,7 +619,6 @@ internal fun MainActivity.performOnCreateSetup() {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("Setup Log", tvMiniLog.text)
                         clipboard.setPrimaryClip(clip)
-                        Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
                     },
                     onKeyboardToggle = { toggleSoftKeyboard() },
                     onGoHomeFromGui = {

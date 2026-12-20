@@ -3,7 +3,6 @@ package com.openvm.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -172,11 +171,6 @@ fun DiagnosticsSettingsScreen(
                                 val clipboard =
                                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("install id", installId))
-                                Toast.makeText(
-                                    context,
-                                    PrivacyDisclosures.INSTALL_ID_COPIED,
-                                    Toast.LENGTH_SHORT
-                                ).show()
                             },
                             isDarkTheme = isDarkTheme
                         )

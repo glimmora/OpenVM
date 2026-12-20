@@ -3,7 +3,6 @@ package com.openvm.ui.onboarding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -226,7 +225,6 @@ fun DistroTipsSheet(
                         accentColor = guide.accent,
                         onCopy = {
                             copyToClipboard(context, cmd.command)
-                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                         }
                     )
                     if (index < guide.commands.lastIndex) {

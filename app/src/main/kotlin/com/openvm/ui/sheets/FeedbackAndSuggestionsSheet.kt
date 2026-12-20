@@ -1,6 +1,5 @@
 package com.openvm.ui.sheets
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +77,8 @@ fun FeedbackAndSuggestionsSheet(
     var category by remember { mutableStateOf("feedback") } // feedback | feature
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    // Inline validation state (dialogs/UI states only — no Toasts).
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -238,14 +239,24 @@ fun FeedbackAndSuggestionsSheet(
             )
 
             Spacer(modifier = Modifier.height(20.dp))
+            if (validationError != null) {
+                Text(
+                    text = validationError.orEmpty(),
+                    fontFamily = FontFamily.Default,
+                    fontSize = 12.sp,
+                    color = Color(0xFFE5484D),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
             Button(
                 onClick = {
+                    validationError = null
                     if (rating < 1) {
-                        Toast.makeText(context, "Please pick a star rating", Toast.LENGTH_SHORT).show()
+                        validationError = "Please pick a star rating first."
                         return@Button
                     }
                     if (message.isBlank()) {
-                        Toast.makeText(context, "Please write a short message", Toast.LENGTH_SHORT).show()
+                        validationError = "Please write a short message first."
                         return@Button
                     }
                     if (saving) return@Button
@@ -264,7 +275,6 @@ fun FeedbackAndSuggestionsSheet(
                     )
                     com.openvm.util.HomeFeedbackStripPrefs.markStripDismissed(context)
                     onSubmitted?.invoke()
-                    Toast.makeText(context, "Thanks! Saved on-device.", Toast.LENGTH_SHORT).show()
                     saving = false
                     onDismiss()
                 },

@@ -8,7 +8,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 
@@ -207,7 +206,6 @@ object CrashReportCoordinator {
             .setView(scroll)
             .setPositiveButton("Save report") { _, _ ->
                 submit(activity, pending, note.text?.toString())
-                Toast.makeText(activity, "Thanks — crash report saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("OK") { _, _ ->
                 // User saw the explanation; clear so we don't re-prompt every resume.

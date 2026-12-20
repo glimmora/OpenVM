@@ -1,6 +1,5 @@
 package com.openvm
 
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -77,7 +76,6 @@ internal fun MainActivity.copyActiveTerminalSelection() {
     val text = session.transcriptText()
     if (text.isBlank()) return
     TerminalClipboard.writeText(this, text)
-    android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 internal fun MainActivity.pasteIntoActiveTerminal() {

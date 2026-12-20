@@ -148,10 +148,6 @@ fun OnboardingScreen(
         LegalDocuments.accept(context)
     }
 
-    fun declineLegal() {
-        view.performLightHaptic()
-    }
-
     val permissionActions = rememberOnboardingPermissionActions(
         onContinueAfterAllow = onCreateContainer,
         onSkipFinished = onFinished
@@ -378,7 +374,9 @@ fun OnboardingScreen(
 
                         if (currentKind == OnboardingPageKind.Permissions || isLast) {
                             TextButton(
-                                onClick = { declineLegal() },
+                                // Decline Terms and exit onboarding without creating a
+                                // container — the user lands on Home and can agree later.
+                                onClick = { permissionActions.skipWithReminder() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 4.dp)
