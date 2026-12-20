@@ -41,3 +41,19 @@ internal fun WaylandActivity.obtainMouseEvent(
         0
     )
 }
+
+/**
+ * A trackpad tap is a finger released quickly with little total movement from
+ * where the gesture started (not from the last move sample, which is always
+ * near the release point and would misread quick drags as clicks).
+ */
+internal fun isTrackpadTap(
+    downX: Float,
+    downY: Float,
+    upX: Float,
+    upY: Float,
+    durationMs: Long
+): Boolean {
+    val dragDistance = kotlin.math.hypot((upX - downX).toDouble(), (upY - downY).toDouble())
+    return dragDistance < 20 && durationMs < 300
+}

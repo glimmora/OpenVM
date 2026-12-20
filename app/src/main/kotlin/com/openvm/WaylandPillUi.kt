@@ -52,6 +52,14 @@ import kotlin.math.roundToInt
 /** How far the tucked pill peeks past the screen edge (larger = easier to grab). */
 private fun edgePeekPx(density: Float): Int = (20 * density).toInt()
 
+/**
+ * Clamp a saved fractional pill Y to a valid top position for the current screen.
+ * Never lets the range go negative (tiny windows / early layout metrics) —
+ * `coerceIn(0, negative)` would throw [IllegalArgumentException].
+ */
+internal fun clampPillY(savedYr: Float, screenH: Int, pillH: Int): Int =
+    (savedYr * screenH).toInt().coerceIn(0, (screenH - pillH).coerceAtLeast(0))
+
 internal fun WaylandActivity.showPillPopup() {
     val host = this
     if (isFinishing || isDestroyed) return
@@ -99,7 +107,7 @@ internal fun WaylandActivity.showPillPopup() {
     val savedYr = prefs.getFloat("yr", defaultYr)
 
     pillX = if (savedXr < 0.5f) 0 else screenW - wPx
-    pillY = (savedYr * screenH).toInt().coerceIn(0, screenH - hPx)
+    pillY = clampPillY(savedYr, screenH, hPx)
 
     isPillHidden = true
     menuExpanded = false
@@ -348,6 +356,16 @@ internal fun WaylandActivity.hidePillPopup() {
     pillPopup?.dismiss()
     pillPopup = null
     isPillPopupInitialized = false
+}
+
+/**
+ * Cancel the self-reposting pill overlay timers (watchdog + auto-hide).
+ * Called from [WaylandActivity.onDestroy] so the `:wayland` process does not
+ * keep polling after teardown.
+ */
+internal fun WaylandActivity.cancelOverlayTimers() {
+    pillWatchdogHandler.removeCallbacks(pillWatchdogRunnable)
+    pillAutoHideHandler.removeCallbacks(pillAutoHideRunnable)
 }
 
 internal fun WaylandActivity.showKeyBarPopup() {
