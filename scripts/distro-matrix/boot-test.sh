@@ -248,7 +248,7 @@ case "$DISTRO" in
     PM_CMD="apk update && apk add file" ;;
   archlinux|manjaro|artix)
     PM_CMD="pacman -Sy --noconfirm tree" ;;
-  fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos)
+  fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos|anolis)
     PM_CMD="dnf -y install tree || microdnf -y install tree || tdnf -y install tree" ;;
   photon)            PM_CMD="tdnf -y install tree || dnf -y install tree" ;;
   azurelinux)        PM_CMD="tdnf -y install tree || dnf -y install tree" ;;
@@ -299,7 +299,7 @@ if [ "${DM_OPCODE_TEST:-0}" = "1" ]; then
             CURL_DEPS="apk update && apk add ca-certificates curl" ;;
           archlinux|manjaro|artix)
             CURL_DEPS="pacman -Sy --noconfirm curl" ;;
-          fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos)
+          fedora|rocky|alma|centos|ubi|oracle|amazonlinux|openeuler|mageia|tencentos|anolis)
             CURL_DEPS="dnf -y install curl ca-certificates || microdnf -y install curl ca-certificates || tdnf -y install curl ca-certificates" ;;
           photon|azurelinux)
             CURL_DEPS="tdnf -y install curl ca-certificates || dnf -y install curl ca-certificates" ;;
