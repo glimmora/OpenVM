@@ -9,7 +9,9 @@ open class ContainerCardController(
     private val listener: ContainerActionListener
 ) {
     private var installingContainerId: String? = null
-    private var installProgressMessage: String = "Preparing..."
+    // Fresh state matches the cleared state (setInstallingContainer(null) → "");
+    // "Preparing..." only applies once an install is actually running.
+    private var installProgressMessage: String = ""
     private var installProgressPercent: Int = -1
     private var activeContainerId: String? = null
     private var isGuiActive: Boolean = false

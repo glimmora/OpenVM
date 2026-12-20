@@ -104,6 +104,9 @@ class ThrottledNotificationUpdaterTest {
         assertEquals(1, posted.size)
 
         updater.update("c", 30)
+        // The post-cancel update coalesces behind the min interval like any other:
+        // cancelPending drops the pending snapshot, it must not kill future posts.
+        shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
         assertEquals("updates after cancelPending still post", 2, posted.size)
         assertEquals("c", posted.last().first)
     }
@@ -114,6 +117,9 @@ class ThrottledNotificationUpdaterTest {
         updater.update("over", 150)
         assertEquals(100, posted.last().second)
         updater.update("under", -5)
+        // The clamped snapshot coalesces behind the min interval like any other
+        // update; run the deferred flush before asserting the posted value.
+        shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
         assertEquals(0, posted.last().second)
     }
 

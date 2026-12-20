@@ -156,9 +156,12 @@ class TarBase256SizePaxGuardTest {
             bos, "pax-header", 'x', record.toByteArray(),
             sizeOctal(record.length.toLong())
         )
+        // The size field must cover the full payload ("via-pax\n" is 8 bytes) —
+        // the extractor honors the header size, so a short field would silently
+        // drop the trailing newline into the block padding.
         writeMember(
             bos, "etc/decoy.txt", '0', "via-pax\n".toByteArray(),
-            sizeOctal(7L)
+            sizeOctal(8L)
         )
         finishArchive(bos)
 
