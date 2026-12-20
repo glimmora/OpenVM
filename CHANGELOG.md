@@ -46,6 +46,11 @@ All notable changes to this project are documented in this file.
 - Releases are now **gated on the unit-test suite** — `:app:testDebugUnitTest` runs in
   `android-release` before `assembleRelease`, so a red test fails the release before
   the expensive R8 build starts.
+- Release APK assets follow the exact **`repository-name_version_abi.apk`** naming —
+  `OpenVM_<version>_arm64-v8a.apk` and `OpenVM_<version>_universal.apk` (previously
+  `OpenVM-<version>-<abi>-release.apk`). Every staged APK is now verified with
+  `apksigner` (v2/v3 signature check) inside the release job before anything is
+  published; forks without signing secrets keep a `-debugsigned` marker after the ABI.
 
 ### CI/CD
 
@@ -54,6 +59,11 @@ All notable changes to this project are documented in this file.
   10 min auto-fix), and a ktlint auto-fix job that now also formats `a11y-fix-plugin`,
   stages only the formatted directories, fails on unfixable violations instead of
   silently swallowing them, and retries pushes with a fetch + rebase (up to 3 attempts).
+- Toolchain refreshed via the dependabot groups: **AGP 9.5.3, Kotlin 2.5.0,
+  Gradle 9.9.4, compose-bom 2026.12.00, Robolectric 4.18.1** — unblocked by moving
+  `compileSdk` to `android-37.2` (compose 1.13.1 and androidx.core 1.19.0 AAR metadata
+  demand API 37.1+; `targetSdk` deliberately stays 36), plus GitHub Actions bumps
+  (checkout@v7, setup-java@v6, setup-gradle@v6, artifact@v7/@v8).
 
 ### Cleanup
 

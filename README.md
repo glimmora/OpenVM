@@ -131,7 +131,7 @@ Before installing, verify what you downloaded:
 
 - Compare the file's **SHA-256** checksum against `checksums.txt` on the
   [release page](https://github.com/glimmora/OpenVM/releases)
-  (`sha256sum OpenVM-<version>-arm64-v8a-release.apk`).
+  (`sha256sum OpenVM_<version>_arm64-v8a.apk`).
 - For third-party proof, upload the APK to [VirusTotal](https://www.virustotal.com) and
   check the report yourself.
 
@@ -231,7 +231,7 @@ All pipelines run on GitHub Actions' free public runners.
 | --- | --- | --- |
 | [Android CI](.github/workflows/android-ci.yml) | push + PR | 596 JVM/Robolectric unit tests, `lintDebug`, `assembleDebug` artifact; ktlint auto-format job commits style fixes on `main` |
 | [Android E2E](.github/workflows/android-e2e.yml) | push to `main` | Instrumented tests (`connectedDebugAndroidTest`) on an API 30 x86_64 emulator |
-| [Android Release](.github/workflows/android-release.yml) | push to `main`, `v*` tags | Signed release APKs split per ABI — `OpenVM-<version>-arm64-v8a-release.apk` + universal; rolling `latest` prerelease on `main`, official releases on `v*` tags; forks without signing secrets produce `-debugsigned` builds |
+| [Android Release](.github/workflows/android-release.yml) | push to `main`, `v*` tags | Signed release APKs split per ABI — `OpenVM_<version>_arm64-v8a.apk` + `OpenVM_<version>_universal.apk`; rolling `latest` prerelease on `main`, official releases on `v*` tags; forks without signing secrets produce `-debugsigned` builds |
 | [Build container images](.github/workflows/build-images.yml) | manual | Chroot-built rootfs images published to Releases + `manifest.json` |
 | [Build Turnip (DRI3)](.github/workflows/build-turnip.yml) | manual | Rebuilds lfdevs Turnip with DRI3 enabled, per distro family |
 

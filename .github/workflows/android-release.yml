@@ -10,9 +10,10 @@
 #
 # ABI set rationale: OpenVM's prebuilt native engines (app/src/main/jniLibs) exist ONLY for
 # arm64-v8a, and the CMake-built parts (display module + app terminal.cpp) target arm64 too.
-# The per-ABI split (app/build.gradle.kts `splits.abi`) therefore produces exactly two APKs:
-#   - OpenVM-<version>-arm64-v8a-release.apk   (recommended download)
-#   - OpenVM-<version>-universal-release.apk   (same arm64-only lib set, kept for flexibility)
+# The per-ABI split (app/build.gradle.kts `splits.abi`) therefore produces exactly two APKs,
+# published under the exact asset naming repository-name_version_abi.apk:
+#   - OpenVM_<version>_arm64-v8a.apk   (recommended download)
+#   - OpenVM_<version>_universal.apk   (same arm64-only lib set, kept for flexibility)
 # Other ABIs are deliberately NOT shipped: armeabi-v7a / x86 / x86_64 APKs would install fine
 # and then crash — a broken APK is worse than a missing one.
 #
@@ -34,8 +35,9 @@
 # OPENVM_KEY_ALIAS + OPENVM_KEY_PASSWORD. The keystore is decoded to $RUNNER_TEMP and exported
 # as env for Gradle; app/build.gradle.kts resolves env signing first (OPENVM_KEYSTORE_FILE),
 # then local.properties manual keys, then falls back to the debug keystore. If the secrets are
-# absent (e.g. forks), the APKs are still built and published, renamed with a "-debugsigned"
-# suffix so nobody mistakes them for production-signed builds.
+# absent (e.g. forks), the APKs are still built and published with a "-debugsigned" marker
+# appended after the ABI (OpenVM_<version>_<abi>-debugsigned.apk) so nobody mistakes them
+# for production-signed builds.
 
 name: "Android Release"
 
@@ -270,7 +272,7 @@ jobs:
             bash scripts/verify-apk-native.sh "$apk"
           done
 
-      - name: "Collect + rename APKs (versionName = v* tag or 1.0.<commit count>)"
+      - name: "Collect + rename APKs -> OpenVM_<version>_<abi>.apk (exact asset naming)"
         id: apks
         run: |
           set -euo pipefail
@@ -286,9 +288,12 @@ jobs:
             echo "::error::No release APKs found under app/build/outputs/apk"
             exit 1
           fi
-          SUFFIX="release"
+          # Exact asset naming: repository-name_version_abi.apk -> OpenVM_<version>_<abi>.apk.
+          # Only the no-signing-secrets fallback (forks) appends "-debugsigned" after the ABI
+          # so a debug-key build can never be mistaken for a production-signed APK.
+          SUFFIX=""
           if [ "${{ steps.ks.outputs.signed }}" != "true" ]; then
-            SUFFIX="debugsigned"
+            SUFFIX="-debugsigned"
           fi
           for apk in "${APK_PATHS[@]}"; do
             base="$(basename "$apk")"
@@ -297,7 +302,7 @@ jobs:
               *arm64-v8a*) abi="arm64-v8a" ;;
               *) abi="arm64-v8a" ;; # unsplitted app-release.apk is arm64-only anyway (abiFilters)
             esac
-            dest="$STAGE/OpenVM-$VERSION_NAME-$abi-$SUFFIX.apk"
+            dest="$STAGE/OpenVM_${VERSION_NAME}_${abi}${SUFFIX}.apk"
             if [ -e "$dest" ]; then
               echo "::error::Two source APKs map to the same output name: $dest"
               exit 1
@@ -307,11 +312,30 @@ jobs:
           done
           (
             cd "$STAGE"
-            sha256sum OpenVM-*.apk > checksums.txt
+            sha256sum OpenVM_*.apk > checksums.txt
           )
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           cat "$STAGE/checksums.txt"
+
+      - name: "Verify APK signatures with apksigner before publishing"
+        # Runs on the staged (renamed) files — exactly what gets uploaded — so a broken or
+        # missing v2/v3 signature fails the job before anything reaches a GitHub Release.
+        # apksigner comes from the runner SDK's preinstalled build-tools.
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/release-artifacts"
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          APKSIGNER="$(ls -1 "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK/build-tools — cannot verify APK signatures."
+            exit 1
+          fi
+          shopt -s nullglob
+          for apk in "$STAGE"/OpenVM_*.apk; do
+            echo "=== apksigner verify: $(basename "$apk") ==="
+            "$APKSIGNER" verify -v --print-certs "$apk"
+          done
 
       - name: "Publish release (v* tag -> official; otherwise rolling 'latest' prerelease)"
         env:
@@ -340,7 +364,7 @@ jobs:
             echo
             echo "| APK | ABI | Notes |"
             echo "| --- | --- | --- |"
-            for apk in "$STAGE"/OpenVM-*.apk; do
+            for apk in "$STAGE"/OpenVM_*.apk; do
               base="$(basename "$apk")"
               case "$base" in
                 *arm64-v8a*) echo "| \`$base\` | arm64-v8a | **Recommended** — all prebuilt engines are arm64-only |" ;;
@@ -374,26 +398,27 @@ jobs:
               # into them: it bails out with a warning and leaves the release untouched.
               # (The staged APKs are still saved as a workflow artifact for manual recovery.)
               FOREIGN_ASSETS="$(gh release view "$TAG" --json assets \
-                -q '[.assets[] | select(((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | not) | .name] | join(", ")' \
+                -q '[.assets[] | select(((.name | test("^OpenVM[-_].*[.]apk$")) or .name == "checksums.txt") | not) | .name] | join(", ")' \
                 || true)"
               if [ -n "$FOREIGN_ASSETS" ]; then
                 echo "::warning::Release $TAG already carries non-APK assets ($FOREIGN_ASSETS) — this looks like a container-image or turnip release. Leaving it completely untouched; no APKs published for this tag."
                 exit 0
               fi
               echo "Release for $TAG already exists (workflow re-run) — replacing assets and notes."
-              # Scoped asset replacement: delete ONLY this workflow's own OpenVM-*.apk and
+              # Scoped asset replacement: delete ONLY this workflow's own APK assets
+              # (OpenVM_*.apk, plus legacy OpenVM-*.apk from the old dash naming) and
               # checksums.txt assets. Container-image and turnip-rootfs assets (published by
               # other pipelines) must NEVER be touched by the APK publisher — a re-publish
               # must not destroy them.
-              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM[-_].*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
               for id in $asset_ids; do
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
               done
               gh release edit "$TAG" --title "OpenVM $TAG" --notes-file "$NOTES"
-              gh release upload "$TAG" "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt --clobber
+              gh release upload "$TAG" "$STAGE"/OpenVM_*.apk "$STAGE"/checksums.txt --clobber
             else
               gh release create "$TAG" --verify-tag --title "OpenVM $TAG" --notes-file "$NOTES" \
-                "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt
+                "$STAGE"/OpenVM_*.apk "$STAGE"/checksums.txt
             fi
           else
             # ---------------- rolling prerelease (push to main / manual dispatch) ----------------
@@ -409,19 +434,20 @@ jobs:
             if gh release view "$TAG" >/dev/null 2>&1; then
               # The release object survived (protected tag ref) — remove its old assets one by
               # one via the REST API, then refresh notes and upload the new APKs.
-              # Scoped purge: only the APK publisher's own OpenVM-*.apk and checksums.txt assets
-              # are removed; container-image and turnip-rootfs assets from other pipelines must
+              # Scoped purge: only the APK publisher's own APK assets (OpenVM_*.apk and
+              # legacy OpenVM-*.apk) and checksums.txt assets are removed; container-image
+              # and turnip-rootfs assets from other pipelines must
               # NEVER be touched by this path either.
-              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM-.*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
+              asset_ids="$(gh release view "$TAG" --json assets -q '.assets[] | select((.name | test("^OpenVM[-_].*[.]apk$")) or .name == "checksums.txt") | .id' || true)"
               for id in $asset_ids; do
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" || true
               done
               gh release edit "$TAG" --prerelease --title "OpenVM rolling release" --notes-file "$NOTES" || true
-              gh release upload "$TAG" "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt --clobber
+              gh release upload "$TAG" "$STAGE"/OpenVM_*.apk "$STAGE"/checksums.txt --clobber
             else
               gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
                 --title "OpenVM rolling release" --notes-file "$NOTES" \
-                "$STAGE"/OpenVM-*.apk "$STAGE"/checksums.txt
+                "$STAGE"/OpenVM_*.apk "$STAGE"/checksums.txt
             fi
           fi
 
