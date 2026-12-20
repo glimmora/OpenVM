@@ -822,6 +822,11 @@ class TerminalController(
         lastRenderedSession = null
         lastAppliedRendered = null
         viewDelegate.getTabLayoutTerminal().removeAllTabs()
+        // Teardown-all path (Terminate action / in-app Stop / onDestroy without
+        // keep-alive): the session wake lock is shared with the GUI session and
+        // must not outlive the last session (battery drain until the 12h
+        // timeout — pairing contract in MainActivityWakeLock).
+        viewDelegate.releaseWakeLock()
         updateTerminalUi()
     }
 

@@ -47,6 +47,17 @@ class SessionTerminateReceiver : BroadcastReceiver() {
         private const val PKILL_TIMEOUT_MS = 1_500L
 
         /**
+         * Guest + display process name patterns killed by [performCleanup]
+         * (`pkill -9 -f <pattern>`). Both guest runtimes must be covered:
+         * classic PRoot (`libproot.so` — matches "proot") and the systrap
+         * tawcroot launcher (`libtawcroot.so` — its cmdline contains no
+         * "proot", so it needs its own pattern or its guests survive
+         * Terminate as zombies).
+         */
+        internal fun sessionTerminateKillPatterns(): List<String> =
+            listOf("proot", "tawcroot", "Xvnc", "websockify", "Xwayland", "pulseaudio")
+
+        /**
          * Perform aggressive cleanup of all Linux-related processes.
          * This can be called from within the app or from the broadcast receiver.
          *
@@ -135,7 +146,7 @@ class SessionTerminateReceiver : BroadcastReceiver() {
          */
         private fun performHeavyCleanup(context: Context) {
             // 2. Kill background processes by name using pkill (bounded wait)
-            val processesToKill = listOf("proot", "Xvnc", "websockify", "Xwayland", "pulseaudio")
+            val processesToKill = sessionTerminateKillPatterns()
             processesToKill.forEach { name ->
                 try {
                     Log.d(TAG, "Killing process: $name")

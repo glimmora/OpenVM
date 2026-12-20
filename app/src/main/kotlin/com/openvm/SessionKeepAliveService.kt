@@ -407,9 +407,14 @@ class SessionKeepAliveService : Service() {
         stopSelf()
     }
 
-    /** Prefer launcher / system icons — wide logo PNGs break smallIcon on some OEMs. */
-    private fun safeSmallIcon(iconRes: Int): Int {
-        if (iconRes != 0 && iconRes != R.drawable.ic_alpine) {
+    /**
+     * Prefer launcher / system icons — wide logo PNGs break smallIcon on some OEMs.
+     * Only the vector distro marks (debian / kali) are safe in the status-bar
+     * slot; the full-color wide PNGs (alpine, arch, ubuntu …) render as a gray
+     * blob or blank there, so they fall back to the app icon.
+     */
+    internal fun safeSmallIcon(iconRes: Int): Int {
+        if (iconRes == R.drawable.ic_debian || iconRes == R.drawable.ic_kali) {
             return iconRes
         }
         return try {

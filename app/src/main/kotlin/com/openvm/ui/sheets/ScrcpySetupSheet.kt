@@ -3,7 +3,6 @@ package com.openvm.ui.sheets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,7 @@ import com.openvm.ui.theme.TextLightSecondary
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.util.DeviceNetworkInfo
+import kotlinx.coroutines.delay
 
 /**
  * Full setup walkthrough: phone debugging → ADB drivers → install scrcpy → USB/Wi‑Fi → OpenVM.
@@ -136,7 +142,6 @@ fun ScrcpySetupSheet(
                     accentColor = accentColor,
                     onCopy = {
                         copyScrcpyClipboard(context, deviceIp)
-                        Toast.makeText(context, "IP copied", Toast.LENGTH_SHORT).show()
                     }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -150,7 +155,6 @@ fun ScrcpySetupSheet(
                     accentColor = accentColor,
                     onCopy = {
                         copyScrcpyClipboard(context, ScrcpySetupGuide.cmdAdbConnect(deviceIp))
-                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                     }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -184,7 +188,6 @@ fun ScrcpySetupSheet(
                     accentColor = accentColor,
                     onCopy = {
                         copyScrcpyClipboard(context, cmd.command)
-                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                     }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -232,7 +235,6 @@ fun ScrcpySetupSheet(
                         accentColor = accentColor,
                         onCopy = {
                             copyScrcpyClipboard(context, cmd.command)
-                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                         }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -326,7 +328,6 @@ fun ScrcpySetupSheet(
                         accentColor = accentColor,
                         onCopy = {
                             copyScrcpyClipboard(context, cmd.command)
-                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                         }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -453,6 +454,15 @@ private fun ScrcpyCommandRow(
     accentColor: Color,
     onCopy: () -> Unit
 ) {
+    // Inline copy confirmation (UI state, not a toast): the button flips to a
+    // check mark for a moment after the command reaches the clipboard.
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1500L)
+            copied = false
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -482,13 +492,16 @@ private fun ScrcpyCommandRow(
                 modifier = Modifier.weight(1f)
             )
             IconButton(
-                onClick = onCopy,
+                onClick = {
+                    onCopy()
+                    copied = true
+                },
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Copy",
-                    tint = accentColor,
+                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                    contentDescription = if (copied) "Copied" else "Copy",
+                    tint = if (copied) textPrimary else accentColor,
                     modifier = Modifier.size(18.dp)
                 )
             }
