@@ -4,7 +4,9 @@ plugins {
 
 android {
     namespace = "com.openvm.x11"
-    compileSdk = 36
+    // Keep in lockstep with :app — API 37.2 required by the compose/core 1.19 toolchain.
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -61,10 +63,10 @@ android {
 }
 
 dependencies {
-    implementation("androidx.annotation:annotation:1.10.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.annotation:annotation:1.11.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0")
     implementation("androidx.preference:preference:1.2.1")
-    implementation("androidx.viewpager:viewpager:1.0.0")
+    implementation("androidx.viewpager:viewpager:1.1.0")
 }
