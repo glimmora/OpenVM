@@ -54,6 +54,17 @@ private data class GpuDriverOption(
     val tag: GpuDriverTag = GpuDriverTag.None,
 )
 
+/**
+ * Whether the settings sheet may write its prefs right now: the global sheet
+ * (containerId == null) always writes; a container sheet writes only while
+ * that container still exists. A container deleted while its sheet was open
+ * must not resurrect the per-container prefs file that
+ * [ContainerManager.removeContainer] already cleared — the sheet's
+ * dispose-path auto-save runs after that cleanup (delete → dispose → save).
+ */
+internal fun shouldWriteContainerSettings(containerId: String?, containerExists: Boolean): Boolean =
+    containerId == null || containerExists
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContainerSettingsSheet(
@@ -256,6 +267,17 @@ fun ContainerSettingsSheet(
         currentDriver: String,
         currentBigScreen: Boolean = bigScreenReady
     ) {
+        // Deleted-container guard: saveSettings also runs from the sheet's
+        // onDispose auto-save, which fires AFTER onDelete → removeContainer
+        // cleared the prefs. Writing then would leave orphaned settings data
+        // behind for a container id that no longer exists.
+        if (!shouldWriteContainerSettings(
+                containerId,
+                containerId == null || containerManager.getContainer(containerId) != null
+            )
+        ) {
+            return
+        }
         // Auto and llvmpipe are software; only explicit HW modes enable GPU bind / overlays.
         val hwWanted = isAccelSupported &&
             currentDriver != "llvmpipe" &&
