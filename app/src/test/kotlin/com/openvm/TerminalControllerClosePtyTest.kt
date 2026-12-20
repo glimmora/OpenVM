@@ -24,6 +24,10 @@ class TerminalControllerClosePtyTest {
     @Test
     fun closePtyReleasesTheSessionWakeLock() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // Robolectric's application context does not carry the manifest theme, so
+        // Material's ThemeEnforcement would reject the TabLayout that closePty()
+        // asks the delegate for — apply the app's real theme first.
+        context.setTheme(R.style.Theme_OpenVM)
         var acquireCount = 0
         var releaseCount = 0
 

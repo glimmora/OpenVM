@@ -110,6 +110,8 @@ class TawcrootAlpinePrepareTest {
         assertFalse(TawcrootAlpineSupport.isAlpineRootfs(root))
 
         File(root, "etc").mkdirs()
+        // etc/apk/world needs its parent directory before writeText can open it.
+        File(root, "etc/apk").mkdirs()
         File(root, "etc/apk/world").writeText("alpine-baselayout\n")
         assertTrue(TawcrootAlpineSupport.isAlpineRootfs(root))
 
