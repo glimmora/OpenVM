@@ -50,6 +50,18 @@ class X11Service : Service() {
             } catch (_: Exception) {
             }
         }
+
+        /**
+         * Restart semantics while a session is allowed.
+         *
+         * [Service.START_REDELIVER_INTENT] (3) — not START_STICKY: a sticky restart
+         * redelivers a **null** intent, so a `:x11` process killed by Android would
+         * reboot the X server without TMPDIR/XKB_CONFIG_ROOT. Native start() then
+         * falls back to unusable TMPDIR paths and X0 never binds. Redelivery keeps
+         * the original container tmpdir extras so the auto-restart actually recovers.
+         */
+        fun startModeForGate(allowed: Boolean): Int =
+            if (allowed) Service.START_REDELIVER_INTENT else Service.START_NOT_STICKY
     }
 
     override fun onCreate() {
@@ -168,8 +180,10 @@ class X11Service : Service() {
             Log.i(TAG, "X11 Looper already running, skipping main() (cold-restart process to recover)")
         }
 
-        // Sticky only while session is allowed — user terminate must not respawn notif.
-        return if (SessionLifecycleGate.isAllowed(this)) START_STICKY else START_NOT_STICKY
+        // Redeliver the last intent while the session is allowed — a restart must
+        // keep TMPDIR/XKB_CONFIG_ROOT (null-intent sticky restart loses them).
+        // User terminate clears the gate first, so no redelivery can repost it.
+        return startModeForGate(SessionLifecycleGate.isAllowed(this))
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

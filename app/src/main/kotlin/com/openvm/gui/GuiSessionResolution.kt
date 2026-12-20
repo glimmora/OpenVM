@@ -64,6 +64,11 @@ fun computeScaledDisplaySize(
  * [scalePct] here is legacy guest-resolution scaling; prefer viewer [writeDisplayScalePct]
  * and keep guest at 100 for quality.
  * Caps auto mode at 1920×1080.
+ *
+ * Custom mode sanitizes non-positive dimensions back to the defaults: `res_width` /
+ * `res_height` are restored verbatim from container backups, and a corrupt or
+ * hand-edited backup must never yield "0x720"/"-5x720" (the X server / resize
+ * helper cannot parse that).
  */
 fun computeSessionResolution(
     autoRes: Boolean,
@@ -74,7 +79,9 @@ fun computeSessionResolution(
     customHeight: Int = 720
 ): String {
     if (!autoRes) {
-        return "${customWidth}x${customHeight}"
+        val w = if (customWidth > 0) customWidth else 1280
+        val h = if (customHeight > 0) customHeight else 720
+        return "${w}x$h"
     }
     val factor = (scalePct / 100f).coerceAtLeast(0.01f)
     val scaledW = (screenWidthPx / factor).toInt()

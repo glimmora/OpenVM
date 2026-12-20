@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.util.Log
-import android.widget.Toast
 import com.openvm.x11.LorieView
 import java.io.File
 
@@ -405,17 +404,8 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
     }
 
     val exitCode = lastSessionExitCode
-    val availMb = try {
-        readDeviceAvailRamMb(activity)
-    } catch (_: Exception) {
-        -1
-    }
-    val actuallyLowRam = lowRamPhaseFor(availMb) != LowRamPillPhase.None
-    Toast.makeText(
-        activity,
-        DistroCrashMessages.toastForExit(exitCode, actuallyLowRam),
-        Toast.LENGTH_LONG,
-    ).show()
+    // No transient toast (UI policy): user-visible state is the crash-report
+    // dialog below (or a silent return Home for expected background deaths).
     waitingForDesktop = false
     desktopReadyPoller?.interrupt()
     desktopReadyPoller = null
