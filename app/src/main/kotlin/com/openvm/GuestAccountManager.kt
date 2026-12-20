@@ -155,7 +155,7 @@ object GuestAccountManager {
 
     /** Hostname: RFC-1123-ish, safe for /etc/hostname. */
     fun isAcceptableHostname(hostname: String): Boolean =
-        Regex("^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,62}[a-zA-Z0-9])?$").matches(hostname.trim()) &&
+        Regex("^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$").matches(hostname.trim()) &&
             hostname.trim() != "localhost"
 
     /**

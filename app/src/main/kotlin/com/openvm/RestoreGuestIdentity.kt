@@ -2,6 +2,7 @@ package com.openvm
 
 import android.content.Context
 import android.util.Log
+import com.openvm.bootstrap.sanitizeScriptToken
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -51,7 +52,16 @@ fun ContainerRestoreEngine.applySessionIdentity(
     onLog: (String) -> Unit = {},
     identityMode: String? = null
 ) {
-    var user = username.trim().ifBlank { "OpenVM" }
+    // The name can arrive from an image-baked /home directory scan
+    // (detectGuestUsername) or a restored backup's config JSON. It is
+    // interpolated verbatim into root-sourced /etc/profile.d scripts, the
+    // Alpine /etc/profile PS1 patch, the passwd uid0 alias line and
+    // /etc/openvm/username — a quote/$/colon/newline in the name would break
+    // out of the generated quoting or corrupt /etc/passwd. Strip every
+    // shell-/passwd-active character up front (same whitelist as the
+    // launch-script generator in com.openvm.bootstrap); POSIX names and the
+    // legacy "OpenVM" default pass through unchanged.
+    var user = sanitizeScriptToken(username.trim(), fallback = "OpenVM")
     val config = try {
         GuestAccountManager.findContainerByRootfs(context, rootfs)
     } catch (_: Exception) {
@@ -84,7 +94,9 @@ fun ContainerRestoreEngine.applySessionIdentity(
                 null
             }
             if (!du.isNullOrBlank() && mode != ContainerConfig.IDENTITY_MODE_ROOT) {
-                user = du.trim().lowercase()
+                // Same trust boundary: defaultUser comes from a config JSON that
+                // may have traveled through a backup file.
+                user = sanitizeScriptToken(du.trim().lowercase(), fallback = user)
             }
         }
     } catch (e: Exception) {
