@@ -37,6 +37,7 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
     steps:
@@ -154,6 +155,7 @@ jobs:
     # Publish whatever built; a failed family does not hold back the others.
     if: ${{ always() && inputs.publish }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
