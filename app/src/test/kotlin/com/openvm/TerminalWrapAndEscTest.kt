@@ -55,11 +55,9 @@ class TerminalWrapAndEscTest {
     fun cubAtWrapPendingCancelsPendingFirst() {
         val e = emu()
         e.write("0123456789")
-        e.write("\u001B[1D") // first step cancels the pending flag
-        assertEquals(9, e.cursorX)
-        e.write("0123456789")
-        e.write("\u001B[2D") // then moves one more
-        assertEquals(8, e.cursorX)
+        e.write("\u001B[3D") // first step cancels the pending flag, then 2 more
+        assertEquals(7, e.cursorX)
+        assertEquals("0123456789", line(e, 0)) // content untouched
     }
 
     @Test
