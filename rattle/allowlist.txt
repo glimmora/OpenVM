@@ -1,0 +1,63 @@
+# rattle allowlist — accepted exceptions for the spec-and-verify tasks.
+#
+# Format: one `<repo-relative-path>:<pattern>` line per accepted exception.
+# `#` starts a comment; blank lines are ignored. A line accepts exactly the
+# named pattern in the named file — nothing else. Which patterns mean what
+# is documented in rattle/README.md and in each task spec.
+#
+# Policy: the allowlist is generated from the violations present at the time
+# the harness landed (it is a SUPERSET of merged-main violations on purpose).
+# Sibling workstreams only remove code, so entries may go stale — stale
+# entries are harmless (reported as info, never as a failure). NEW
+# violations are never covered by old entries and fail the gate.
+#
+# ── t01_no_snackbar (pattern = Snackbar | Toast) ────────────────────────────
+# Current Toast/Snackbar usage under app/src/main on the revision this
+# harness was authored against (accepted legacy usage; new files or new
+# usages are NOT accepted).
+app/src/main/kotlin/com/openvm/BackupRestoreController.kt:Toast
+app/src/main/kotlin/com/openvm/BackupRestoreService.kt:Toast
+app/src/main/kotlin/com/openvm/CrashReportCoordinator.kt:Toast
+app/src/main/kotlin/com/openvm/GuiLorieWiring.kt:Toast
+app/src/main/kotlin/com/openvm/GuiX11Recovery.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivity.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityBootstrapFlow.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityContainerDelete.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityGuiLaunch.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityKeyboard.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityNavigation.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityOnCreate.kt:Toast
+app/src/main/kotlin/com/openvm/MainActivityPrompts.kt:Toast
+app/src/main/kotlin/com/openvm/SetupBroadcastHandler.kt:Toast
+app/src/main/kotlin/com/openvm/TerminalController.kt:Toast
+app/src/main/kotlin/com/openvm/WaylandActivity.kt:Toast
+app/src/main/kotlin/com/openvm/ui/components/TerminalSelectionOverlay.kt:Toast
+app/src/main/kotlin/com/openvm/ui/components/TerminalSnippetUi.kt:Toast
+app/src/main/kotlin/com/openvm/ui/onboarding/AndroidStabilityTip.kt:Toast
+app/src/main/kotlin/com/openvm/ui/onboarding/DistroTipsSheet.kt:Toast
+app/src/main/kotlin/com/openvm/ui/onboarding/LearnMoreScreen.kt:Toast
+app/src/main/kotlin/com/openvm/ui/onboarding/OnboardingPermissions.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/BigScreenSettingsScreen.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/DiagnosticsScreen.kt:Snackbar
+app/src/main/kotlin/com/openvm/ui/screens/DiagnosticsScreen.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/DiagnosticsSettingsScreen.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/MainScreenCardActions.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/MainScreenDialogs.kt:Toast
+app/src/main/kotlin/com/openvm/ui/screens/PermissionsCenter.kt:Toast
+app/src/main/kotlin/com/openvm/ui/sheets/AccountManagementSheet.kt:Snackbar
+app/src/main/kotlin/com/openvm/ui/sheets/ContainerSettingsSheet.kt:Toast
+app/src/main/kotlin/com/openvm/ui/sheets/FeedbackAndSuggestionsSheet.kt:Toast
+app/src/main/kotlin/com/openvm/ui/sheets/NewContainerSheet.kt:Toast
+app/src/main/kotlin/com/openvm/ui/sheets/ScrcpySetupSheet.kt:Toast
+
+# ── t05_script_syntax (pattern = py_compile | bash_n) ───────────────────────
+# Vendored Python-2 tooling inside the upstream X.Org xserver tree under
+# display/src/main/cpp: it is third-party code, syntax-checked with its own
+# interpreter upstream. Not repo-owned, never executed by our build.
+display/src/main/cpp/xserver/config/fdi2iclass.py:py_compile
+
+# ── t06_no_placeholders (pattern = TODO | FIXME | XXX | staged-but-incomplete) ─
+# Vendored upstream X.Org code under app/src/main/cpp carries its own TODOs;
+# we do not edit that tree. (The mktemp template passwd.XXXXXX is not
+# flagged: the marker regexes are word-bounded.)
+app/src/main/cpp/xserver/hw/xquartz/pbproxy/app-main.m:TODO
