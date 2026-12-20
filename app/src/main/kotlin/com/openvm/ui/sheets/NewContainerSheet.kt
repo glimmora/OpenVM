@@ -1,7 +1,8 @@
 package com.openvm.ui.sheets
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -78,6 +80,9 @@ fun NewContainerSheet(
     var selectedGuiMode by remember {
         mutableStateOf(com.openvm.FeatureGates.defaultGuiMode(context))
     }
+    // In-dialog install error (max containers reached / no image published).
+    // UI policy: persistent dialog states, never Toasts / transient popups.
+    var installError by remember { mutableStateOf<String?>(null) }
 
     // Catalog-driven options for prebuilt install (what you published to GitHub)
     var catalogState by remember {
@@ -259,11 +264,7 @@ fun NewContainerSheet(
 
     val installContainer = {
         if (!showAdvancedWizard && !canInstall) {
-            Toast.makeText(
-                context,
-                "No published image for this selection. Try again later.",
-                Toast.LENGTH_LONG
-            ).show()
+            installError = "No published image for this selection. Try again later."
         } else {
             val customName = if (showAdvancedWizard) {
                 containerName.trim().takeIf { it.isNotEmpty() }
@@ -298,7 +299,8 @@ fun NewContainerSheet(
                 onContainerCreated(config)
                 onDismiss()
             } else {
-                Toast.makeText(context, "Maximum environments reached (20)", Toast.LENGTH_LONG).show()
+                installError =
+                    "Maximum environments reached (20). Delete an environment and try again."
             }
         }
     }
@@ -335,6 +337,33 @@ fun NewContainerSheet(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Default
                     )
+                }
+
+                installError?.let { message ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF2A1515))
+                            .border(BorderStroke(1.dp, Red), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Cannot create environment",
+                            color = Red,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Default
+                        )
+                        Text(
+                            text = message,
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Default,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
 
                 // Only show step dots when advanced multi-step wizard is active
@@ -471,6 +500,7 @@ fun NewContainerSheet(
                     Button(
                         onClick = {
                             view.performClickHaptic()
+                            installError = null
                             if (currentStep < maxStep) {
                                 currentStep += 1
                             } else {

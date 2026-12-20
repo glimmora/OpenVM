@@ -495,7 +495,8 @@ object ContainerImageCatalog {
     }
 
     fun preferredArchFromDevice(): String {
-        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        // Null-guard for JVM unit tests (mockable android.jar keeps the field null).
+        val abi = android.os.Build.SUPPORTED_ABIS?.firstOrNull().orEmpty()
         return when {
             abi.contains("arm64") || abi.contains("aarch64") -> "aarch64"
             abi.contains("x86_64") -> "x86_64"
