@@ -19,9 +19,14 @@ class StatsPoller(
     private val updateSessionNotificationCall: (String, Int) -> Unit,
     private val clearSessionNotificationCall: () -> Unit,
     private val updateAdapterActiveStateCall: () -> Unit,
-    private val runOnUiThreadCall: (Runnable) -> Unit
+    private val runOnUiThreadCall: (Runnable) -> Unit,
+    /** Poll interval in ms — injectable so unit tests can run fast cycles. */
+    private val pollIntervalMs: Long = 3000L
 ) {
-    private var statsThread: Thread? = null
+    // Volatile: stopStatsPoller() (any thread) and the poller thread itself both
+    // touch this; the stale-thread guard in the loop depends on seeing the
+    // latest assignment immediately.
+    @Volatile private var statsThread: Thread? = null
 
     @Volatile var isPollingStats = false
         private set
@@ -40,7 +45,12 @@ class StatsPoller(
             val storageCache = mutableMapOf<String, Int>()
             var lastStorageCheckTime = 0L
 
-            while (isPollingStats) {
+            // Stale-thread guard: stopStatsPoller() nulls/replaces statsThread, so
+            // an interrupted thread from a previous poller exits here even when
+            // isPollingStats is already true again for the new one — without this
+            // check a fast stop→start left TWO threads polling (double `du` probes
+            // and duplicate notification churn every cycle).
+            while (isPollingStats && Thread.currentThread() === statsThread) {
                 try {
                     val now = System.currentTimeMillis()
                     val forceAll = forceStorageRefresh
@@ -153,19 +163,20 @@ class StatsPoller(
                         updateAdapterActiveStateCall()
                     })
 
-                    Thread.sleep(3000)
+                    Thread.sleep(pollIntervalMs)
                 } catch (e: InterruptedException) {
-                    // Wake for immediate refresh — keep looping unless stop was requested.
-                    if (!isPollingStats) {
+                    // Wake for immediate refresh — keep looping unless stop was
+                    // requested or this thread was replaced by a newer poller.
+                    if (!isPollingStats || Thread.currentThread() !== statsThread) {
                         Log.d("StatsPoller", "Stats poller stopped")
                         break
                     }
                 } catch (e: Exception) {
                     Log.e("StatsPoller", "Stats poller error", e)
                     try {
-                        Thread.sleep(3000)
+                        Thread.sleep(pollIntervalMs)
                     } catch (_: InterruptedException) {
-                        if (!isPollingStats) break
+                        if (!isPollingStats || Thread.currentThread() !== statsThread) break
                     }
                 }
             }
