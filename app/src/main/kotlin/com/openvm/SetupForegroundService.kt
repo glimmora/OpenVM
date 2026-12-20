@@ -390,7 +390,9 @@ class SetupForegroundService : Service() {
                 }
                 BROADCAST_HANDLE_INPUT -> {
                     val value = intent.getStringExtra(EXTRA_INPUT_VALUE) ?: return
-                    Log.d(TAG, "Received input: $value")
+                    // Log the shape, never the value itself — user-typed input
+                    // (e.g. guest username) must not end up in logcat.
+                    Log.d(TAG, "Received input (${value.length} chars)")
                     clearPending()
                     bootstrap?.handleInput(value)
                     repostLastProgressNotification()

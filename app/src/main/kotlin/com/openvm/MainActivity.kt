@@ -501,7 +501,6 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
     }
     internal var isPillHidden: Boolean by bindState({ viewModel.isPillHidden }, { viewModel.isPillHidden = it })
     internal var menuExpanded: Boolean by bindState({ viewModel.menuExpanded }, { viewModel.menuExpanded = it })
-    internal var shownDexToast = false
 
     /** Last known DeX mode for connect/disconnect rehydrate. */
     internal var wasInDeXMode = false

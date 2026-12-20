@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.preference.PreferenceManager
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -43,12 +42,10 @@ internal fun MainActivity.showSoftKeyboardAndKeybar() {
         }
         imm.hideSoftInputFromWindow(mainRoot.windowToken, 0)
 
-        if (isDeXMode()) {
-            if (!shownDexToast) {
-                shownDexToast = true
-                Toast.makeText(this, "press esc twice to go to home tab", Toast.LENGTH_LONG).show()
-            }
-        } else {
+        // DeX: physical mouse + keyboard — no edge pill over the desktop.
+        // Double-ESC still returns to Home (MainActivityKeyDispatch), with
+        // per-press feedback from the LorieView wiring.
+        if (!isDeXMode()) {
             // Post so the decor view is attached after fullscreen/layout settles.
             window.decorView.post {
                 if (!isFinishing && !isDestroyed &&
