@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.app.Activity
-import android.graphics.Color
 import androidx.preference.PreferenceManager
 import android.util.Log
 import android.view.View
@@ -19,9 +18,13 @@ import com.openvm.ui.theme.TerminalFontOption
 object ThemeUiSupport {
 
     fun isColorLight(color: Int): Boolean {
-        val red = Color.red(color)
-        val green = Color.green(color)
-        val blue = Color.blue(color)
+        // Channel extraction by hand: android.graphics.Color must stay off
+        // Robolectric-exercised paths — SDK 37 Kotlin-ified it, and Kotlin call
+        // sites compile to a Color$Companion field access that the API-28
+        // sandbox (no Companion) fails with NoSuchFieldError.
+        val red = (color shr 16) and 0xFF
+        val green = (color shr 8) and 0xFF
+        val blue = color and 0xFF
         val hsl = FloatArray(3)
         androidx.core.graphics.ColorUtils.RGBToHSL(red, green, blue, hsl)
         return hsl[2] > 0.5f
@@ -65,9 +68,11 @@ object ThemeUiSupport {
                 // Match the terminal canvas (not the tab bar) so status bar doesn't look washed-out grey.
                 overrideTerminalBgArgb ?: terminalBackgroundArgb(activeTerminalTheme)
             } else if (isDark) {
-                Color.parseColor("#121213")
+                // Literal ARGB — was Color.parseColor("#121213"); see the
+                // android.graphics.Color note on isColorLight above.
+                0xFF121213.toInt()
             } else {
-                Color.parseColor("#F6F6F9")
+                0xFFF6F6F9.toInt()
             }
 
             val window = activity.window

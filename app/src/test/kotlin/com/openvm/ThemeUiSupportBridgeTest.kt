@@ -22,10 +22,13 @@ class ThemeUiSupportBridgeTest {
 
     @Test
     fun isColorLightDetectsLightAndDark() {
-        assertTrue(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#FFFFFF")))
-        assertTrue(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#F6F6F9")))
-        assertFalse(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#000000")))
-        assertFalse(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#0A0C0F")))
+        // Literal opaque ARGB ints (the values Color.parseColor produced).
+        // Unit tests must not reference android.graphics.Color — SDK 37 moved its
+        // members to Color$Companion, which the API-28 sandbox does not have.
+        assertTrue(ThemeUiSupport.isColorLight(0xFFFFFFFF.toInt())) // #FFFFFF
+        assertTrue(ThemeUiSupport.isColorLight(0xFFF6F6F9.toInt())) // #F6F6F9
+        assertFalse(ThemeUiSupport.isColorLight(0xFF000000.toInt())) // #000000
+        assertFalse(ThemeUiSupport.isColorLight(0xFF0A0C0F.toInt())) // #0A0C0F
     }
 
     @Test

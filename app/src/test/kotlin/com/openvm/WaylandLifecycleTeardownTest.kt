@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,7 +14,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 
 /**
@@ -25,8 +26,15 @@ import java.time.Duration
 @Config(sdk = [28])
 class WaylandLifecycleTeardownTest {
 
-    private fun activity(): WaylandActivity =
-        Robolectric.buildActivity(WaylandActivity::class.java).get()
+    private fun activity(): WaylandActivity {
+        val a = Robolectric.buildActivity(WaylandActivity::class.java).get()
+        // dispatchKeyEvent falls through to the Activity super, which dispatches
+        // into the window DecorView — Robolectric only installs one via
+        // setContentView, and the real onCreate cannot run here (NativeActivity
+        // loads libwayland_compositor.so, unavailable on the JVM).
+        a.setContentView(android.view.View(a))
+        return a
+    }
 
     // ── Overlay timer teardown ──────────────────────────────────────────────
 
@@ -187,6 +195,7 @@ class WaylandLifecycleTeardownTest {
         val a = activity()
         a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
         assertTrue(a.doubleEscPressedOnce)
-        assertEquals("Press ESC again to go back", ShadowToast.getTextOfLatestToast())
+        // The one-shot first-Esc hint is an AlertDialog (UI policy: no toasts).
+        assertNotNull("first Esc must show the hint dialog", ShadowDialog.getLatestDialog())
     }
 }

@@ -39,8 +39,15 @@ class WaylandInputTrackpadTest {
         }
     }
 
-    private fun activity(): RecordingWaylandActivity =
-        Robolectric.buildActivity(RecordingWaylandActivity::class.java).get()
+    private fun activity(): RecordingWaylandActivity {
+        val a = Robolectric.buildActivity(RecordingWaylandActivity::class.java).get()
+        // WaylandActivity.dispatch*Event always falls through to the Activity
+        // super, which dispatches into the window DecorView — Robolectric only
+        // installs one via setContentView, and the real onCreate cannot run here
+        // (NativeActivity loads libwayland_compositor.so, unavailable on the JVM).
+        a.setContentView(android.view.View(a))
+        return a
+    }
 
     private fun touch(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long): MotionEvent =
         MotionEvent.obtain(downTime, eventTime, action, x, y, 0)

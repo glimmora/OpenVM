@@ -24,7 +24,12 @@ class ThemeAccentColorsTest {
     fun everyAccentHexParses() {
         assertTrue("accent palette must not be empty", THEME_ACCENT_COLORS.isNotEmpty())
         THEME_ACCENT_COLORS.forEach { hex ->
-            val color = android.graphics.Color.parseColor(hex)
+            // android.graphics.Color is Kotlin-ified in SDK 37: parseColor now
+            // lives on Color$Companion, and that field access crashes Robolectric's
+            // API-28 sandbox (no Companion) with NoSuchFieldError. Parse by hand —
+            // #RRGGBB is opaque ARGB, exactly like Color.parseColor.
+            assertTrue("accent hex must be #RRGGBB", hex.length == 7 && hex.startsWith("#"))
+            val color = java.lang.Long.decode(hex).toInt() or 0xFF000000.toInt()
             assertTrue("accent $hex should have alpha", (color ushr 24) == 0xFF)
         }
     }
