@@ -397,7 +397,7 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
         return
     }
 
-    // Clean logout / session exit 0 — no crash toast or report.
+    // Clean logout / session exit 0 — no crash dialog or report.
     if (lastSessionExitCode == 0) {
         gracefullyExitCleanLogout()
         return

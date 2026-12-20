@@ -43,8 +43,8 @@ internal fun MainActivity.showSoftKeyboardAndKeybar() {
         imm.hideSoftInputFromWindow(mainRoot.windowToken, 0)
 
         if (isDeXMode()) {
-            if (!shownDexToast) {
-                shownDexToast = true
+            if (!shownDexHint) {
+                shownDexHint = true
                 if (!isFinishing && !isDestroyed) {
                     androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle("Samsung DeX")

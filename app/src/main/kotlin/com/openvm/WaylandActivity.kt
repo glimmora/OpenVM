@@ -113,7 +113,7 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
 
     internal var isPillHidden by mutableStateOf(true)
     internal var menuExpanded by mutableStateOf(false)
-    internal var shownDexToast = false
+    internal var shownDexHint = false
 
     /** One-time Esc-to-go-back hint dialog (UI policy: no toasts). */
     internal var shownEscHint = false
@@ -492,8 +492,8 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 showLoadingPopup()
             }
             if (isDeXMode()) {
-                if (!shownDexToast) {
-                    shownDexToast = true
+                if (!shownDexHint) {
+                    shownDexHint = true
                     if (!isFinishing && !isDestroyed) {
                         androidx.appcompat.app.AlertDialog.Builder(this)
                             .setTitle("Samsung DeX")
@@ -527,8 +527,8 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         setupFullscreen()
         if (isDeXMode()) {
-            if (!shownDexToast) {
-                shownDexToast = true
+            if (!shownDexHint) {
+                shownDexHint = true
                 if (!isFinishing && !isDestroyed) {
                     androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle("Samsung DeX")

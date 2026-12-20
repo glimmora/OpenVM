@@ -188,7 +188,7 @@ internal fun MainActivity.switchToHomeTab() {
 
 internal fun MainActivity.terminateSession(
     endReason: String = TelemetryManager.REASON_USER_STOP,
-    showToast: Boolean = true
+    showNotice: Boolean = true
 ) {
     Log.i("MainActivity", "terminateSession() requested reason=$endReason")
 
@@ -260,7 +260,7 @@ internal fun MainActivity.terminateSession(
         updateAdapterActiveState()
     }
 
-    if (showToast) {
+    if (showNotice) {
         if (!isFinishing && !isDestroyed) {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Session")
