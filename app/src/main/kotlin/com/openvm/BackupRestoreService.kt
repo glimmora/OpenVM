@@ -25,6 +25,9 @@ class BackupRestoreService : Service() {
         const val CHANNEL_BACKUP_RESTORE = "openvm_backup_restore"
         const val NOTIF_ID = 2001
 
+        /** Separate id so a busy notice never replaces the ongoing FGS progress notification. */
+        const val NOTIF_ID_BUSY = 2002
+
         const val ACTION_BACKUP_TO_URI = "com.openvm.action.BACKUP_TO_URI"
         const val ACTION_START_RESTORE = "com.openvm.action.START_RESTORE"
         const val ACTION_ABORT = "com.openvm.action.ABORT"
@@ -46,6 +49,53 @@ class BackupRestoreService : Service() {
 
         /** Buffer used to stream the staged archive into the SAF target. */
         const val EXPORT_BUFFER_BYTES = 64 * 1024
+
+        /** Large temp archives a killed process can leave behind in cache. */
+        internal val STALE_TEMP_PREFIXES = listOf(
+            "backup_stage_",
+            "restore_decrypted_",
+            "restore_stage_"
+        )
+
+        /** Files newer than this may belong to an operation starting right now. */
+        internal const val STALE_TEMP_MAX_AGE_MS = 30L * 60L * 1000L
+
+        /**
+         * Delete staged/decrypted archives a dead run left in [cacheDir] (partial
+         * GB-sized files nothing else owns). Age-gated so the hand-off files of an
+         * operation that is starting at this very moment always survive.
+         */
+        internal fun cleanupStaleOperationFiles(
+            cacheDir: File,
+            nowMs: Long = System.currentTimeMillis()
+        ): Int {
+            val files = try {
+                cacheDir.listFiles()
+            } catch (_: Exception) {
+                null
+            } ?: return 0
+            var removed = 0
+            for (f in files) {
+                if (!f.isFile) continue
+                if (STALE_TEMP_PREFIXES.none { f.name.startsWith(it) }) continue
+                if (nowMs - f.lastModified() < STALE_TEMP_MAX_AGE_MS) continue
+                try {
+                    if (f.delete()) removed++
+                } catch (_: Exception) {
+                }
+            }
+            return removed
+        }
+
+        /**
+         * True when the user asked for an encrypted export (a password token was
+         * attached) but the one-shot store no longer holds the password — e.g. the
+         * process died between storing it and starting the service. Continuing
+         * would silently write a PLAINTEXT archive under the .ovbk name the user
+         * picked, so the export must fail instead.
+         */
+        internal fun passwordLostAfterToken(token: String?, password: String?): Boolean =
+            !token.isNullOrBlank() && password == null
 
         /**
          * Starts a backup that streams the (optionally encrypted) archive
@@ -146,6 +196,17 @@ class BackupRestoreService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "WakeLock after FGS promote: ${e.message}")
         }
+        // Recovery sweep for runs the system killed mid-operation: staged backup
+        // tars, decrypted plaintexts and one-shot password files never die with
+        // the process on their own.
+        try {
+            cleanupStaleOperationFiles(cacheDir)
+        } catch (_: Exception) {
+        }
+        try {
+            BackupPasswordStore.clearStale(this)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -161,17 +222,21 @@ class BackupRestoreService : Service() {
             }
             ACTION_BACKUP_TO_URI -> {
                 if (isRunning) {
-                    sendToast("An operation is already in progress.")
+                    notifyOperationBusy()
                 } else {
                     val containerId = intent.getStringExtra(EXTRA_CONTAINER_ID) ?: ""
                     val name = intent.getStringExtra(EXTRA_BACKUP_NAME) ?: "backup"
                     val target = intent.getStringExtra(EXTRA_TARGET_URI)
-                    val password = BackupPasswordStore.take(
-                        this,
-                        intent.getStringExtra(EXTRA_BACKUP_PASSWORD_TOKEN)
-                    )
+                    val passwordToken = intent.getStringExtra(EXTRA_BACKUP_PASSWORD_TOKEN)
+                    val password = BackupPasswordStore.take(this, passwordToken)
                     if (target.isNullOrBlank()) {
                         completeOperation(false, "Export failed: no target file was picked.")
+                    } else if (passwordLostAfterToken(passwordToken, password)) {
+                        completeOperation(
+                            false,
+                            "Export failed: the encryption password could not be recovered. " +
+                                "Please start the export again."
+                        )
                     } else {
                         startBackupToUri(containerId, name, password, Uri.parse(target))
                     }
@@ -179,7 +244,7 @@ class BackupRestoreService : Service() {
             }
             ACTION_START_RESTORE -> {
                 if (isRunning) {
-                    sendToast("An operation is already in progress.")
+                    notifyOperationBusy()
                 } else {
                     val filePath = intent.getStringExtra(EXTRA_BACKUP_FILE_PATH) ?: ""
                     val originalName = intent.getStringExtra(EXTRA_ORIGINAL_NAME)
@@ -205,9 +270,31 @@ class BackupRestoreService : Service() {
         isRunning = false
     }
 
-    private fun sendToast(msg: String) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            android.widget.Toast.makeText(applicationContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+    /**
+     * Durable "already running" feedback. Not a Toast (project UI policy); uses
+     * its own notification id so the ongoing progress notification stays up.
+     */
+    private fun notifyOperationBusy() {
+        val message = "An operation is already in progress."
+        val notif = NotificationCompat.Builder(this, CHANNEL_BACKUP_RESTORE)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("OpenVM Backup & Restore")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setOngoing(false)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(mainActivityPendingIntent())
+            .build()
+        try {
+            val nm = NotificationManagerCompat.from(this)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                nm.areNotificationsEnabled()
+            ) {
+                nm.notify(NOTIF_ID_BUSY, notif)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to post busy notification", e)
         }
     }
 
@@ -455,6 +542,13 @@ class BackupRestoreService : Service() {
                     written = streamStagedToUri(staged, target, password)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Export to $target failed", t)
+                    // Never leave a half-written archive at the picked location —
+                    // a later import would trust a corrupt or truncated export.
+                    try {
+                        contentResolver.delete(target, null, null)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not remove failed export target: ${e.message}")
+                    }
                     completeOperation(false, "Failed to save the export: ${t.message}")
                     return@Thread
                 } finally {
@@ -610,9 +704,11 @@ class BackupRestoreService : Service() {
                         onLog = { logToMini(it) }
                     )
                 } catch (e: BackupCrypto.WrongPasswordException) {
+                    deleteRestoreSourceCopy(file)
                     completeOperation(false, "This backup is password-protected. Enter the password to restore.")
                     return@Thread
                 } catch (e: Exception) {
+                    deleteRestoreSourceCopy(file)
                     completeOperation(false, "Could not open backup: ${e.message}")
                     return@Thread
                 }
@@ -727,6 +823,17 @@ class BackupRestoreService : Service() {
                 } catch (e: Exception) {
                     extractError = e.message
                     Log.e(TAG, "Restore extract failed", e)
+                } finally {
+                    // The decrypted plaintext and the picker's cache copy can be
+                    // GB-sized — drop them as soon as extraction ran (either way)
+                    // instead of leaving them in cacheDir forever.
+                    deleteRestoreSourceCopy(file)
+                    if (archive.absolutePath != file.absolutePath) {
+                        try {
+                            archive.delete()
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
 
                 val isSuccess = if (extractError == null) {
@@ -808,6 +915,16 @@ class BackupRestoreService : Service() {
             }
         }
         serviceThread?.start()
+    }
+
+    /** Remove the picker's cache copy of the archive (never a user-owned file). */
+    private fun deleteRestoreSourceCopy(picked: File) {
+        try {
+            if (picked.parentFile?.absolutePath == cacheDir.absolutePath) {
+                picked.delete()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun abortOperation() {

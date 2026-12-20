@@ -46,6 +46,31 @@ object BackupPasswordStore {
         dir(context).listFiles()?.forEach { it.delete() }
     }
 
+    /**
+     * Remove one-shot password files older than [maxAgeMs] — e.g. a token that
+     * was stored but never consumed because the process died before the service
+     * could take it. Fresh files (an export being started right now) are never
+     * touched, so this is race-free against an in-flight hand-off.
+     */
+    fun clearStale(context: Context, maxAgeMs: Long = 10L * 60L * 1000L): Int {
+        val files = try {
+            dir(context).listFiles()
+        } catch (_: Exception) {
+            null
+        } ?: return 0
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        var removed = 0
+        for (f in files) {
+            if (f.isFile && f.lastModified() < cutoff) {
+                try {
+                    if (f.delete()) removed++
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return removed
+    }
+
     private fun dir(context: Context): File = File(context.noBackupFilesDir, DIR_NAME)
 
     private fun fileFor(dir: File, token: String): File {
