@@ -87,18 +87,37 @@ object GuestDns {
     }
 
     /** InetAddress → usable IP string (strip IPv6 zone like `fe80::1%wlan0`). */
-    private fun toIp(addr: InetAddress?): String? {
+    internal fun toIp(addr: InetAddress?): String? {
         val host = addr?.hostAddress ?: return null
         val ip = host.substringBefore('%')
-        return ip.takeIf { isUsableNameserver(it) }
+        return ip.takeIf { isUsableNameserver(ip) }
     }
 
-    /** Reject loopback / unspecified / empty nameservers. */
-    private fun isUsableNameserver(ip: String): Boolean {
+    /**
+     * Reject loopback / unspecified / empty / link-local nameservers.
+     *
+     * Link-local (fe80::/10) and site-local (fec0::/10) IPv6 resolvers carry an
+     * interface scope on Android (`fe80::1%wlan0`). [toIp] strips the zone for
+     * resolv.conf, but neither glibc nor musl can dial a scoped address without
+     * it — the entry would only add a guaranteed per-query timeout. Such
+     * addresses are dropped so [resolvers] falls through to the next usable
+     * server (or the static fallback) instead.
+     *
+     * IPv4 link-local (169.254.x.x) is intentionally KEPT: the guest shares the
+     * host network namespace, where those addresses are directly routable.
+     */
+    internal fun isUsableNameserver(ip: String): Boolean {
         val v = ip.trim()
         if (v.isEmpty()) return false
         if (v == "0.0.0.0" || v == "::" || v == "::1") return false
         if (v.startsWith("127.")) return false
+        val lower = v.lowercase()
+        if (lower.startsWith("fe8") || lower.startsWith("fe9") ||
+            lower.startsWith("fea") || lower.startsWith("feb")
+        ) return false // fe80::/10 link-local
+        if (lower.startsWith("fec") || lower.startsWith("fed") ||
+            lower.startsWith("fee") || lower.startsWith("fef")
+        ) return false // fec0::/10 site-local
         return true
     }
 }
