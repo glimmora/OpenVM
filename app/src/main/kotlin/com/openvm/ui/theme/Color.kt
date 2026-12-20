@@ -131,5 +131,7 @@ val SuccessGreen = Color(0xFF3FB950)
 /** Error state color (failed installs, diagnostics FAIL rows, retry dialogs). */
 val ErrorRed = Color(0xFFF85149)
 
-/** Default user-facing accent hex (account sheet fallback + theming). */
-const val DEFAULT_ACCENT_HEX = "#FFB454"
+/** Default user-facing accent hex (account sheet fallback + theming).
+ *  Aurora indigo — same brand default as SettingsScreen / GlobalSettingsSheet /
+ *  MainScreen fallbacks for the "openvm_accent" preference. */
+const val DEFAULT_ACCENT_HEX = "#7C6CFF"

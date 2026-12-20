@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ContainerConfig
@@ -44,6 +45,18 @@ import com.openvm.ui.theme.TrackColor
 private sealed class GridCell {
     data class Container(val config: ContainerConfig) : GridCell()
     data object Add : GridCell()
+}
+
+/**
+ * Adaptive column count for the environments grid (responsive big-screen
+ * layout). Pure function so the thresholds are unit-testable.
+ * ~280dp+ per card so stats/actions stay usable.
+ */
+internal fun containerGridColumns(maxWidth: Dp): Int = when {
+    maxWidth >= 1120.dp -> 4
+    maxWidth >= 840.dp -> 3
+    maxWidth >= 560.dp -> 2
+    else -> 1
 }
 
 /**
@@ -78,13 +91,7 @@ fun ContainerCardsGrid(
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // ~280dp+ per card so stats/actions stay usable.
-        val columns = when {
-            maxWidth >= 1120.dp -> 4
-            maxWidth >= 840.dp -> 3
-            maxWidth >= 560.dp -> 2
-            else -> 1
-        }
+        val columns = containerGridColumns(maxWidth)
         val gap = if (columns == 1) 24.dp else 12.dp
         val cells: List<GridCell> =
             containers.map { GridCell.Container(it) } + GridCell.Add

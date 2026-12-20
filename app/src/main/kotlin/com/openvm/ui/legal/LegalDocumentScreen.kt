@@ -144,7 +144,7 @@ fun LegalDocumentScreen(
     }
 }
 
-internal fun legalDocumentSpanned(kind: LegalDocuments.Kind): CharSequence {
+internal fun legalDocumentSpanned(kind: LegalDocuments.Kind): Spanned {
     val b = SpannableStringBuilder()
     val updated = "Last updated: ${LegalDocuments.LAST_UPDATED}"
     b.append(updated)
