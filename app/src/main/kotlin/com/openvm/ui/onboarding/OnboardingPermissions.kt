@@ -2,7 +2,6 @@ package com.openvm.ui.onboarding
 
 import android.Manifest
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -161,13 +160,14 @@ private fun PermissionExplainCard(
 /**
  * Drives the optional notification permission request for the onboarding
  * permissions page. Storage is not requested: backups import/export via SAF.
- * Call [requestRecommendedThen] from Agree and continue. Not now declines Terms
- * and stays on onboarding — it does not call [skipWithReminder].
+ * Call [requestRecommendedThen] from Agree and continue. Not now declines the
+ * Terms, finishes onboarding without creating a container (Home landing), and
+ * does not request any permission.
  *
  * @param onContinueAfterAllow called after the system dialog(s) when the user chose
  *   “Agree and continue” (typically finish onboarding + open create container).
  * @param onSkipFinished finish onboarding without creating a container
- *   (legacy skip helper; Not now no longer uses it).
+ *   (used by Not now).
  */
 @Composable
 fun rememberOnboardingPermissionActions(
@@ -219,14 +219,8 @@ fun rememberOnboardingPermissionActions(
         skipWithReminder = {
             preferCreateContainer = false
             refresh()
-            val notifOk = notificationGranted
-            if (!notifOk) {
+            if (!notificationGranted) {
                 view.performWarningShakeHaptic()
-                Toast.makeText(
-                    context,
-                    OnboardingPermissionCopy.NOTIF_SKIP_REMINDER,
-                    Toast.LENGTH_LONG
-                ).show()
             } else {
                 view.performClickHaptic()
             }

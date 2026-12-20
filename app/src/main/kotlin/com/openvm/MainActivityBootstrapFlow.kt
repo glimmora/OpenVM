@@ -3,7 +3,6 @@ package com.openvm
 import android.os.Build
 import android.util.Log
 import android.view.View
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -154,7 +153,6 @@ internal fun MainActivity.abortInstallation() {
             btnAddContainer.visibility = if (containerManager.canAddMore()) View.VISIBLE else View.GONE
 
             switchToHomeTab()
-            Toast.makeText(this, "Installation aborted & container cleaned up", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Log.e("MainActivity", "abortInstallation error", e)
         }
@@ -166,5 +164,9 @@ internal fun MainActivity.abortInstallation() {
  * Marks the container as "installing" so progress + View Logs use the setup log buffer.
  */
 internal fun MainActivity.handleStartDesktopDeConvert(containerId: String, targetDe: String) {
-    Toast.makeText(this, "DE conversion is not supported in open-source builds", Toast.LENGTH_SHORT).show()
+    androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle("Desktop conversion unavailable")
+        .setMessage("DE conversion is not supported in open-source builds.")
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
 }

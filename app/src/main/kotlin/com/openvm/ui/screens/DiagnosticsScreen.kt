@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,8 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,7 +77,11 @@ import java.util.Locale
 fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Task outcomes surface as dialogs; clipboard status is an inline UI state
+    // (project policy: no Snackbars/Toasts).
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    var copyStatus by remember { mutableStateOf<String?>(null) }
 
     // Same theme rule as MainScreen: prefs "openvm_theme" (light/dark/system).
     val appTheme = remember {
@@ -153,12 +154,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
             repairRunning = true
             val result = DiagnosticsCenter.repair(context, containerId)
             repairRunning = false
-            if (result.isSuccess) {
-                snackbarHostState.showSnackbar("Repair completed")
+            resultMessage = if (result.isSuccess) {
+                "Repair completed. Steps were written to the persisted log."
             } else {
-                snackbarHostState.showSnackbar(
-                    "Repair failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
-                )
+                "Repair failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
             }
             checkGeneration++ // refresh checks + log view after repair
         }
@@ -168,19 +167,17 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         if (uri == null) {
-            scope.launch { snackbarHostState.showSnackbar("Export canceled") }
+            // User canceled the SAF picker — nothing to report.
             return@rememberLauncherForActivityResult
         }
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 DiagnosticsCenter.exportSnapshot(context, containerId, uri)
             }
-            if (result.isSuccess) {
-                snackbarHostState.showSnackbar("Snapshot exported")
+            resultMessage = if (result.isSuccess) {
+                "Snapshot exported."
             } else {
-                snackbarHostState.showSnackbar(
-                    "Export failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
-                )
+                "Export failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
             }
         }
     }
@@ -321,7 +318,7 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    try {
+                                    copyStatus = try {
                                         val clipboard = context.getSystemService(
                                             Context.CLIPBOARD_SERVICE
                                         ) as ClipboardManager
@@ -331,13 +328,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                                                 displayLog.ifBlank { rawLogText }
                                             )
                                         )
-                                        Toast.makeText(
-                                            context, "Log copied to clipboard", Toast.LENGTH_SHORT
-                                        ).show()
+                                        "Log copied to clipboard"
                                     } catch (e: Exception) {
                                         Log.w("DiagnosticsScreen", "copy log failed: ${e.message}")
-                                        Toast.makeText(context, "Copy failed", Toast.LENGTH_SHORT)
-                                            .show()
+                                        "Copy failed: ${e.message ?: "clipboard unavailable"}"
                                     }
                                 },
                                 enabled = displayLog.isNotBlank() || rawLogText.isNotBlank(),
@@ -369,6 +363,14 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                                     modifier = Modifier.padding(start = 6.dp)
                                 )
                             }
+                        }
+                        if (copyStatus != null) {
+                            Text(
+                                text = copyStatus.orEmpty(),
+                                fontSize = 11.sp,
+                                color = textSecondary,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
                         }
                     }
 
@@ -407,10 +409,18 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                 }
             }
         }
+    }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
+    if (resultMessage != null) {
+        AlertDialog(
+            onDismissRequest = { resultMessage = null },
+            title = { Text("Diagnostics") },
+            text = { Text(resultMessage.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = { resultMessage = null }) {
+                    Text("OK")
+                }
+            }
         )
     }
 

@@ -3,7 +3,6 @@ package com.openvm.ui.onboarding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -433,7 +432,6 @@ fun LearnMoreScreen(
                                 tryCommands = if (topic.id == "commands") tryCommands else emptyList(),
                                 onCopy = { cmd ->
                                     copyClip(context, cmd)
-                                    Toast.makeText(context, "Copied — paste in Terminal", Toast.LENGTH_SHORT).show()
                                     completed = completed + "commands"
                                 }
                             )

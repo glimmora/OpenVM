@@ -7,7 +7,6 @@ import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowInsetsCompat
@@ -188,8 +187,7 @@ internal fun MainActivity.switchToHomeTab() {
 }
 
 internal fun MainActivity.terminateSession(
-    endReason: String = TelemetryManager.REASON_USER_STOP,
-    showToast: Boolean = true
+    endReason: String = TelemetryManager.REASON_USER_STOP
 ) {
     Log.i("MainActivity", "terminateSession() requested reason=$endReason")
 
@@ -259,10 +257,6 @@ internal fun MainActivity.terminateSession(
         viewModel.isGuiSessionActive = false
         viewModel.isShellSessionActive = false
         updateAdapterActiveState()
-    }
-
-    if (showToast) {
-        Toast.makeText(this, "Session Terminated", Toast.LENGTH_SHORT).show()
     }
 }
 

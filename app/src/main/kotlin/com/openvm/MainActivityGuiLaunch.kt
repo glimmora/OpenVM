@@ -258,7 +258,7 @@ internal fun MainActivity.confirmStopOtherSessionThen(
             destructive = true,
             onConfirm = {
                 viewModel.clearConfirm()
-                terminateSession(showToast = false)
+                terminateSession()
                 onConfirm()
             },
             onDismiss = { viewModel.clearConfirm() }

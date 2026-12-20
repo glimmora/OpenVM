@@ -81,8 +81,8 @@ private const val PROOT_EMULATION_NOTE =
  * (root + every uid >= 1000), and manages them through [GuestAccountManager]:
  * add / delete / password / set-default / switch mode. Every mutating action
  * execs inside the guest as (emulated) root through ProotRunner, so all run
- * on Dispatchers.IO with a busy guard; results surface via snackbar and the
- * config/list reload on success.
+ * on Dispatchers.IO with a busy guard; results surface via an inline banner and
+ * the config/list reload on success.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +93,9 @@ fun AccountManagementSheet(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    // Last action result shown as an inline banner (dialogs/UI states only —
+    // no Snackbars/Toasts per project policy).
+    var actionResult by remember { mutableStateOf<String?>(null) }
     val containerManager = remember { ContainerManager(context) }
 
     // Same theme rule as MainScreen: prefs "openvm_theme" (light/dark/system).
@@ -166,7 +168,7 @@ fun AccountManagementSheet(
         }
     }
 
-    /** Run one [GuestAccountManager] action on IO; snackbar the result; reload on success. */
+    /** Run one [GuestAccountManager] action on IO; show the result; reload on success. */
     fun runAction(block: suspend () -> GuestAccountManager.AccountResult) {
         if (busy) return
         busy = true
@@ -182,10 +184,7 @@ fun AccountManagementSheet(
                 append(result.message)
                 if (result.ok && result.degraded) append(" (partially succeeded)")
             }
-            try {
-                snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
-            } catch (_: Throwable) {
-            }
+            actionResult = message
             if (result.ok) reload()
         }
     }
@@ -228,6 +227,16 @@ fun AccountManagementSheet(
                     color = textSecondaryColor,
                     letterSpacing = 0.05.sp
                 )
+
+                actionResult?.let { message ->
+                    Text(
+                        text = message,
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        color = if (message.startsWith("✓")) accentColor else RedClose,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
 
                 if (loading) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -580,12 +589,6 @@ fun AccountManagementSheet(
                     Spacer(modifier = Modifier.height(14.dp))
                 }
             }
-
-            // Snackbars for action results (errors included).
-            SnackbarHost(
-                hostState = snackbar,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
     }
 

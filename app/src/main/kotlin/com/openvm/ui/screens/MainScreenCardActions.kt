@@ -1,7 +1,6 @@
 package com.openvm.ui.screens
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +30,8 @@ internal class CardActionHost(
 /**
  * Builds the [ContainerCardActionHandlers] provided to container cards via
  * [com.openvm.ui.components.LocalContainerCardActions]:
- * - Clone → ContainerManager.cloneContainer (I-06 contract) on IO, with a
- *   progress dialog + result toast.
+ * - Clone → ContainerManager.cloneContainer (I-06 contract) on IO, with the
+ *   shared clone progress / failure dialogs in MainScreen.
  * - Account → I-02 AccountManagementSheet via [MainViewModel.showAccountSheetForId].
  * - Diagnostics → I-07 DiagnosticsScreen via [MainViewModel.showDiagnosticsForId].
  * - Retry install → re-applies the preset and restarts the setup service
@@ -72,7 +71,7 @@ internal fun rememberCardActionHost(
     val handlers = remember(context, mainActivity, actions, viewModel, scope, cloneName) {
         ContainerCardActionHandlers(
             onClone = { container ->
-                cloneName.value = container.name
+                viewModel.beginClone(container.name)
                 val manager = ContainerManager(context)
                 scope.launch {
                     // I-06 contract: cloneContainer(id): Result<String>
@@ -83,22 +82,15 @@ internal fun rememberCardActionHost(
                             Result.failure(t)
                         }
                     }
-                    cloneName.value = null
                     result.fold(
                         onSuccess = { _ ->
+                            viewModel.endClone(null)
                             mainActivity?.refreshContainers()
-                            Toast.makeText(
-                                context,
-                                "Cloned “${container.name}”",
-                                Toast.LENGTH_SHORT
-                            ).show()
                         },
                         onFailure = { t ->
-                            Toast.makeText(
-                                context,
-                                "Clone failed: ${t.message ?: "unknown error"}",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            viewModel.endClone(
+                                t.message ?: "Could not clone this environment."
+                            )
                         }
                     )
                 }
