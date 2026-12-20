@@ -170,12 +170,15 @@ def cmd_add(args: argparse.Namespace) -> int:
     else:
         images.append(entry)
     # Keep a stable distro order: debian, ubuntu, fedora, kali, alpine, archlinux, then the rest.
+    # NOTE: unlisted distros must sort AFTER every named entry (default len(order),
+    # not a hardcoded number that collides with a named rank and interleaves
+    # "the rest" with e.g. alma/parrot/gentoo).
     order = {
         "debian": 0, "ubuntu": 1, "fedora": 2, "kali": 3, "alpine": 4, "archlinux": 5,
         "manjaro": 6, "opensuse-tumbleweed": 7, "rocky": 8, "alma": 9,
         "parrot": 10, "gentoo": 11,
     }
-    images.sort(key=lambda m: (order.get(str(m.get("distro", "")).lower(), 9),
+    images.sort(key=lambda m: (order.get(str(m.get("distro", "")).lower(), len(order)),
                                str(m.get("desktop", "")), str(m.get("version", ""))))
     data["updated_at"] = now_iso()
     data.setdefault("latest", "")
