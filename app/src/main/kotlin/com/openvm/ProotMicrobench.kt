@@ -338,9 +338,11 @@ object ProotMicrobench {
         script.setExecutable(true, false)
     }
 
-    private fun parseMetrics(text: String): Map<String, Double> {
+    // Key charset includes lowercase: the guest script emits PYTHON_SUM_100k_ms
+    // (the 'k' is part of the metric name), so [A-Z0-9_]+ alone would drop it.
+    internal fun parseMetrics(text: String): Map<String, Double> {
         val out = linkedMapOf<String, Double>()
-        val re = Regex("""^([A-Z0-9_]+)_ms=([0-9]+(?:\.[0-9]+)?)""")
+        val re = Regex("""^([A-Za-z0-9_]+)_ms=([0-9]+(?:\.[0-9]+)?)""")
         for (line in text.lineSequence()) {
             val m = re.find(line.trim()) ?: continue
             out[m.groupValues[1]] = m.groupValues[2].toDoubleOrNull() ?: continue
