@@ -54,19 +54,32 @@ private fun Bootstrap.manifestCacheFile(): File {
 
 private fun Bootstrap.saveManifestToCache(manifest: ContainerImageCatalog.Manifest) {
     try {
-        val arr = org.json.JSONArray()
-        manifest.images.forEach { arr.put(catalogImageToJson(it)) }
-        manifestCacheFile().writeText(
-            org.json.JSONObject().apply {
-                put("schema", manifest.schema)
-                put("images", arr)
-            }.toString()
-        )
+        manifestCacheFile().writeText(manifestCacheJson(manifest).toString())
         Log.d(TAG, "Manifest cached for offline use (${manifest.images.size} images)")
     } catch (e: Exception) {
         Log.w(TAG, "Manifest cache save failed: ${e.message}")
     }
 }
+
+/**
+ * Offline-cache snapshot for [manifest]. Must round-trip through
+ * [ContainerImageCatalog.parse] including the operator filters — a cache that
+ * drops `hidden_distros`/`hidden_combos` would silently re-offer hidden
+ * images whenever GitHub is unreachable.
+ */
+internal fun manifestCacheJson(manifest: ContainerImageCatalog.Manifest): org.json.JSONObject =
+    org.json.JSONObject().apply {
+        put("schema", manifest.schema)
+        put("images", org.json.JSONArray().apply {
+            manifest.images.forEach { put(catalogImageToJson(it)) }
+        })
+        if (manifest.hiddenDistros.isNotEmpty()) {
+            put("hidden_distros", org.json.JSONArray(manifest.hiddenDistros))
+        }
+        if (manifest.hiddenCombos.isNotEmpty()) {
+            put("hidden_combos", org.json.JSONArray(manifest.hiddenCombos))
+        }
+    }
 
 private fun Bootstrap.loadCachedManifest(): ContainerImageCatalog.Manifest? {
     return try {

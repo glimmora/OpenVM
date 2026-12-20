@@ -176,7 +176,6 @@ class SetupBroadcastHandler(
             }
             SetupForegroundService.BROADCAST_ERROR -> {
                 val error = intent.getStringExtra(SetupForegroundService.EXTRA_ERROR) ?: "Unknown error"
-                val deConvert = false
                 // Consume static completion so onResume hydration does not re-fire.
                 SetupForegroundService.clearLastComplete()
                 activity.runOnUiThread {
@@ -184,19 +183,9 @@ class SetupBroadcastHandler(
                     activity.installingContainerIdState = null
                     activity.isTaskInProgress = false
                     activity.containerAdapter.updateContainers(activity.containerManager.getContainers())
-                    if (deConvert) {
-                        // Keep container; log + toast (do not treat as wiped install failure).
-                        activity.logToMini("! $error")
-                        activity.switchToHomeTab()
-                        android.widget.Toast.makeText(
-                            activity,
-                            error.take(120),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        activity.switchToHomeTab()
-                        activity.viewModel.installFailedMessage = error
-                    }
+                    // Keep the container; surface the failure via the install-failed dialog.
+                    activity.switchToHomeTab()
+                    activity.viewModel.installFailedMessage = error
                 }
             }
         }

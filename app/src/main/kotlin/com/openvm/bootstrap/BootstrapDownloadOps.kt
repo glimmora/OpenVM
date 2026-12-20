@@ -188,6 +188,41 @@ internal class BootstrapDownloadOps(
         return contentRange.substring(slash + 1).trim().toLongOrNull() ?: -1L
     }
 
+    /** What to do with a leftover single-stream ".tmp" partial file. */
+    enum class TempResumeAction {
+        /** The ".tmp" already holds every expected byte — rename it to the target. */
+        FINALIZE_TMP,
+        /** The ".tmp" is a contiguous prefix — continue it with an HTTP Range request. */
+        RESUME_RANGE,
+        /** The ".tmp" is unusable — delete it and download from scratch. */
+        RESTART
+    }
+
+    /**
+     * Resume decision for an interrupted download's ".tmp" of [haveBytes] bytes,
+     * given the probed [contentLength] and whether the server honors byte ranges.
+     *
+     * A ".tmp" LONGER than [contentLength] is stale/corrupt (e.g. leftover bytes
+     * from a different asset): finalizing it would publish a broken archive that
+     * only the later sha256 gate catches, so it must be restarted instead.
+     */
+    fun tempResumeAction(
+        haveBytes: Long,
+        contentLength: Long,
+        rangesSupported: Boolean
+    ): TempResumeAction {
+        if (contentLength > 0) {
+            if (haveBytes == contentLength) return TempResumeAction.FINALIZE_TMP
+            if (haveBytes > contentLength) return TempResumeAction.RESTART
+            if (rangesSupported) return TempResumeAction.RESUME_RANGE
+        }
+        return TempResumeAction.RESTART
+    }
+
+    /** True when a finished stream delivered fewer bytes than the announced size. */
+    fun isShortDownload(resumeFrom: Long, totalRead: Long, totalSize: Long): Boolean =
+        totalSize > 0 && resumeFrom + totalRead < totalSize
+
     fun parallelThreadCount(contentLength: Long): Int {
         return when {
             contentLength >= 400L * 1024 * 1024 -> 8
@@ -213,8 +248,8 @@ internal class BootstrapDownloadOps(
         // resumed — those are deleted on failure instead.
         if (tempFile.exists() && tempFile.length() > 0) {
             val have = tempFile.length()
-            when {
-                contentLength > 0 && have >= contentLength -> {
+            when (tempResumeAction(have, contentLength, probe.rangesSupported)) {
+                TempResumeAction.FINALIZE_TMP -> {
                     Log.i(tag, "Download already complete in .tmp ($have bytes) — finalizing")
                     if (!tempFile.renameTo(outputFile)) {
                         throw Exception("Failed to rename temp download file to target")
@@ -227,15 +262,16 @@ internal class BootstrapDownloadOps(
                     )
                     return
                 }
-                contentLength > 0 && probe.rangesSupported -> {
+                TempResumeAction.RESUME_RANGE -> {
                     Log.i(tag, "Resuming interrupted download: $have/$contentLength bytes kept")
                     downloadFile(finalUrl, outputFile, callback)
                     return
                 }
-                else -> {
+                TempResumeAction.RESTART -> {
                     Log.w(
                         tag,
-                        "Cannot resume .tmp (ranges=${probe.rangesSupported} len=$contentLength) — restarting"
+                        "Cannot resume .tmp (have=$have len=$contentLength " +
+                            "ranges=${probe.rangesSupported}) — restarting"
                     )
                     tempFile.delete()
                 }
@@ -433,6 +469,16 @@ internal class BootstrapDownloadOps(
                             }
                         }
                         bufferedOut.flush()
+                        // Server closed the stream before Content-Length: without this
+                        // guard the truncated .tmp would be renamed onto the final path
+                        // and only fail later at the sha256 gate (legacy rootfs has none).
+                        // Keep the .tmp so the retry resumes from what we already have.
+                        if (isShortDownload(resumeFrom, totalRead, totalSize)) {
+                            throw Exception(
+                                "Incomplete download: got ${resumeFrom + totalRead} of " +
+                                    "$totalSize bytes — please retry."
+                            )
+                        }
                         // Final progress tick
                         if (totalSize > 0) {
                             callback?.onDownloadProgress(

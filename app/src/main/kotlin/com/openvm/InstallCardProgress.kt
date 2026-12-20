@@ -157,6 +157,7 @@ class InstallCardProgress {
                 fileName.startsWith("Complete") ||
                 fileName.startsWith("Resume") ||
                 fileName.startsWith("Catalog") ||
+                fileName.startsWith("DE Convert") ||
                 fileName.startsWith("Verifying") ||
                 fileName.startsWith("Image cached")
             ) {
