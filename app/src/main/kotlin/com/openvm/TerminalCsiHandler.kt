@@ -8,21 +8,21 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
     when (cmd) {
         'A' -> { // Cursor Up
             wrapPending = false
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, rows)
             cursorY = Math.max(topMargin, cursorY - count)
         }
         'B' -> { // Cursor Down
             wrapPending = false
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, rows)
             cursorY = Math.min(bottomMargin, cursorY + count)
         }
         'C' -> { // Cursor Forward
             wrapPending = false
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, cols)
             cursorX = Math.min(cols - 1, cursorX + count)
         }
         'D' -> { // Cursor Backward
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, cols)
             if (wrapPending && count > 0) {
                 // First step cancels wrap-pending (cursor already on last cell).
                 wrapPending = false
@@ -52,7 +52,7 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
                     clearRange(cursorY, cursorX, rows - 1, cols - 1)
                 }
                 1 -> { // Start of screen to cursor
-                    clearRange(0, 0, cursorY, cursorX)
+                    clearRange(0, 0, cursorY, Math.min(cursorX, cols - 1))
                 }
                 2 -> { // Clear entire screen
                     clearRange(0, 0, rows - 1, cols - 1)
@@ -72,15 +72,20 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
                 }
                 1 -> { // Start of line to cursor
                     line.markDirty()
-                    for (i in 0..cursorX) eraseCell(line, i)
+                    // Wrap-pending parks the cursor at cols; the erase range must
+                    // stay inside the row or eraseCell indexes out of bounds.
+                    val cx = Math.min(cursorX, cols - 1)
+                    for (i in 0..cx) eraseCell(line, i)
                 }
                 2 -> { // Clear entire line (BCE: current SGR)
                     line.clear(currentFgColor, currentBgColor)
                 }
             }
         }
-        'L' -> { // Insert line
+        'L' -> { // Insert line (only within the scroll region)
+            if (cursorY < topMargin || cursorY > bottomMargin) return
             val count = getCsiParam(parsed, 0, 1)
+                .coerceIn(0, bottomMargin - cursorY + 1)
             for (c in 0 until count) {
                 // Shift lines down within scroll region
                 for (i in bottomMargin downTo cursorY + 1) {
@@ -89,8 +94,10 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
                 activeLines[cursorY].clear(currentFgColor, currentBgColor)
             }
         }
-        'M' -> { // Delete line
+        'M' -> { // Delete line (only within the scroll region)
+            if (cursorY < topMargin || cursorY > bottomMargin) return
             val count = getCsiParam(parsed, 0, 1)
+                .coerceIn(0, bottomMargin - cursorY + 1)
             for (c in 0 until count) {
                 // Shift lines up within scroll region
                 for (i in cursorY until bottomMargin) {
@@ -130,22 +137,24 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
         }
         'E' -> { // Cursor Next Line
             wrapPending = false
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, rows)
             cursorX = 0
             cursorY = Math.min(bottomMargin, cursorY + count)
         }
         'F' -> { // Cursor Previous Line
             wrapPending = false
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, rows)
             cursorX = 0
             cursorY = Math.max(topMargin, cursorY - count)
         }
         'X' -> { // Erase Characters
-            val count = getCsiParam(parsed, 0, 1)
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, cols)
             val line = activeLines[cursorY]
-            val end = Math.min(cursorX + count, cols)
+            // Wrap-pending parks the cursor at cols; erasing starts at the last cell.
+            val start = Math.min(cursorX, cols - 1)
+            val end = Math.min(start + count, cols)
             line.markDirty()
-            for (i in cursorX until end) eraseCell(line, i)
+            for (i in start until end) eraseCell(line, i)
         }
         '@' -> { // Insert Characters
             val count = getCsiParam(parsed, 0, 1).coerceAtMost(cols - cursorX).coerceAtLeast(0)
@@ -167,12 +176,14 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
         'u' -> restoreCursor() // SCORC
         'S' -> { // Scroll Up
             val count = getCsiParam(parsed, 0, 1)
+                .coerceIn(0, bottomMargin - topMargin + 1)
             for (i in 0 until count) {
                 scrollUp(topMargin, bottomMargin)
             }
         }
         'T' -> { // Scroll Down
             val count = getCsiParam(parsed, 0, 1)
+                .coerceIn(0, bottomMargin - topMargin + 1)
             for (i in 0 until count) {
                 scrollDown(topMargin, bottomMargin)
             }
@@ -194,11 +205,37 @@ internal fun TerminalEmulator.handleCsiSequence(cmd: Char, params: String) {
                 onResponse?.invoke("\u001B[?62;22;2c")
             }
         }
-        'r' -> { // Set Scroll Margins
+        'r' -> { // Set Scroll Margins (DECSTBM) — region needs ≥ 2 lines; cursor homes after
             val top = getCsiParam(parsed, 0, 1)
             val bottom = getCsiParam(parsed, 1, rows)
-            topMargin = (top - 1).coerceIn(0, rows - 1)
-            bottomMargin = (bottom - 1).coerceIn(topMargin, rows - 1)
+            if (bottom - top >= 1) {
+                topMargin = (top - 1).coerceIn(0, rows - 1)
+                bottomMargin = (bottom - 1).coerceIn(topMargin, rows - 1)
+            } else {
+                topMargin = 0
+                bottomMargin = rows - 1
+            }
+            cursorX = 0
+            cursorY = if (originMode) topMargin else 0
+            wrapPending = false
+        }
+        'g' -> { // Tab Clear (TBC): 0/empty = at cursor, 3 = all stops
+            when (parsed.getOrNull(0) ?: 0) {
+                0 -> if (cols > 0) {
+                    tabStops[cursorX.coerceIn(0, cols - 1)] = false
+                }
+                3 -> tabStops.fill(false)
+            }
+        }
+        'I' -> { // Cursor Horizontal Tabulation (CHT)
+            wrapPending = false
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, cols)
+            repeat(count) { cursorX = nextTabStop(cursorX) }
+        }
+        'Z' -> { // Cursor Backward Tabulation (CBT)
+            wrapPending = false
+            val count = getCsiParam(parsed, 0, 1).coerceIn(0, cols)
+            repeat(count) { cursorX = prevTabStop(cursorX) }
         }
         'm' -> { // Graphics Renditions (colors)
             handleGraphicsRendition(parsed)

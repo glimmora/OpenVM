@@ -97,3 +97,31 @@ internal fun TerminalEmulator.handleAnsiModeReset(modesParam: String) {
         }
     }
 }
+
+/**
+ * RIS (ESC c) mode half — select the primary buffer, restore full margins, and
+ * reset every DEC/ANSI mode flag. Cursor position, SGR, tabs and titles are
+ * handled by [TerminalEmulator.resetTerminal].
+ */
+internal fun TerminalEmulator.resetModesForRis() {
+    isAlternateBuffer = false
+    activeLines = primaryLines
+    topMargin = 0
+    bottomMargin = rows - 1
+    autowrap = true
+    originMode = false
+    insertMode = false
+    isCursorVisible = true
+    applicationCursorKeys = false
+    applicationKeypad = false
+    reverseVideo = false
+    bracketedPaste = false
+    val wasMouseEnabled = isMouseReportingEnabled
+    mouseNormalMode = false
+    mouseButtonEventMode = false
+    mouseAnyEventMode = false
+    mouseSgrMode = false
+    mouseUrxvtMode = false
+    alternateScrollMode = false
+    if (wasMouseEnabled) onMouseModeChanged?.invoke(false)
+}

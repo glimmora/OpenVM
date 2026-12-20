@@ -56,10 +56,30 @@ internal fun TerminalEmulator.clearRange(sy: Int, sx: Int, ey: Int, ex: Int) {
 internal fun TerminalEmulator.parseCsiParams(params: String): List<Int> {
     val cleaned = if (params.startsWith("?")) params.substring(1) else params
     if (cleaned.isEmpty()) return emptyList()
-    return cleaned.split(";").map { it.toIntOrNull() ?: 0 }
+    // Parameters are semicolon-separated; ':' sub-parameters (SGR 38:2:R:G:B /
+    // 38:5:N) are flattened into their own entries so extended colors work in
+    // both spellings, and segments may carry trailing intermediate bytes
+    // (DECSCUSR "CSI Ps SP q") which are trimmed away.
+    return cleaned.split(';', ':').map { segment ->
+        segment.trim().toIntOrNull() ?: 0
+    }
 }
 
 internal fun TerminalEmulator.getCsiParam(parsed: List<Int>, index: Int, default: Int): Int {
     val v = parsed.getOrNull(index) ?: default
     return if (v == 0) default else v
+}
+
+/** Next tab stop strictly after [from], or the right margin when none remain. */
+internal fun TerminalEmulator.nextTabStop(from: Int): Int {
+    var x = from + 1
+    while (x < cols && !tabStops[x]) x++
+    return if (x < cols) x else (cols - 1).coerceAtLeast(0)
+}
+
+/** Previous tab stop strictly before [from], or column 0 when none remain. */
+internal fun TerminalEmulator.prevTabStop(from: Int): Int {
+    var x = from - 1
+    while (x > 0 && !tabStops[x]) x--
+    return x.coerceAtLeast(0)
 }
