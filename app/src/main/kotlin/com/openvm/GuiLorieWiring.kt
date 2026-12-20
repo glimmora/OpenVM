@@ -9,7 +9,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import com.openvm.x11.LorieView
 import com.openvm.x11.input.InputStub
 
@@ -34,7 +33,6 @@ object GuiLorieWiring {
     }
 
     fun wireHoverScrollAndKeys(
-        context: Context,
         lorieView: LorieView,
         guiScaleX: () -> Float,
         guiScaleY: () -> Float,
@@ -77,7 +75,8 @@ object GuiLorieWiring {
                     return@setOnKeyListener true
                 }
                 doubleEscPressedOnce = true
-                Toast.makeText(context, "Press ESC again to go back", Toast.LENGTH_SHORT).show()
+                // No transient popup (UI policy): the double-ESC tip lives in the
+                // GUI first-run coach overlay instead.
                 Handler(Looper.getMainLooper()).postDelayed({
                     doubleEscPressedOnce = false
                 }, 2000)
@@ -93,15 +92,47 @@ object GuiLorieWiring {
         onScaleChanged: (Float, Float) -> Unit
     ) {
         lorieView.setCallback { surfaceWidth, surfaceHeight, screenWidth, screenHeight ->
-            val scaleX = screenWidth.toFloat() / surfaceWidth.toFloat()
-            val scaleY = screenHeight.toFloat() / surfaceHeight.toFloat()
-            onScaleChanged(scaleX, scaleY)
-            Log.d(
-                "X11Interaction",
-                "Scale updated: $scaleX x $scaleY (Surface: ${surfaceWidth}x${surfaceHeight}, X11: ${screenWidth}x${screenHeight})"
-            )
-            LorieView.sendWindowChange(screenWidth, screenHeight, 120, "builtin")
+            val scale = surfaceScaleOrNull(surfaceWidth, surfaceHeight, screenWidth, screenHeight)
+            if (scale != null) {
+                val (scaleX, scaleY) = scale
+                onScaleChanged(scaleX, scaleY)
+                Log.d(
+                    "X11Interaction",
+                    "Scale updated: $scaleX x $scaleY (Surface: ${surfaceWidth}x${surfaceHeight}, X11: ${screenWidth}x${screenHeight})"
+                )
+                LorieView.sendWindowChange(screenWidth, screenHeight, 120, "builtin")
+            } else {
+                // Zero-dimension bounds (LorieView reports 0x0 on surface destroy
+                // and before first measure): 0/0 would poison the input scale with
+                // NaN/Infinity and every touch coordinate would become NaN. Keep
+                // the last valid scale instead.
+                Log.d(
+                    "X11Interaction",
+                    "Ignoring zero-dimension surface callback " +
+                        "(Surface: ${surfaceWidth}x${surfaceHeight}, X11: ${screenWidth}x${screenHeight})"
+                )
+            }
         }
+    }
+
+    /**
+     * Surface→X11 coordinate scale, or null when any dimension is not positive
+     * (surface destroy / pre-measure callbacks). Pure so JVM tests cover the
+     * division-by-zero edge without a native LorieView.
+     */
+    fun surfaceScaleOrNull(
+        surfaceWidth: Int,
+        surfaceHeight: Int,
+        screenWidth: Int,
+        screenHeight: Int
+    ): Pair<Float, Float>? {
+        if (surfaceWidth <= 0 || surfaceHeight <= 0 || screenWidth <= 0 || screenHeight <= 0) {
+            return null
+        }
+        return Pair(
+            screenWidth.toFloat() / surfaceWidth.toFloat(),
+            screenHeight.toFloat() / surfaceHeight.toFloat()
+        )
     }
 
     fun hideKeyboardAndKeybar(context: Context, mainRoot: View, guiKeyBar: View) {

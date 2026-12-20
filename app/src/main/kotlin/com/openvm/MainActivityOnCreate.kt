@@ -121,7 +121,6 @@ internal fun MainActivity.performOnCreateSetup() {
 
         GuiLorieWiring.wireTouchAndPointer(lorieView, guiInputHandler)
         GuiLorieWiring.wireHoverScrollAndKeys(
-            context = this,
             lorieView = lorieView,
             guiScaleX = { guiScaleX },
             guiScaleY = { guiScaleY },
