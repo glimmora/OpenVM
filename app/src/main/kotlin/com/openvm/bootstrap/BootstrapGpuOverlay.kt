@@ -1,6 +1,7 @@
 package com.openvm.bootstrap
 
 import android.util.Log
+import com.openvm.util.TarPathSafety
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -20,6 +21,17 @@ private const val TURNIP_BASE =
 
 /** Real mesa tarballs are tens of MB; smaller cache files are treated as corrupt. */
 private const val MIN_MESA_ARCHIVE_BYTES = 5_000_000L
+
+/**
+ * Overlay needs the two tarballs (~60MB cached) plus their extracted copies
+ * inside the rootfs; refuse to start when userdata is nearly full instead of
+ * trashing other containers mid-download/extract.
+ */
+internal const val MIN_OVERLAY_FREE_BYTES = 300_000_000L
+
+/** [usableBytes] <= 0 means "unknown" ([File.usableSpace] contract) — allow. */
+internal fun hasSpaceForGpuOverlay(usableBytes: Long): Boolean =
+    usableBytes <= 0L || usableBytes >= MIN_OVERLAY_FREE_BYTES
 
 /**
  * Guest path used as the *only* LIBGL_DRIVERS_PATH for Freedreno mode.
@@ -209,16 +221,28 @@ fun prepareFreedrenoDriJail(rootfs: File, onLog: (String) -> Unit = {}): Boolean
         }
         val link = File(jail, "kgsl_dri.so")
         link.delete()
-        val ok = try {
-            ProcessBuilder("ln", "-sfn", guestTarget, link.absolutePath)
+        var ok = false
+        try {
+            val ln = ProcessBuilder("ln", "-sfn", guestTarget, link.absolutePath)
                 .redirectErrorStream(true)
                 .start()
-                .waitFor(5, TimeUnit.SECONDS)
-            link.exists() || FilesIsSymlink(link)
+            val exited = ln.waitFor(5, TimeUnit.SECONDS)
+            if (!exited) ln.destroyForcibly()
+            // waitFor alone is not success: ln may exit non-zero (symlink denied).
+            ok = exited && ln.exitValue() == 0 && (link.exists() || FilesIsSymlink(link))
         } catch (_: Exception) {
-            // Fallback: copy (larger but works if ln blocked)
-            kgsl.copyTo(link, overwrite = true)
-            link.isFile
+            ok = false
+        }
+        if (!ok) {
+            // Fallback: copy (larger but works if ln is missing or symlink creation
+            // is denied).
+            try {
+                link.delete()
+                kgsl.copyTo(link, overwrite = true)
+                ok = link.isFile
+            } catch (_: Exception) {
+                ok = false
+            }
         }
         // Soft-GL fallback modules so a stale jail-only LIBGL_DRIVERS_PATH still finds swrast
         // (Alpine: MESA-LOADER failed to open swrast under openvm-dri).
@@ -383,6 +407,13 @@ private fun installDebianStyleMesa(
     val mesaPkg = "mesa-for-android-container_${MESA_VERSION}_${pkgFamily}_arm64.tar.gz"
     val turnipPkg = "turnip_${MESA_VERSION}_${pkgFamily}_arm64.tar.gz"
     val cache = File(rootfs, "var/cache/openvm").apply { mkdirs() }
+    if (!hasSpaceForGpuOverlay(cache.usableSpace)) {
+        throw Exception(
+            "GPU: not enough free space for the Mesa overlay " +
+                "(~${MIN_OVERLAY_FREE_BYTES / 1_000_000}MB needed, " +
+                "${cache.usableSpace / 1_000_000}MB free) — staying on software GL"
+        )
+    }
     val mesaFile = File(cache, mesaPkg)
     val turnipFile = File(cache, turnipPkg)
     if (forceRedownload) {
@@ -462,10 +493,11 @@ private fun downloadUrl(
     }
 }
 
-private fun extractTarGz(archive: File, rootfs: File, onLog: (String) -> Unit) {
+internal fun extractTarGz(archive: File, rootfs: File, onLog: (String) -> Unit) {
     if (!archive.isFile || archive.length() < 1000L) {
         throw Exception("missing archive ${archive.name}")
     }
+    assertOverlayMembersSafe(archive)
     onLog("GPU: extracting ${archive.name}…")
     val pb = ProcessBuilder(
         "tar", "-xzf", archive.absolutePath, "-C", rootfs.absolutePath
@@ -480,5 +512,44 @@ private fun extractTarGz(archive: File, rootfs: File, onLog: (String) -> Unit) {
     }
     if (p.exitValue() != 0) {
         throw Exception("tar failed (${p.exitValue()}): ${out.take(200)}")
+    }
+}
+
+/**
+ * Zip-slip guard: the Mesa/Turnip overlay tarballs are downloaded over the
+ * network (lfdevs GitHub releases), so every listed member must stay inside
+ * the container rootfs before the archive is handed to the external tar
+ * binary — same policy as user restore archives
+ * (see ContainerRestoreEngine.assertArchiveMembersSafe). Warnings printed by
+ * tar itself ("tar: …") are tolerated.
+ */
+internal fun assertOverlayMembersSafe(archive: File) {
+    val pb = ProcessBuilder("tar", "-tzf", archive.absolutePath)
+    pb.redirectErrorStream(true)
+    val p = try {
+        pb.start()
+    } catch (e: Exception) {
+        throw Exception("cannot list ${archive.name}: ${e.message}")
+    }
+    try {
+        p.inputStream.bufferedReader().use { reader ->
+            var line: String?
+            while (reader.readLine().also { line = it } != null) {
+                val l = line ?: continue
+                val bad = TarPathSafety.unsafeTarListReason(l)
+                if (bad != null) {
+                    throw Exception(
+                        "unsafe member in ${archive.name} — overlay not extracted: " +
+                            bad.take(160)
+                    )
+                }
+            }
+        }
+        val code = p.waitFor()
+        if (code != 0 && code != 1) {
+            throw Exception("cannot list ${archive.name} (tar exit $code)")
+        }
+    } finally {
+        p.destroy()
     }
 }

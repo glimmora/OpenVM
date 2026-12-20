@@ -35,7 +35,12 @@ object HostPulseAudioServer {
     private val starting = AtomicBoolean(false)
     private val lastError = AtomicReference<String?>(null)
 
-    fun isReady(): Boolean = ready.get() && tcpConnectable()
+    fun isReady(): Boolean {
+        // Our daemon must be alive — a foreign process squatting on the loopback
+        // port (our daemon crashed) must not be reported as ready.
+        val p = processRef.get() ?: return false
+        return ready.get() && p.isAlive && tcpConnectable()
+    }
 
     fun lastError(): String? = lastError.get()
 
@@ -165,14 +170,7 @@ object HostPulseAudioServer {
         }
 
         val defaultPa = File(configDir, "default.pa")
-        defaultPa.writeText(
-            """
-            # OpenVM host PulseAudio — proot guest audio (native TCP, AAudio)
-            .fail
-            load-module module-native-protocol-tcp port=$TCP_PORT listen=$TCP_HOST auth-anonymous=1 auth-ip-acl=127.0.0.1
-            load-module module-aaudio-sink
-            """.trimIndent() + "\n"
-        )
+        defaultPa.writeText(defaultPaConfig())
         File(configDir, "client.conf").writeText("autospawn = no\ndaemon-binary = ${binary.absolutePath}\n")
         File(configDir, "daemon.conf").writeText(
             """
@@ -281,6 +279,19 @@ object HostPulseAudioServer {
             false
         }
     }
+
+    /**
+     * Daemon config — SECURITY INVARIANT: the native protocol socket binds
+     * **127.0.0.1 only** (never 0.0.0.0) and anonymous auth is restricted to
+     * the loopback ACL. Pinned by HostPulseAudioServerConfigTest.
+     */
+    internal fun defaultPaConfig(): String =
+        """
+        # OpenVM host PulseAudio — proot guest audio (native TCP, AAudio)
+        .fail
+        load-module module-native-protocol-tcp port=$TCP_PORT listen=$TCP_HOST auth-anonymous=1 auth-ip-acl=127.0.0.1
+        load-module module-aaudio-sink
+        """.trimIndent() + "\n"
 
     private fun extractAsset(context: Context, assetName: String, dest: File) {
         dest.parentFile?.mkdirs()
