@@ -509,6 +509,9 @@ class ContainerManager(private val context: Context) {
                         is Long -> editor.putLong(key, value)
                         is Float -> editor.putFloat(key, value)
                         is Boolean -> editor.putBoolean(key, value)
+                        is Set<*> ->
+                            @Suppress("UNCHECKED_CAST")
+                            (value as? Set<String>)?.let { editor.putStringSet(key, it) }
                     }
                 }
                 editor.commit()
@@ -839,6 +842,14 @@ class ContainerManager(private val context: Context) {
             return null
         }
 
+        // Register first, copy settings second: when addContainer refuses (the
+        // container limit raced between the canAddMore() check above and here)
+        // no orphaned settings prefs survive for the unregistered clone id.
+        if (!addContainer(clone)) {
+            safeDeleteRecursively(File(getContainerBasePath(clone.id)))
+            return null
+        }
+
         // Copy per-container settings (display name, GPU driver, resolution, …)
         val sourcePrefs = context.getSharedPreferences("container_${source.id}_settings", Context.MODE_PRIVATE)
         val clonePrefs = context.getSharedPreferences("container_${clone.id}_settings", Context.MODE_PRIVATE)
@@ -861,10 +872,6 @@ class ContainerManager(private val context: Context) {
             editor.commit()
         }
 
-        if (!addContainer(clone)) {
-            safeDeleteRecursively(File(getContainerBasePath(clone.id)))
-            return null
-        }
         return clone
     }
 
