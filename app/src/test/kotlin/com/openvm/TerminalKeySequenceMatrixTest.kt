@@ -138,7 +138,9 @@ class TerminalKeySequenceMatrixTest {
     fun wrapPasteNormalizesNewlinesAndOptionallyBrackets() {
         assertEquals("a\rb\rc", TerminalKeyHandler.wrapPaste("a\r\nb\nc", false))
         assertEquals("\u001B[200~a\rb\u001B[201~", TerminalKeyHandler.wrapPaste("a\r\nb", true))
-        assertEquals("", TerminalKeyHandler.wrapPaste("", true))
+        // Brackets are unconditional for a bracketed paste; callers skip empty
+        // clipboards before calling (TerminalClipboard.pastePayload).
+        assertEquals("\u001B[200~\u001B[201~", TerminalKeyHandler.wrapPaste("", true))
         assertEquals("", TerminalKeyHandler.wrapPaste("", false))
     }
 }

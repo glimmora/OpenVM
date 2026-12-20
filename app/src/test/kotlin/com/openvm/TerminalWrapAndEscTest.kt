@@ -25,7 +25,7 @@ class TerminalWrapAndEscTest {
         assertEquals(10, e.cursorX)
         e.write("X")
         assertFalse(e.wrapPending)
-        assertEquals(0, e.cursorX)
+        assertEquals(1, e.cursorX) // cursor sits right after the wrapped glyph
         assertEquals(1, e.cursorY)
         assertEquals("X", line(e, 1))
     }
