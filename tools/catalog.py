@@ -89,6 +89,11 @@ def save_manifest(path: str, data: dict) -> None:
 def image_errors(image: dict, index: int) -> list:
     where = f"images[{index}]"
     errors = []
+    # Every schema key must be present (notes may be EMPTY — catalog.py add
+    # defaults it to "" — but the key itself is part of the documented schema).
+    for key in IMAGE_KEYS:
+        if key not in image:
+            errors.append(f"{where}: missing '{key}'")
     for key in ("id", "url", "sha256", "filename", "distro", "desktop"):
         if not str(image.get(key, "")).strip():
             errors.append(f"{where}: missing '{key}'")
@@ -109,7 +114,9 @@ def image_errors(image: dict, index: int) -> list:
     if not re.match(r"^\d+\.\d+\.\d+$", version):
         errors.append(f"{where}: version must look like 1.0.0, got {version!r}")
     tag = str(image.get("tag", ""))
-    if tag and tag != f"v{version}":
+    # Unconditional: an EMPTY tag must fail too (it would 404 at download
+    # time) — the old `if tag and ...` guard silently blessed a missing tag.
+    if tag != f"v{version}":
         errors.append(f"{where}: tag '{tag}' should be 'v{version}'")
     distro = str(image.get("distro", "")).strip().lower()
     if distro and distro not in ALLOWED_DISTROS:

@@ -54,7 +54,11 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 REDIRECT_CODES = {301, 302, 303, 307, 308}
-MIN_SIZE_BYTES = 1_000_000
+# Same 11 keys as tools/catalog.py IMAGE_KEYS — every one must be present.
+REQUIRED_KEYS = (
+    "id", "version", "tag", "filename", "url", "sha256",
+    "size_bytes", "arch", "distro", "desktop", "notes",
+)
 
 
 class RateLimited(Exception):
@@ -96,6 +100,9 @@ def structural_report(manifest: dict) -> tuple[list[str], list[str]]:
             errs.append(f"entry is {type(image).__name__}, not an object")
             iid = f"images[{index}]"
         else:
+            for key in REQUIRED_KEYS:
+                if key not in image:
+                    errs.append(f"missing required key {key!r}")
             if not SLUG_RE.match(iid):
                 errs.append(f"id {iid!r} is not a lowercase slug")
             elif iid in seen_ids:
@@ -132,12 +139,15 @@ def structural_report(manifest: dict) -> tuple[list[str], list[str]]:
             size = image.get("size_bytes")
             if not isinstance(size, int) or isinstance(size, bool):
                 errs.append(f"size_bytes {size!r} is not an integer")
-            elif size <= MIN_SIZE_BYTES:
-                errs.append(f"size_bytes {size} <= {MIN_SIZE_BYTES}")
+            elif size <= 0:
+                errs.append(f"size_bytes {size} is not > 0")
 
             if image.get("arch") != "aarch64":
                 errs.append(f"arch {image.get('arch')!r} != 'aarch64'")
-            for key in ("distro", "desktop", "notes"):
+            # distro/desktop are functional fields and must be non-empty;
+            # notes may legitimately be empty (tools/catalog.py --notes
+            # defaults to "") — only its presence is required (checked above).
+            for key in ("distro", "desktop"):
                 if not str(image.get(key, "")).strip():
                     errs.append(f"{key} is empty")
 
@@ -220,7 +230,16 @@ def liveness_check(images: list, timeout: float, sleep_s: float):
             lines.append(f"FAIL {iid}: HTTP 200 but no Content-Length in the redirect chain")
             failures.append(iid)
         else:
-            actual = int(lengths[-1])  # LAST Content-Length across all hops
+            try:
+                actual = int(lengths[-1])  # LAST Content-Length across all hops
+            except ValueError:
+                lines.append(
+                    f"FAIL {iid}: malformed Content-Length {lengths[-1]!r} "
+                    "in the redirect chain"
+                )
+                failures.append(iid)
+                time.sleep(sleep_s)
+                continue
             expected = image["size_bytes"]
             if actual != expected:
                 lines.append(
@@ -381,6 +400,21 @@ def cross_check(images: list, releases: list):
 # Step 4 — sha256 spot proof (download the N smallest images)
 # ---------------------------------------------------------------------------
 
+def spot_select(images: list, count: int):
+    """The `count` smallest STRUCTURALLY-USABLE images (never crashes on a
+    broken entry: a missing/non-int size_bytes just excludes it — its
+    structural FAIL is already reported by Step 1)."""
+    candidates = [
+        img for img in images
+        if isinstance(img, dict)
+        and isinstance(img.get("size_bytes"), int)
+        and not isinstance(img.get("size_bytes"), bool)
+        and img["size_bytes"] > 0
+        and all(str(img.get(k, "")).strip() for k in ("id", "filename", "url", "sha256"))
+    ]
+    return sorted(candidates, key=lambda img: img["size_bytes"])[:count]
+
+
 def spot_check(images: list, count: int, timeout: float):
     """Fully download the `count` smallest images and compare sha256.
 
@@ -388,7 +422,7 @@ def spot_check(images: list, count: int, timeout: float):
     """
     lines: list[str] = []
     failures: list[str] = []
-    smallest = sorted(images, key=lambda img: img["size_bytes"])[:count]
+    smallest = spot_select(images, count)
     if not smallest:
         return lines, failures
     with tempfile.TemporaryDirectory(prefix="openvm-verify-") as tmp:
@@ -538,10 +572,19 @@ def main() -> int:
     except NetworkError as err:
         print(f"note: release cross-check skipped — network problem: {err}")
         incomplete = True
+    except urllib.error.HTTPError as err:
+        # e.g. a 403 secondary rate limit (X-RateLimit-Remaining != 0) or a 5xx
+        # — an API-side problem, not a verdict about the catalog.
+        print(f"note: release cross-check skipped — api.github.com HTTP {err.code}: {err.reason}")
+        incomplete = True
+    except (json.JSONDecodeError, urllib.error.URLError, OSError, ValueError) as err:
+        print(f"note: release cross-check skipped — unusable API response: "
+              f"{type(err).__name__}: {err}")
+        incomplete = True
 
     # Step 4: sha256 spot proof
     if args.spot_check > 0:
-        smallest = sorted(images, key=lambda img: img["size_bytes"])[:args.spot_check]
+        smallest = spot_select(images, args.spot_check)
         print(f"STEP4 sha256 spot proof: downloading the {len(smallest)} smallest image(s): "
               + ", ".join(f"{i['id']} ({i['size_bytes']} B)" for i in smallest))
         spot_lines, spot_failed = spot_check(images, args.spot_check, args.timeout)

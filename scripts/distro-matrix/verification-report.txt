@@ -1,0 +1,488 @@
+==============================================================================
+OpenVM — distro-matrix OS image verification report (task T14)
+==============================================================================
+Date:     2026-12-20 16:58 UTC
+Worktree: /home/z/my-project/wt/a14, branch agent/a14
+          (base commit 6cad2e6 'feat(a14): verify-manifest.py ...')
+Catalog:  manifest.json — schema 1, 59 images, 40 distros, all aarch64
+Tool:     scripts/distro-matrix/verify-manifest.py (Python 3 stdlib only;
+          public unauthenticated network access only — no tokens, no
+          Authorization headers, no credentials read at any point)
+
+Commands run (exit codes):
+  python3 scripts/distro-matrix/verify-manifest.py --offline   -> 0
+  python3 scripts/distro-matrix/verify-manifest.py --online    -> 2*
+  * INCOMPLETE only because the api.github.com unauthenticated core quota
+    (60/h, shared per-IP — other consumers on this egress IP drain it)
+    was exhausted at the moment the run reached STEP 3; STEP 1/2/4 all
+    passed. STEP 3 was completed immediately after via a second
+    invocation of the same code path (fetch_releases + cross_check,
+    1 api call, 12 releases) — results below. Total api.github.com core
+    calls across ALL attempts: 3 (two 403-rejected by the already-exhausted
+    shared quota, one successful; the free /rate_limit status endpoint was
+    used for polling and does not count) — well under the 50-call budget.
+
+------------------------------------------------------------------------------
+OVERALL VERDICT: PASS — 59/59 images fully verified, ZERO catalog bugs.
+------------------------------------------------------------------------------
+  STEP1 structural (offline):        59/59 OK
+  STEP2 liveness + exact size:       59/59 OK  (0 x 404, 0 size mismatch)
+  STEP3 release cross-check:         59/59 OK  (asset present, size exact)
+                                     19 orphan .tar.gz assets — all
+                                     superseded old versions (see 3.3),
+                                     0 unknown-id orphans, 0 apk+image
+                                     mixed tags
+  STEP4 sha256 spot proof:            2/2 OK  (2 smallest images fully
+                                     downloaded; digests match manifest)
+
+==============================================================================
+1. STEP 1 — offline structural verification (--offline)
+==============================================================================
+All 59 entries validated against the catalog invariants: the 11 schema keys
+present (id, version, tag, filename, url, sha256, size_bytes, arch, distro,
+desktop, notes); id a lowercase slug and unique; version matches X.Y.Z;
+tag == 'v' + version; filename == openvm-<id>-aarch64-<version>.tar.gz;
+url == https://github.com/glimmora/OpenVM/releases/download/<tag>/<filename>;
+sha256 64 lowercase hex and unique across the catalog; size_bytes a positive
+integer; arch == 'aarch64'; distro/desktop non-empty. Cross-checked with
+'python3 tools/catalog.py validate manifest.json' -> OK (schema=1, 59 images).
+
+Result: 59/59 OK. No per-image failures; full list (id -> verdict):
+  OK   debian-lxqt                  debian/lxqt v1.0.0 tag v1.0.0 251550799 B
+  OK   debian-mate                  debian/mate v1.0.0 tag v1.0.0 368602409 B
+  OK   debian-minimal               debian/minimal v1.0.0 tag v1.0.0 59750666 B
+  OK   debian-xfce                  debian/xfce v1.0.0 tag v1.0.0 183065275 B
+  OK   ubuntu-mate                  ubuntu/mate v1.0.0 tag v1.0.0 854047894 B
+  OK   ubuntu-minimal               ubuntu/minimal v1.0.0 tag v1.0.0 573105552 B
+  OK   ubuntu-xfce                  ubuntu/xfce v1.0.1 tag v1.0.1 684114791 B
+  OK   fedora-minimal               fedora/minimal v1.0.0 tag v1.0.0 62774524 B
+  OK   fedora-xfce                  fedora/xfce v1.0.0 tag v1.0.0 325231322 B
+  OK   kali-minimal                 kali/minimal v1.0.0 tag v1.0.0 259406145 B
+  OK   kali-xfce                    kali/xfce v1.0.1 tag v1.0.1 369585379 B
+  OK   alpine-minimal               alpine/minimal v1.0.0 tag v1.0.0 4059329 B
+  OK   alpine-xfce                  alpine/xfce v1.0.1 tag v1.0.1 243073656 B
+  OK   archlinux-minimal            archlinux/minimal v1.0.0 tag v1.0.0 235395107 B
+  OK   archlinux-xfce               archlinux/xfce v1.0.0 tag v1.0.0 448537364 B
+  OK   manjaro-minimal              manjaro/minimal v1.0.0 tag v1.0.0 218383289 B
+  OK   manjaro-xfce                 manjaro/xfce v1.0.0 tag v1.0.0 913941303 B
+  OK   opensuse-tumbleweed-minimal  opensuse-tumbleweed/minimal v1.0.0 tag v1.0.0 52533272 B
+  OK   opensuse-tumbleweed-xfce     opensuse-tumbleweed/xfce v1.0.0 tag v1.0.0 524893313 B
+  OK   rocky-minimal                rocky/minimal v1.0.2 tag v1.0.2 67675417 B
+  OK   void-minimal                 void/minimal v1.0.0 tag v1.0.0 104868136 B
+  OK   opensuse-minimal             opensuse/minimal v1.0.0 tag v1.0.0 53274147 B
+  OK   artix-minimal                artix/minimal v1.0.0 tag v1.0.0 238473118 B
+  OK   amazonlinux-minimal          amazonlinux/minimal v1.0.0 tag v1.0.0 52910554 B
+  OK   openeuler-minimal            openeuler/minimal v1.0.0 tag v1.0.0 79046530 B
+  OK   pardus-minimal               pardus/minimal v1.0.0 tag v1.0.0 59537461 B
+  OK   adelie-minimal               adelie/minimal v1.0.0 tag v1.0.0 17412792 B
+  OK   deepin-minimal               deepin/minimal v1.0.0 tag v1.0.0 109294498 B
+  OK   centos-minimal               centos/minimal v1.0.0 tag v1.0.0 62900278 B
+  OK   ubi-minimal                  ubi/minimal v1.0.0 tag v1.0.0 76742395 B
+  OK   mageia-minimal               mageia/minimal v1.0.0 tag v1.0.0 120839944 B
+  OK   alt-minimal                  alt/minimal v1.0.0 tag v1.0.0 45125634 B
+  OK   wolfi-minimal                wolfi/minimal v1.0.0 tag v1.0.0 6576685 B
+  OK   azurelinux-minimal           azurelinux/minimal v1.0.0 tag v1.0.0 28101504 B
+  OK   devuan-minimal               devuan/minimal v1.0.0 tag v1.0.0 102839414 B
+  OK   photon-minimal               photon/minimal v1.0.0 tag v1.0.0 18691629 B
+  OK   openkylin-minimal            openkylin/minimal v1.0.0 tag v1.0.0 35228191 B
+  OK   anolis-minimal               anolis/minimal v1.0.0 tag v1.0.0 101864037 B
+  OK   tencentos-minimal            tencentos/minimal v1.0.0 tag v1.0.0 67130432 B
+  OK   aosc-minimal                 aosc/minimal v1.0.0 tag v1.0.0 978244194 B
+  OK   slackware-minimal            slackware/minimal v1.0.0 tag v1.0.0 179936272 B
+  OK   openwrt-minimal              openwrt/minimal v1.0.0 tag v1.0.0 4523635 B
+  OK   guix-minimal                 guix/minimal v1.0.1 tag v1.0.1 233373939 B
+  OK   nixos-minimal                nixos/minimal v1.0.1 tag v1.0.1 166449709 B
+  OK   chimera-minimal              chimera/minimal v1.0.1 tag v1.0.1 7674905 B
+  OK   trisquel-minimal             trisquel/minimal v1.0.1 tag v1.0.1 747774032 B
+  OK   oracle-minimal               oracle/minimal v1.0.1 tag v1.0.1 102528879 B
+  OK   alma-minimal                 alma/minimal v1.0.1 tag v1.0.1 68751240 B
+  OK   nixos-full-minimal           nixos-full/minimal v1.0.5 tag v1.0.5 325246192 B
+  OK   artix-xfce                   artix/xfce v1.0.0 tag v1.0.0 444610559 B
+  OK   void-xfce                    void/xfce v1.0.0 tag v1.0.0 346686853 B
+  OK   opensuse-xfce                opensuse/xfce v1.0.0 tag v1.0.0 490747465 B
+  OK   deepin-xfce                  deepin/xfce v1.0.0 tag v1.0.0 304165506 B
+  OK   pardus-xfce                  pardus/xfce v1.0.0 tag v1.0.0 182995970 B
+  OK   devuan-xfce                  devuan/xfce v1.0.0 tag v1.0.0 207182141 B
+  OK   trisquel-xfce                trisquel/xfce v1.0.1 tag v1.0.1 808371591 B
+  OK   parrot-minimal               parrot/minimal v1.0.1 tag v1.0.1 102974377 B
+  OK   parrot-xfce                  parrot/xfce v1.0.1 tag v1.0.1 217410462 B
+  OK   gentoo-minimal               gentoo/minimal v1.0.0 tag v1.0.0 376995483 B
+
+  schema=1, 59 unique ids, 59 unique sha256 digests, 4 distinct tags
+  (v1.0.0, v1.0.1, v1.0.2, v1.0.5).
+
+==============================================================================
+2. STEP 2 — online liveness: HEAD every URL (redirects followed)
+==============================================================================
+Every one of the 59 release-asset URLs was HEAD-requested with manual
+redirect following (github.com 302 -> release-assets.githubusercontent.com
+200, semantics identical to 'curl -sIL'). Required: final HTTP 200 and the
+LAST Content-Length of the hop chain == manifest size_bytes (the github.com
+302 hop advertises content-length: 0).
+
+Result: 59/59 LIVE-OK — 0 unreachable, 0 HTTP errors, 0 size mismatches,
+0 network errors. Per-image expected vs served bytes:
+  LIVE-OK debian-lxqt                  expected  251,550,799 B  served  251,550,799 B  == exact
+  LIVE-OK debian-mate                  expected  368,602,409 B  served  368,602,409 B  == exact
+  LIVE-OK debian-minimal               expected   59,750,666 B  served   59,750,666 B  == exact
+  LIVE-OK debian-xfce                  expected  183,065,275 B  served  183,065,275 B  == exact
+  LIVE-OK ubuntu-mate                  expected  854,047,894 B  served  854,047,894 B  == exact
+  LIVE-OK ubuntu-minimal               expected  573,105,552 B  served  573,105,552 B  == exact
+  LIVE-OK ubuntu-xfce                  expected  684,114,791 B  served  684,114,791 B  == exact
+  LIVE-OK fedora-minimal               expected   62,774,524 B  served   62,774,524 B  == exact
+  LIVE-OK fedora-xfce                  expected  325,231,322 B  served  325,231,322 B  == exact
+  LIVE-OK kali-minimal                 expected  259,406,145 B  served  259,406,145 B  == exact
+  LIVE-OK kali-xfce                    expected  369,585,379 B  served  369,585,379 B  == exact
+  LIVE-OK alpine-minimal               expected    4,059,329 B  served    4,059,329 B  == exact
+  LIVE-OK alpine-xfce                  expected  243,073,656 B  served  243,073,656 B  == exact
+  LIVE-OK archlinux-minimal            expected  235,395,107 B  served  235,395,107 B  == exact
+  LIVE-OK archlinux-xfce               expected  448,537,364 B  served  448,537,364 B  == exact
+  LIVE-OK manjaro-minimal              expected  218,383,289 B  served  218,383,289 B  == exact
+  LIVE-OK manjaro-xfce                 expected  913,941,303 B  served  913,941,303 B  == exact
+  LIVE-OK opensuse-tumbleweed-minimal  expected   52,533,272 B  served   52,533,272 B  == exact
+  LIVE-OK opensuse-tumbleweed-xfce     expected  524,893,313 B  served  524,893,313 B  == exact
+  LIVE-OK rocky-minimal                expected   67,675,417 B  served   67,675,417 B  == exact
+  LIVE-OK void-minimal                 expected  104,868,136 B  served  104,868,136 B  == exact
+  LIVE-OK opensuse-minimal             expected   53,274,147 B  served   53,274,147 B  == exact
+  LIVE-OK artix-minimal                expected  238,473,118 B  served  238,473,118 B  == exact
+  LIVE-OK amazonlinux-minimal          expected   52,910,554 B  served   52,910,554 B  == exact
+  LIVE-OK openeuler-minimal            expected   79,046,530 B  served   79,046,530 B  == exact
+  LIVE-OK pardus-minimal               expected   59,537,461 B  served   59,537,461 B  == exact
+  LIVE-OK adelie-minimal               expected   17,412,792 B  served   17,412,792 B  == exact
+  LIVE-OK deepin-minimal               expected  109,294,498 B  served  109,294,498 B  == exact
+  LIVE-OK centos-minimal               expected   62,900,278 B  served   62,900,278 B  == exact
+  LIVE-OK ubi-minimal                  expected   76,742,395 B  served   76,742,395 B  == exact
+  LIVE-OK mageia-minimal               expected  120,839,944 B  served  120,839,944 B  == exact
+  LIVE-OK alt-minimal                  expected   45,125,634 B  served   45,125,634 B  == exact
+  LIVE-OK wolfi-minimal                expected    6,576,685 B  served    6,576,685 B  == exact
+  LIVE-OK azurelinux-minimal           expected   28,101,504 B  served   28,101,504 B  == exact
+  LIVE-OK devuan-minimal               expected  102,839,414 B  served  102,839,414 B  == exact
+  LIVE-OK photon-minimal               expected   18,691,629 B  served   18,691,629 B  == exact
+  LIVE-OK openkylin-minimal            expected   35,228,191 B  served   35,228,191 B  == exact
+  LIVE-OK anolis-minimal               expected  101,864,037 B  served  101,864,037 B  == exact
+  LIVE-OK tencentos-minimal            expected   67,130,432 B  served   67,130,432 B  == exact
+  LIVE-OK aosc-minimal                 expected  978,244,194 B  served  978,244,194 B  == exact
+  LIVE-OK slackware-minimal            expected  179,936,272 B  served  179,936,272 B  == exact
+  LIVE-OK openwrt-minimal              expected    4,523,635 B  served    4,523,635 B  == exact
+  LIVE-OK guix-minimal                 expected  233,373,939 B  served  233,373,939 B  == exact
+  LIVE-OK nixos-minimal                expected  166,449,709 B  served  166,449,709 B  == exact
+  LIVE-OK chimera-minimal              expected    7,674,905 B  served    7,674,905 B  == exact
+  LIVE-OK trisquel-minimal             expected  747,774,032 B  served  747,774,032 B  == exact
+  LIVE-OK oracle-minimal               expected  102,528,879 B  served  102,528,879 B  == exact
+  LIVE-OK alma-minimal                 expected   68,751,240 B  served   68,751,240 B  == exact
+  LIVE-OK nixos-full-minimal           expected  325,246,192 B  served  325,246,192 B  == exact
+  LIVE-OK artix-xfce                   expected  444,610,559 B  served  444,610,559 B  == exact
+  LIVE-OK void-xfce                    expected  346,686,853 B  served  346,686,853 B  == exact
+  LIVE-OK opensuse-xfce                expected  490,747,465 B  served  490,747,465 B  == exact
+  LIVE-OK deepin-xfce                  expected  304,165,506 B  served  304,165,506 B  == exact
+  LIVE-OK pardus-xfce                  expected  182,995,970 B  served  182,995,970 B  == exact
+  LIVE-OK devuan-xfce                  expected  207,182,141 B  served  207,182,141 B  == exact
+  LIVE-OK trisquel-xfce                expected  808,371,591 B  served  808,371,591 B  == exact
+  LIVE-OK parrot-minimal               expected  102,974,377 B  served  102,974,377 B  == exact
+  LIVE-OK parrot-xfce                  expected  217,410,462 B  served  217,410,462 B  == exact
+  LIVE-OK gentoo-minimal               expected  376,995,483 B  served  376,995,483 B  == exact
+
+Largest asset: aosc-minimal 978,244,194 B; smallest: alpine-minimal
+4,059,329 B. Total catalog payload: 14,377,227,589 B (~13.4 GiB).
+
+==============================================================================
+3. STEP 3 — release cross-check (api.github.com, unauthenticated)
+==============================================================================
+Fetched https://api.github.com/repos/glimmora/OpenVM/releases?per_page=100
+with Link-header pagination: 12 releases in 1 API call (no further pages).
+
+3.1 Manifest vs release assets — 59/59 OK
+    Every image's (tag, filename) asset exists on its release and the API
+    asset size == manifest size_bytes EXACTLY. No missing asset, no size
+    mismatch, no missing tag. Per-image (id, release, asset, size):
+    ASSET-OK debian-lxqt                  v1.0.0   openvm-debian-lxqt-aarch64-1.0.0.tar.gz (251550799 B)
+    ASSET-OK debian-mate                  v1.0.0   openvm-debian-mate-aarch64-1.0.0.tar.gz (368602409 B)
+    ASSET-OK debian-minimal               v1.0.0   openvm-debian-minimal-aarch64-1.0.0.tar.gz (59750666 B)
+    ASSET-OK debian-xfce                  v1.0.0   openvm-debian-xfce-aarch64-1.0.0.tar.gz (183065275 B)
+    ASSET-OK ubuntu-mate                  v1.0.0   openvm-ubuntu-mate-aarch64-1.0.0.tar.gz (854047894 B)
+    ASSET-OK ubuntu-minimal               v1.0.0   openvm-ubuntu-minimal-aarch64-1.0.0.tar.gz (573105552 B)
+    ASSET-OK ubuntu-xfce                  v1.0.1   openvm-ubuntu-xfce-aarch64-1.0.1.tar.gz (684114791 B)
+    ASSET-OK fedora-minimal               v1.0.0   openvm-fedora-minimal-aarch64-1.0.0.tar.gz (62774524 B)
+    ASSET-OK fedora-xfce                  v1.0.0   openvm-fedora-xfce-aarch64-1.0.0.tar.gz (325231322 B)
+    ASSET-OK kali-minimal                 v1.0.0   openvm-kali-minimal-aarch64-1.0.0.tar.gz (259406145 B)
+    ASSET-OK kali-xfce                    v1.0.1   openvm-kali-xfce-aarch64-1.0.1.tar.gz (369585379 B)
+    ASSET-OK alpine-minimal               v1.0.0   openvm-alpine-minimal-aarch64-1.0.0.tar.gz (4059329 B)
+    ASSET-OK alpine-xfce                  v1.0.1   openvm-alpine-xfce-aarch64-1.0.1.tar.gz (243073656 B)
+    ASSET-OK archlinux-minimal            v1.0.0   openvm-archlinux-minimal-aarch64-1.0.0.tar.gz (235395107 B)
+    ASSET-OK archlinux-xfce               v1.0.0   openvm-archlinux-xfce-aarch64-1.0.0.tar.gz (448537364 B)
+    ASSET-OK manjaro-minimal              v1.0.0   openvm-manjaro-minimal-aarch64-1.0.0.tar.gz (218383289 B)
+    ASSET-OK manjaro-xfce                 v1.0.0   openvm-manjaro-xfce-aarch64-1.0.0.tar.gz (913941303 B)
+    ASSET-OK opensuse-tumbleweed-minimal  v1.0.0   openvm-opensuse-tumbleweed-minimal-aarch64-1.0.0.tar.gz (52533272 B)
+    ASSET-OK opensuse-tumbleweed-xfce     v1.0.0   openvm-opensuse-tumbleweed-xfce-aarch64-1.0.0.tar.gz (524893313 B)
+    ASSET-OK rocky-minimal                v1.0.2   openvm-rocky-minimal-aarch64-1.0.2.tar.gz (67675417 B)
+    ASSET-OK void-minimal                 v1.0.0   openvm-void-minimal-aarch64-1.0.0.tar.gz (104868136 B)
+    ASSET-OK opensuse-minimal             v1.0.0   openvm-opensuse-minimal-aarch64-1.0.0.tar.gz (53274147 B)
+    ASSET-OK artix-minimal                v1.0.0   openvm-artix-minimal-aarch64-1.0.0.tar.gz (238473118 B)
+    ASSET-OK amazonlinux-minimal          v1.0.0   openvm-amazonlinux-minimal-aarch64-1.0.0.tar.gz (52910554 B)
+    ASSET-OK openeuler-minimal            v1.0.0   openvm-openeuler-minimal-aarch64-1.0.0.tar.gz (79046530 B)
+    ASSET-OK pardus-minimal               v1.0.0   openvm-pardus-minimal-aarch64-1.0.0.tar.gz (59537461 B)
+    ASSET-OK adelie-minimal               v1.0.0   openvm-adelie-minimal-aarch64-1.0.0.tar.gz (17412792 B)
+    ASSET-OK deepin-minimal               v1.0.0   openvm-deepin-minimal-aarch64-1.0.0.tar.gz (109294498 B)
+    ASSET-OK centos-minimal               v1.0.0   openvm-centos-minimal-aarch64-1.0.0.tar.gz (62900278 B)
+    ASSET-OK ubi-minimal                  v1.0.0   openvm-ubi-minimal-aarch64-1.0.0.tar.gz (76742395 B)
+    ASSET-OK mageia-minimal               v1.0.0   openvm-mageia-minimal-aarch64-1.0.0.tar.gz (120839944 B)
+    ASSET-OK alt-minimal                  v1.0.0   openvm-alt-minimal-aarch64-1.0.0.tar.gz (45125634 B)
+    ASSET-OK wolfi-minimal                v1.0.0   openvm-wolfi-minimal-aarch64-1.0.0.tar.gz (6576685 B)
+    ASSET-OK azurelinux-minimal           v1.0.0   openvm-azurelinux-minimal-aarch64-1.0.0.tar.gz (28101504 B)
+    ASSET-OK devuan-minimal               v1.0.0   openvm-devuan-minimal-aarch64-1.0.0.tar.gz (102839414 B)
+    ASSET-OK photon-minimal               v1.0.0   openvm-photon-minimal-aarch64-1.0.0.tar.gz (18691629 B)
+    ASSET-OK openkylin-minimal            v1.0.0   openvm-openkylin-minimal-aarch64-1.0.0.tar.gz (35228191 B)
+    ASSET-OK anolis-minimal               v1.0.0   openvm-anolis-minimal-aarch64-1.0.0.tar.gz (101864037 B)
+    ASSET-OK tencentos-minimal            v1.0.0   openvm-tencentos-minimal-aarch64-1.0.0.tar.gz (67130432 B)
+    ASSET-OK aosc-minimal                 v1.0.0   openvm-aosc-minimal-aarch64-1.0.0.tar.gz (978244194 B)
+    ASSET-OK slackware-minimal            v1.0.0   openvm-slackware-minimal-aarch64-1.0.0.tar.gz (179936272 B)
+    ASSET-OK openwrt-minimal              v1.0.0   openvm-openwrt-minimal-aarch64-1.0.0.tar.gz (4523635 B)
+    ASSET-OK guix-minimal                 v1.0.1   openvm-guix-minimal-aarch64-1.0.1.tar.gz (233373939 B)
+    ASSET-OK nixos-minimal                v1.0.1   openvm-nixos-minimal-aarch64-1.0.1.tar.gz (166449709 B)
+    ASSET-OK chimera-minimal              v1.0.1   openvm-chimera-minimal-aarch64-1.0.1.tar.gz (7674905 B)
+    ASSET-OK trisquel-minimal             v1.0.1   openvm-trisquel-minimal-aarch64-1.0.1.tar.gz (747774032 B)
+    ASSET-OK oracle-minimal               v1.0.1   openvm-oracle-minimal-aarch64-1.0.1.tar.gz (102528879 B)
+    ASSET-OK alma-minimal                 v1.0.1   openvm-alma-minimal-aarch64-1.0.1.tar.gz (68751240 B)
+    ASSET-OK nixos-full-minimal           v1.0.5   openvm-nixos-full-minimal-aarch64-1.0.5.tar.gz (325246192 B)
+    ASSET-OK artix-xfce                   v1.0.0   openvm-artix-xfce-aarch64-1.0.0.tar.gz (444610559 B)
+    ASSET-OK void-xfce                    v1.0.0   openvm-void-xfce-aarch64-1.0.0.tar.gz (346686853 B)
+    ASSET-OK opensuse-xfce                v1.0.0   openvm-opensuse-xfce-aarch64-1.0.0.tar.gz (490747465 B)
+    ASSET-OK deepin-xfce                  v1.0.0   openvm-deepin-xfce-aarch64-1.0.0.tar.gz (304165506 B)
+    ASSET-OK pardus-xfce                  v1.0.0   openvm-pardus-xfce-aarch64-1.0.0.tar.gz (182995970 B)
+    ASSET-OK devuan-xfce                  v1.0.0   openvm-devuan-xfce-aarch64-1.0.0.tar.gz (207182141 B)
+    ASSET-OK trisquel-xfce                v1.0.1   openvm-trisquel-xfce-aarch64-1.0.1.tar.gz (808371591 B)
+    ASSET-OK parrot-minimal               v1.0.1   openvm-parrot-minimal-aarch64-1.0.1.tar.gz (102974377 B)
+    ASSET-OK parrot-xfce                  v1.0.1   openvm-parrot-xfce-aarch64-1.0.1.tar.gz (217410462 B)
+    ASSET-OK gentoo-minimal               v1.0.0   openvm-gentoo-minimal-aarch64-1.0.0.tar.gz (376995483 B)
+
+3.2 Tag hygiene — 0 mixed tags
+    No release tag carries BOTH an .apk and a .tar.gz asset. The image/APK
+    tag separation policy (build-images.yml: 'v1.1.0 is the signed APK
+    release and must never gain image assets') holds across all 12
+    releases. 6 of the 12 releases expose no .tar.gz assets at all (APK-
+    only releases; not individually enumerated to conserve API quota).
+
+3.3 Orphan .tar.gz assets — 19 found, ALL superseded versions
+    (an immutable release asset whose image was later rebuilt under a
+    higher version; the manifest upserts by id and pins only the newest).
+    This is expected release hygiene per the immutable-asset design, NOT a
+    catalog bug — but it is 3,782,155,391 B (~3.5 GiB) of stale public storage
+    that could be pruned by a human if desired (see section 7).
+    ORPHAN  v1.0.0   openvm-alma-minimal-aarch64-1.0.0.tar.gz (81618301 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-alpine-xfce-aarch64-1.0.0.tar.gz (242669522 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-chimera-minimal-aarch64-1.0.0.tar.gz (7674939 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-guix-minimal-aarch64-1.0.0.tar.gz (233260134 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-kali-xfce-aarch64-1.0.0.tar.gz (368427895 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-nixos-full-minimal-aarch64-1.0.0.tar.gz (325136138 B) — superseded (catalog pins 1.0.5)
+    ORPHAN  v1.0.0   openvm-nixos-minimal-aarch64-1.0.0.tar.gz (166058329 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-oracle-minimal-aarch64-1.0.0.tar.gz (122530904 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-parrot-minimal-aarch64-1.0.0.tar.gz (115596297 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-parrot-xfce-aarch64-1.0.0.tar.gz (220233016 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-rocky-minimal-aarch64-1.0.0.tar.gz (89906113 B) — superseded (catalog pins 1.0.2)
+    ORPHAN  v1.0.0   openvm-trisquel-minimal-aarch64-1.0.0.tar.gz (95057060 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-trisquel-xfce-aarch64-1.0.0.tar.gz (147313611 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.0   openvm-ubuntu-xfce-aarch64-1.0.0.tar.gz (175823502 B) — superseded (catalog pins 1.0.1)
+    ORPHAN  v1.0.1   openvm-nixos-full-minimal-aarch64-1.0.1.tar.gz (325232933 B) — superseded (catalog pins 1.0.5)
+    ORPHAN  v1.0.1   openvm-rocky-minimal-aarch64-1.0.1.tar.gz (89898827 B) — superseded (catalog pins 1.0.2)
+    ORPHAN  v1.0.2   openvm-nixos-full-minimal-aarch64-1.0.2.tar.gz (325232599 B) — superseded (catalog pins 1.0.5)
+    ORPHAN  v1.0.3   openvm-nixos-full-minimal-aarch64-1.0.3.tar.gz (325242027 B) — superseded (catalog pins 1.0.5)
+    ORPHAN  v1.0.4   openvm-nixos-full-minimal-aarch64-1.0.4.tar.gz (325243244 B) — superseded (catalog pins 1.0.5)
+
+    Orphans by tag: v1.0.0 x14, v1.0.1 x2, v1.0.2/v1.0.3/v1.0.4 x1 each
+    (the v1.0.1-v1.0.4 singles are nixos-full-minimal rebuild iterations;
+    v1.0.5 is the version the catalog pins).
+
+==============================================================================
+4. STEP 4 — sha256 spot proof (full download of the 2 smallest images)
+==============================================================================
+The 2 smallest catalog images were downloaded IN FULL and hashed:
+  SHA-OK   alpine-minimal   4,059,329 B downloaded  sha256 0cfe72ac60d08234bd7c486480055932669fb2ef4839977aec31f37e1ba00808
+           manifest sha256 0cfe72ac60d08234bd7c486480055932669fb2ef4839977aec31f37e1ba00808  == MATCH
+  SHA-OK   openwrt-minimal  4,523,635 B downloaded  sha256 a0fa2e1faac4c01501d312fde0021a4f46824916b5de0c6d8953203538d2fa53
+           manifest sha256 a0fa2e1faac4c01501d312fde0021a4f46824916b5de0c6d8953203538d2fa53  == MATCH
+
+Both byte counts also equal manifest size_bytes. This proves end-to-end
+that the manifest sha256/size fields describe the actually-served bytes
+(the remaining 57 images are covered by the CI smoke scope, which
+downloads + sha256-verifies every image on each dispatch).
+
+==============================================================================
+5. Script audit — verify-manifest.py (commit 6cad2e6) + fixes applied
+==============================================================================
+AUDIT VERDICT: the committed script implemented all required capabilities
+(a) --offline structural mode, zero network; (b) online liveness with
+last-Content-Length semantics + api.github.com cross-check with Link-header
+pagination, <=6 pages, 2 s politeness sleeps, strictly unauthenticated;
+(c) sha256 spot proof of the N smallest; argparse --offline/--online;
+per-image output lines; exit 0 only when everything that ran passed.
+Five defects were found and fixed in this task (all robustness/spec-
+alignment; none changed any verdict for the current catalog):
+
+  F1 (spec) size_bytes floor relaxed to the documented invariant
+     '> 0'. The script had invented a stricter '<= 1,000,000 B fails'
+     floor; a legitimate micro-rootfs (openwrt-style images run 2-4 MB)
+     could have been false-FAILed. Spec-exact check: size_bytes > 0.
+
+  F2 (spec) notes no longer required to be NON-EMPTY. tools/catalog.py
+     (the manifest writer) explicitly allows notes == "" (--notes
+     defaults to empty); the verifier now requires only the key's
+     presence. Presence of all 11 schema keys is now checked explicitly
+     (REQUIRED_KEYS), implementing 'required keys' literally.
+
+  F3 (crash) api.github.com responses that raise urllib HTTPError but are
+     NOT an exhausted-rate-limit 403/429 (e.g. secondary rate limit, 5xx)
+     escaped main() as a traceback and exit 1 — which the docs define as
+     'catalog bug'. Now caught: printed as a skip note and exit 2
+     (INCOMPLETE), which is what an API-side problem is. Non-JSON bodies
+     (JSONDecodeError) handled the same way.
+
+  F4 (crash) a malformed Content-Length header in the redirect chain
+     (int() ValueError) crashed the liveness sweep; now reported as a
+     per-image FAIL line (it IS a finding) and the sweep continues.
+
+  F5 (crash) the STEP4 spot-proof selection sorted on img['size_bytes']
+     and indexed img['filename']/img['url']/img['sha256'] unconditionally;
+     a structurally-broken manifest (missing key / non-int size) crashed
+     with KeyError/TypeError instead of producing the STEP1 FAIL report.
+     Selection now goes through spot_select() which only considers
+     structurally-usable entries (broken entries are already reported by
+     STEP1). Verified with a synthetic broken-manifest self-test.
+
+Re-verified after the fixes: py_compile OK; --offline on manifest.json ->
+59/59 OK exit 0; synthetic broken manifest (dup id, bad version/tag/
+filename/url/sha256/size/arch, empty distro/desktop, missing notes key)
+-> every invariant flagged, exit 1; --online run -> all four steps as
+reported above.
+
+==============================================================================
+6. Harness review — select.py / boot-test.sh / catalog.py
+==============================================================================
+Checks run: python3 -m py_compile scripts/distro-matrix/select.py
+tools/catalog.py -> OK; bash -n scripts/distro-matrix/boot-test.sh -> OK;
+behavioral tests of select.py for every scope and filter path.
+
+6.1 select.py — NO bugs found
+    - scope semantics correct: smoke = all 59, boot = fixed representative
+      14, full = all 59 (verified against the catalog; all 14 boot ids
+      exist).
+    - --images filter: correct intersection with the scope; unknown id ->
+      ::error + exit 1 (verified); empty intersection -> exit 1 (verified:
+      'gentoo-minimal' vs scope=boot). Empty --images (the workflow default)
+      is a no-op filter.
+    - --github-output contract matches distro-matrix.yml exactly
+      (matrix={"id":[...]}, scope=..., count=... appended to $GITHUB_OUTPUT;
+      verified end-to-end).
+
+6.2 boot-test.sh — one real bug found and fixed
+    BUG (fixed): anolis was missing from the package-manager family map,
+    so the anolis-minimal boot job logged 'pm-not-applicable: unknown
+    distro family' instead of exercising its package manager. Anolis OS
+    23.5 is an RPM/dnf distro (openEuler-compatible); 'anolis' was added
+    to the dnf family in BOTH the PM_CMD map and the opt-in opencode
+    CURL_DEPS map. The PM step is soft-fail, so the worst case of the fix
+    is a recorded soft failure — no new hard-fail risk. (anolis-minimal is
+    not in the boot-14; this affects scope=full runs.)
+    Reviewed and found CORRECT (no change):
+    - sha256 is verified BEFORE extraction — guaranteed by the workflow
+      step order (Download -> 'Verify sha256 against manifest' -> Extract);
+      boot-test.sh only ever sees a sha256-verified rootfs.
+    - chroot setup: /dev bind + private devpts + /proc + /sys, mknod
+      fallback for /dev/null..urandom with a hard gate that /dev/null is a
+      character device; FHS 1777 on /tmp and /var/tmp; resolv.conf replaced
+      with the runner's (rm -f first, cp -L); apt sandbox disabled to match
+      the app's uid-flattening PRoot deployment model; unmount order in the
+      EXIT trap is correctly innermost-first (dev/pts before dev).
+    - every guest invocation is bounded by timeout (60/120/300/600 s) and
+      goes through the x86_64 qemu-aarch64-static copied into the rootfs as
+      the explicit interpreter (no binfmt dependency in the chroot itself).
+    - hard gates (fail/exit 1): no guest shell, chroot won't execute,
+      distro-ID mismatch, probe read-back mismatch. Soft results (logged,
+      ::warning, job continues): guest user tools (host-side /etc/passwd
+      fallback), package manager, opencode test. Exit code contract as
+      documented; per-step logging to steps.log via log()/fail() tee.
+    - shell resolution covers /bin/sh, /usr/bin/sh, bash x2, dash, busybox
+      (usr-merged images); NixOS/Guix get an explicit store PATH.
+    Note (not changed, judgment call): the distro-ID assert map is
+    deliberately partial — unmapped families are skipped with a note.
+    'anolis' was NOT added to the ID-assert map: that gate is a HARD fail,
+    and the exact os-release ID of the shipped Anolis image could not be
+    proven without downloading it; a wrong guess would fail CI spuriously.
+    Candidate for a human who has the image at hand (expected: ID=anolis).
+
+6.3 catalog.py — two validation holes found and fixed
+    BUG 1 (fixed): the tag check was 'if tag and tag != v+version' — an
+    EMPTY tag silently passed validation and would 404 at download time.
+    Now unconditional. Regression-tested: tag-less entry -> exit 1.
+    BUG 2 (fixed): validate did not require key PRESENCE for arch/notes
+    (arch defaulted to 'aarch64'); a hand-edited entry missing arch was
+    blessed. All 11 IMAGE_KEYS are now required to be present (notes may
+    still be empty — matching catalog.py add's own default). Compatible
+    with build-images.yml, which always writes all 11 keys via
+    'catalog.py add'. Regression-tested: missing arch -> exit 1, empty
+    notes -> still OK, current manifest -> OK.
+    (The distro-sort default-rank bug in cmd_add was already fixed by the
+    previous agent in 6cad2e6 and re-verified: unlisted distros rank
+    len(order), sorting after every named rank.)
+
+6.4 .github/workflows/distro-matrix.yml — reviewed, NOT modified (policy)
+    Contract understood and preserved: prepare step -> select.py with
+    $GITHUB_OUTPUT; matrix jobs resolve metadata by jq id, download (curl
+    -fL --retry 3), sha256-verify BEFORE extraction, extract + structure
+    gate (./etc present, SIGPIPE-safe tar listing), qemu install + OSABI-
+    don't-care binfmt registration, qemu copied into the rootfs, then
+    boot-test.sh; artifacts uploaded always.
+    Stale comment only (harmless, needs a human since workflows are
+    off-limits for this task): the header still says 'all 56 images' —
+    the catalog has 59 now (three additions since). Same for 'boot
+    (representative 14 / all 56)'.
+
+==============================================================================
+7. Items needing human attention
+==============================================================================
+  H1  3,782,155,391 B (~3.5 GiB) of superseded (orphaned) .tar.gz release
+      assets across tags v1.0.0-v1.0.4 (19 assets, full list in 3.3). Not a
+      bug — assets are immutable by design and the manifest correctly pins
+      only the latest version — but they are dead public storage; prune if
+      desired.
+  H2  distro-matrix.yml header comments say '56 images'; catalog has 59.
+      Cosmetic; workflows were not modifiable in this task.
+  H3  boot-test.sh distro-ID assert map lacks an entry for 'anolis' (and
+      other late additions: aosc, alt, amazonlinux, azurelinux, centos,
+      chimera, deepin, devuan, gentoo, mageia, openeuler, openkylin,
+      openwrt, oracle, pardus, parrot, photon, slackware, tencentos,
+      trisquel, ubi, wolfi). Deliberately not guessed: hard gate. Adding
+      them needs someone to inspect each image's /etc/os-release ID.
+  H4  The api.github.com unauthenticated core quota (60/h) is shared per
+      egress IP and is frequently exhausted by co-tenants. The verifier
+      handles this gracefully (skip + exit 2 INCOMPLETE), but scheduled CI
+      runs of the cross-check may often land in that state; if the
+      cross-check becomes load-bearing in CI, consider a sparse schedule
+      or accepting exit 2 as green for that step.
+
+==============================================================================
+8. Could not be verified (and why)
+==============================================================================
+  C1  Full-download sha256 for 57 of 59 images — out of scope by design
+      (only the 2 smallest are spot-proven per the task); they ARE covered
+      end-to-end by the distro-matrix smoke scope in CI (download +
+      sha256sum -c of every image), and their Content-Length + release-
+      asset size + digest-independent metadata are proven here.
+  C2  In-guest boot behavior of any image — requires qemu/chroot execution
+      beyond this task's scope (and gradle/app builds are forbidden here);
+      covered by the boot/full CI scopes. The harness itself was reviewed
+      statically and exercised for selection semantics.
+  C3  Names/contents of the 6 APK-only releases (no .tar.gz assets) —
+      not enumerated to conserve the shared api.github.com quota; their
+      existence is confirmed and they are irrelevant to image integrity
+      (0 mixed tags).
+  C4  The exact /etc/os-release ID inside each shipped image (would need
+      per-image downloads) — see H3.
+
+==============================================================================
+Files changed in this task (all inside scripts/distro-matrix/ + tools/):
+  scripts/distro-matrix/verify-manifest.py  fixes F1-F5 (see section 5)
+  scripts/distro-matrix/boot-test.sh        anolis -> dnf family (6.2)
+  tools/catalog.py                          tag + key-presence fixes (6.3)
+  scripts/distro-matrix/verification-report.txt  this report
+manifest.json, .github/workflows/*, app/, README/CHANGELOG: untouched.
+==============================================================================
