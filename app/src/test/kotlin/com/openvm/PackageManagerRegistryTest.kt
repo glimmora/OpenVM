@@ -34,8 +34,8 @@ class PackageManagerRegistryTest {
             "openkylin" to "apt", "aosc" to "apt",
             // dnf family
             "fedora" to "dnf", "rocky" to "dnf", "alma" to "dnf", "centos" to "dnf",
-            "oracle" to "dnf", "amazonlinux" to "dnf", "openeuler" to "dnf", "photon" to "dnf",
-            "anolis" to "dnf", "tencentos" to "dnf", "azurelinux" to "dnf",
+            "oracle" to "dnf", "ubi" to "dnf", "amazonlinux" to "dnf", "openeuler" to "dnf",
+            "photon" to "dnf", "anolis" to "dnf", "tencentos" to "dnf", "azurelinux" to "dnf",
             "mageia" to "dnf", "alt" to "dnf",
             // pacman family
             "archlinux" to "pacman", "manjaro" to "pacman", "artix" to "pacman",

@@ -108,7 +108,10 @@ class BackupCryptoChunkIntegrityTest {
     fun flippedIvByteFailsAsWrongPassword() {
         val blob = encrypt("iv-tamper-probe".toByteArray())
         val tampered = blob.copyOf()
-        tampered[21] = (tampered[21].toInt() xor 0x01).toByte() // first chunk IV byte
+        // Stream layout: MAGIC(5) + salt(16) + chunkSize(4) → first chunk IV at 25.
+        // Flipping the chunkSize byte instead (index 21) turns the header into a
+        // bomb claim and fails the size sanity check, not the auth tag.
+        tampered[25] = (tampered[25].toInt() xor 0x01).toByte() // first chunk IV byte
         try {
             decrypt(tampered, "frame-pw")
             fail("tampered IV must not decrypt")

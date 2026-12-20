@@ -50,10 +50,10 @@ object PackageManagerRegistry {
         "debian" to APT, "ubuntu" to APT, "kali" to APT, "parrot" to APT,
         "devuan" to APT, "trisquel" to APT, "deepin" to APT, "pardus" to APT,
         "openkylin" to APT, "aosc" to APT,
-        // dnf family (13)
+        // dnf family (14)
         "fedora" to DNF, "rocky" to DNF, "alma" to DNF, "centos" to DNF,
-        "oracle" to DNF, "amazonlinux" to DNF, "openeuler" to DNF, "photon" to DNF,
-        "anolis" to DNF, "tencentos" to DNF, "azurelinux" to DNF,
+        "oracle" to DNF, "ubi" to DNF, "amazonlinux" to DNF, "openeuler" to DNF,
+        "photon" to DNF, "anolis" to DNF, "tencentos" to DNF, "azurelinux" to DNF,
         "mageia" to DNF, "alt" to DNF,
         // pacman family (3, arch + archlinux counted as the 40 ids)
         "archlinux" to PACMAN, "manjaro" to PACMAN, "artix" to PACMAN,
