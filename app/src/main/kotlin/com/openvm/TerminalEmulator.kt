@@ -35,6 +35,13 @@ class TerminalEmulator(
         internal const val EMPTY = 0
         private const val CONTINUATION = -1
 
+        /** Hard cap on collected CSI parameter bytes (hostile-input bound). */
+        internal const val MAX_CSI_LENGTH = 128
+
+        /** Default tab stops every 8 columns (1-based 8, 16, …). */
+        internal fun defaultTabStops(cols: Int): BooleanArray =
+            BooleanArray(cols.coerceAtLeast(0)) { (it + 1) % 8 == 0 }
+
         @JvmStatic
         fun charWidth(codePoint: Int): Int = TerminalCharWidth.charWidth(codePoint)
     }
@@ -112,6 +119,10 @@ class TerminalEmulator(
     // Scroll regions
     internal var topMargin = 0
     internal var bottomMargin = rows - 1
+
+    // Horizontal tab stops (HTS / TBC); see [defaultTabStops] for the initial layout.
+    internal var tabStops = defaultTabStops(cols)
+        private set
 
     /**
      * Active 16-color + default fg/bg scheme (Match GUI / app theme / OSC updates).
@@ -226,7 +237,7 @@ class TerminalEmulator(
     internal var wrapPending = false
 
     // Parser State
-    private enum class State { TEXT, ESC, CSI, OSC, OSC_ESC, ESC_IGNORE_ONE, DCS, DCS_ESC }
+    private enum class State { TEXT, ESC, CSI, OSC, OSC_ESC, ESC_IGNORE_ONE, ESC_INTERMEDIATE, DCS, DCS_ESC }
     private var state = State.TEXT
     private val csiParams = StringBuilder()
     private val oscBuffer = StringBuilder()
@@ -266,6 +277,12 @@ class TerminalEmulator(
         // enter cannot resurrect residual lines from a previous TUI geometry.
         alternateLines = resizeGrid(alternateLines, preserve = false)
         activeLines = if (wasAlt) alternateLines else primaryLines
+
+        // Tab stops: keep custom stops in the overlapping columns, default every-8 beyond.
+        val oldStops = tabStops
+        val newStops = defaultTabStops(newCols)
+        System.arraycopy(oldStops, 0, newStops, 0, Math.min(oldStops.size, newStops.size))
+        tabStops = newStops
 
         // Resize all scrollback lines to match new columns size
         for (i in 0 until scrollback.size) {
@@ -330,6 +347,19 @@ class TerminalEmulator(
                 State.TEXT -> {
                     if (c == '\u001B') {
                         state = State.ESC
+                    } else if (c.code == 0x9B) {
+                        // 8-bit CSI (C1) — legacy apps emitting raw C1 inside UTF-8.
+                        csiParams.setLength(0)
+                        state = State.CSI
+                    } else if (c.code == 0x9D) {
+                        // 8-bit OSC introducer.
+                        oscBuffer.setLength(0)
+                        state = State.OSC
+                    } else if (c.code == 0x90) {
+                        // 8-bit DCS introducer.
+                        state = State.DCS
+                    } else if (c.code == 0x9C) {
+                        // 8-bit ST — stray terminator, ignore.
                     } else if (c.isHighSurrogate() && idx + 1 < len && text[idx + 1].isLowSurrogate()) {
                         val codePoint = Character.toCodePoint(c, text[idx + 1])
                         idx++
@@ -376,17 +406,33 @@ class TerminalEmulator(
                     } else if (c == '>') {
                         applicationKeypad = false
                         state = State.TEXT
-                    } else {
-                        // Unhandled ESC sequence, fallback
+                    } else if (c == 'H') {
+                        // HTS — set a horizontal tab stop at the cursor column.
+                        if (cols > 0) tabStops[cursorX.coerceIn(0, cols - 1)] = true
                         state = State.TEXT
-                        handleCodePoint(c.code)
+                    } else if (c == 'c') {
+                        // RIS — full terminal reset (screen, cursor, modes, tabs).
+                        resetTerminal()
+                        state = State.TEXT
+                    } else if (c == 'N' || c == 'O') {
+                        // SS2 / SS3 single shifts — consume; the next char prints as-is.
+                        state = State.TEXT
+                    } else if (c.code in 0x20..0x2F) {
+                        // Intermediate byte (ESC # 8 DECALN, ESC SP F, ESC % G …):
+                        // consume through the final byte instead of printing junk.
+                        state = State.ESC_INTERMEDIATE
+                    } else {
+                        // Unhandled final in 0x30..0x7E is consumed silently (xterm
+                        // behavior); C0 controls still execute, other bytes print.
+                        state = State.TEXT
+                        if (c.code < 0x20 || c.code > 0x7E) handleCodePoint(c.code)
                     }
                 }
                 State.CSI -> {
                     if (c.code < 0x20) {
                         handleCodePoint(c.code)
                     } else if (c.code in 0x20..0x3F) {
-                        csiParams.append(c)
+                        if (csiParams.length < MAX_CSI_LENGTH) csiParams.append(c)
                     } else if (c.code in 0x40..0x7E) {
                         state = State.TEXT
                         handleCsiSequence(c, csiParams.toString())
@@ -396,6 +442,11 @@ class TerminalEmulator(
                 }
                 State.OSC -> {
                     if (c == '\u0007') {
+                        handleOsc(oscBuffer.toString())
+                        oscBuffer.setLength(0)
+                        state = State.TEXT
+                    } else if (c.code == 0x9C) {
+                        // 8-bit ST also terminates OSC.
                         handleOsc(oscBuffer.toString())
                         oscBuffer.setLength(0)
                         state = State.TEXT
@@ -423,6 +474,9 @@ class TerminalEmulator(
                         state = State.TEXT
                     } else if (c == '\u001B') {
                         state = State.DCS_ESC
+                    } else if (c.code == 0x9C) {
+                        // 8-bit ST also terminates DCS.
+                        state = State.TEXT
                     }
                 }
                 State.DCS_ESC -> {
@@ -434,6 +488,17 @@ class TerminalEmulator(
                 }
                 State.ESC_IGNORE_ONE -> {
                     state = State.TEXT
+                }
+                State.ESC_INTERMEDIATE -> {
+                    when {
+                        c.code in 0x30..0x7E -> state = State.TEXT // final byte
+                        c.code < 0x20 -> {
+                            // C0 executes and cancels the sequence.
+                            state = State.TEXT
+                            handleCodePoint(c.code)
+                        }
+                        // further 0x20..0x2F intermediates keep collecting
+                    }
                 }
             }
             idx++
@@ -456,8 +521,7 @@ class TerminalEmulator(
             }
             codePoint == '\t'.code -> {
                 wrapPending = false
-                val nextTab = (cursorX / 8 + 1) * 8
-                cursorX = Math.min(cols - 1, nextTab)
+                cursorX = nextTabStop(cursorX)
             }
             codePoint == 0x07 -> {
                 onBell?.invoke()
@@ -741,6 +805,27 @@ class TerminalEmulator(
         currentBgColor = savedAltBg
         currentEffects = savedAltEffects
         wrapPending = savedAltWrapPending && cursorX >= cols - 1
+    }
+
+    /**
+     * RIS (ESC c) — full reset: clear screen + scrollback, home cursor, restore
+     * the base color scheme, reset DEC/ANSI modes and tab stops, and leave the
+     * primary buffer selected.
+     */
+    internal fun resetTerminal() {
+        clearAll()
+        restoreBaseColorScheme()
+        tabStops = defaultTabStops(cols)
+        windowTitle = ""
+        remoteCwd = ""
+        resetModesForRis()
+        cursorX = 0
+        cursorY = 0
+        wrapPending = false
+        currentFgColor = defaultFg
+        currentBgColor = Color.TRANSPARENT
+        currentEffects = TerminalCellStyle.NONE
+        invalidatePresentationCache()
     }
 
     private fun moveCursorDownAndScroll() {

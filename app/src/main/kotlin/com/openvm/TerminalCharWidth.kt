@@ -14,7 +14,8 @@ object TerminalCharWidth {
         if (block == null) return 1
 
         return when {
-            // Zero-width characters
+            // Zero-width characters (regional-indicator flag letters are NOT here:
+            // each takes one column so a flag pair spans two cells like wcwidth).
             codePoint in 0x200B..0x200F ||
                 codePoint in 0x2028..0x202E ||
                 codePoint in 0x2060..0x2064 ||
@@ -23,9 +24,7 @@ object TerminalCharWidth {
                 codePoint == 0x00AD ||
                 codePoint in 0x0300..0x036F ||
                 codePoint in 0x1DC0..0x1DFF ||
-                codePoint in 0x20D0..0x20FF ||
-                codePoint in 0xFE30..0xFE4F ||
-                codePoint in 0x1F1E0..0x1F1FF -> 0
+                codePoint in 0x20D0..0x20FF -> 0
 
             // Combining marks / variation selectors beyond the ranges above
             codePoint in 0x0483..0x0489 ||

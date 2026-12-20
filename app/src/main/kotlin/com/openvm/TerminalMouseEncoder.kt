@@ -24,12 +24,17 @@ object TerminalMouseEncoder {
         val cb = when {
             isMotion && button >= 0 -> button + 32
             isMotion -> 35
+            // X10 / normal / urxvt protocols have no release event — xterm reports
+            // releases as button 3 (SGR mode uses the trailing 'm' instead).
+            isRelease && !sgrMode -> 3
             else -> button
         }
 
         return when {
             sgrMode -> "\u001B[<$cb;$safeCol;${safeRow}${if (isRelease) 'm' else 'M'}"
-            urxvtMode -> "\u001B[${cb};$safeCol;${safeRow}${if (isRelease) 'm' else 'M'}"
+            // rxvt 1015: decimal Cb;Cx;Cy with a fixed 'M' terminator — releases
+            // are distinguished by Cb == 3, not by the final byte.
+            urxvtMode -> "\u001B[$cb;$safeCol;${safeRow}M"
             else -> {
                 val b = (cb + 32).coerceIn(32, 255).toChar()
                 val cx = (safeCol + 32).coerceIn(33, 255).toChar()
