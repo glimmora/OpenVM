@@ -29,6 +29,29 @@ permissions:
   contents: read
 
 jobs:
+  # ── rattle: the "test everything with rattle" mandate ──────────────────────
+  # Repo-native spec-and-verify harness (rattle/) — task specs + executable
+  # verifiers for repo-wide contracts JUnit cannot express (release asset
+  # naming, workflow YAML validity, secrets hygiene, catalog integrity,
+  # placeholder/Snackbar gates, test-suite structure). See rattle/README.md
+  # for why anthropics/rattle (a dependently-typed language, not a test
+  # framework) cannot be the CI runner for a Kotlin/Android app and what
+  # this harness provides in its place.
+  # Independent parallel job: never `needs`ed by test/native-engines/build,
+  # so it can only mark the run red — it cannot delay or break them.
+  rattle:
+    name: "rattle — spec-and-verify harness (mandate: test everything with rattle)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: "Run rattle spec-and-verify suite (python3 rattle/run.py — all tasks must PASS)"
+        run: python3 rattle/run.py
+
   test:
     name: "Unit tests + lint"
     runs-on: ubuntu-latest
@@ -73,6 +96,7 @@ jobs:
           name: test-reports
           path: app/build/reports/**
           if-no-files-found: ignore
+          retention-days: 7
 
   # Native runtime engines are intentionally not committed (see README "Native runtime
   # engines"). This job builds the in-repo C shims with the repo-pinned NDK (28.2.13676358 =
