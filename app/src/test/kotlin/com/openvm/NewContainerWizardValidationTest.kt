@@ -202,7 +202,9 @@ class NewContainerWizardValidationTest {
     fun variantChipsAreDistroScoped() {
         val manifest = ContainerImageCatalog.parse(manifestJson())
         val alpine = variantOptionsForCatalog(manifest, "alpine")
-        assertEquals("320 MB", alpine.first { it.id == "none" }.sizeLabel)
+        // The alpine minimal image is 60 MB in this manifest — Debian's 320 MB
+        // chip must not leak across distros.
+        assertEquals("60 MB", alpine.first { it.id == "none" }.sizeLabel)
         // Debian-only desktop images must not leak into the Alpine picker.
         val debianXfce = variantOptionsForCatalog(manifest, "debian")
             .first { it.id == "xfce4" }

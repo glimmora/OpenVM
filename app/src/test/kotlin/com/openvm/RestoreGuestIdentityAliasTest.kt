@@ -337,6 +337,79 @@ class RestoreGuestIdentityAliasTest {
     // ── identity / prompt scripts ─────────────────────────────────────────
 
     @Test
+    fun applySessionIdentitySanitizesHostileDetectedUsername() {
+        // The username can originate from an image-baked /home directory scan
+        // or a restored backup's config JSON. It is interpolated into
+        // root-sourced profile.d scripts, the Alpine PS1 patch, the passwd
+        // uid0 alias line and /etc/openvm/username — quotes/$/semicolons must
+        // never survive into any of them.
+        val rootfs = newRootfs()
+        try {
+            write(rootfs, "etc/passwd", basePasswd())
+            // Provisioning marker → fast path, no guest exec needed.
+            write(rootfs, "var/lib/openvm/account_provisioned_v1", "user=openvm\n")
+            val evil = "O\"VM'; reboot #"
+            engine().applySessionIdentity(rootfs, evil, identityMode = ContainerConfig.IDENTITY_MODE_ROOT)
+
+            val identity = read(rootfs, "etc/profile.d/openvm-identity.sh")!!
+            val prompt = read(rootfs, "etc/profile.d/zz-openvm-prompt.sh")!!
+            val passwd = read(rootfs, "etc/passwd")!!
+            val usernameFile = read(rootfs, "etc/openvm/username")!!
+            // The scripts legitimately contain their own single quotes
+            // (tr -d '[:space:]'), so the invariant checked here is: the raw
+            // payload is gone and every artifact referencing the user carries
+            // only the sanitized inert name ("OVMreboot" — quotes/;$/# gone).
+            for (artifact in listOf(identity, prompt, passwd, usernameFile)) {
+                assertFalse("raw payload survived: $artifact", artifact.contains(evil))
+                assertFalse(artifact.contains("reboot #"))
+                assertFalse(artifact.contains("; reboot"))
+            }
+            assertFalse("passwd must stay quote-free", passwd.contains("'") || passwd.contains("\""))
+            assertFalse(
+                "username file must stay quote-free",
+                usernameFile.contains("'") || usernameFile.contains("\"")
+            )
+            // Only the sanitized name remains, everywhere it is referenced.
+            assertEquals("OVMreboot\n", usernameFile)
+            assertTrue(identity.contains("OPENVM_USERNAME=\"OVMreboot\""))
+            val lines = passwd.lines().filter { it.isNotBlank() }
+            assertEquals("# openvm-uid0-alias", lines[0])
+            assertEquals("OVMreboot:x:0:0:OVMreboot:/home/OVMreboot:/bin/bash", lines[1])
+            // The alias line stays a single well-formed passwd entry (a colon
+            // or newline in the raw name used to corrupt /etc/passwd).
+            assertTrue(Regex("^OVMreboot:x:0:0:OVMreboot:/home/OVMreboot:/bin/bash$").matches(lines[1]))
+            // Generated scripts still parse as standalone sh.
+            for ((name, script) in listOf("identity" to identity, "prompt" to prompt)) {
+                val dir = createTempDirectory("openvm-evil-$name").toFile()
+                try {
+                    val f = File(dir, "$name.sh")
+                    f.writeText(script)
+                    assertEquals(0, ProcessBuilder("sh", "-n", f.absolutePath).start().waitFor())
+                } finally {
+                    dir.deleteRecursively()
+                }
+            }
+
+            // A fully hostile name falls back to the safe default.
+            val rootfs2 = newRootfs()
+            try {
+                write(rootfs2, "etc/passwd", basePasswd())
+                write(rootfs2, "var/lib/openvm/account_provisioned_v1", "user=openvm\n")
+                engine().applySessionIdentity(
+                    rootfs2, "\"'`\$;",
+                    identityMode = ContainerConfig.IDENTITY_MODE_ROOT
+                )
+                assertEquals("OpenVM\n", read(rootfs2, "etc/openvm/username"))
+                assertTrue(read(rootfs2, "etc/passwd")!!.contains("OpenVM:x:0:0:OpenVM:/home/OpenVM:/bin/bash"))
+            } finally {
+                rootfs2.deleteRecursively()
+            }
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
     fun identityScriptExportsUserAndHomeWithoutRootFallback() {
         val script = buildOpenVMIdentityScript("OpenVM")
         assertTrue(script.contains("OPENVM_USERNAME=\"OpenVM\""))
@@ -381,7 +454,8 @@ class RestoreGuestIdentityAliasTest {
         try {
             write(rootfs, "etc/alpine-release", "3.21.0\n")
             write(rootfs, "etc/profile", "export PS1='\\h:\\w\\$ '\n")
-            val changed = engine().patchAlpineStockProfilePrompt(rootfs, "OpenVM")
+            // Top-level helper (not a ContainerRestoreEngine member/extension).
+            val changed = patchAlpineStockProfilePrompt(rootfs, "OpenVM")
             assertTrue(changed)
             val profile = read(rootfs, "etc/profile")!!
             assertTrue(profile.contains("PS1=\"OpenVM:\\w\\$ \""))
@@ -390,7 +464,7 @@ class RestoreGuestIdentityAliasTest {
             val debian = newRootfs()
             try {
                 write(debian, "etc/profile", "export PS1='\\h:\\w\\$ '\n")
-                assertFalse(engine().patchAlpineStockProfilePrompt(debian, "OpenVM"))
+                assertFalse(patchAlpineStockProfilePrompt(debian, "OpenVM"))
             } finally {
                 debian.deleteRecursively()
             }

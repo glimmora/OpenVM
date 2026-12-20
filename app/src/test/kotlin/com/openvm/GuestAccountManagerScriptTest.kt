@@ -180,7 +180,10 @@ class GuestAccountManagerScriptTest {
         assertFalse(GuestAccountManager.isAcceptableUsername("nobody"))
         assertFalse(GuestAccountManager.isAcceptableUsername("1abc"))
         assertFalse(GuestAccountManager.isAcceptableUsername("-abc"))
-        assertFalse(GuestAccountManager.isAcceptableUsername("Upper"))
+        // Mixed case is NORMALIZED, not rejected: every caller (createUser,
+        // provisioning, the AddUser dialog) lowercases before the name reaches
+        // a passwd file, so "Upper" is created as "upper".
+        assertTrue(GuestAccountManager.isAcceptableUsername("Upper"))
         assertFalse(GuestAccountManager.isAcceptableUsername("with space"))
         assertFalse(GuestAccountManager.isAcceptableUsername("with:colon"))
         assertFalse(GuestAccountManager.isAcceptableUsername("a".repeat(33)))
