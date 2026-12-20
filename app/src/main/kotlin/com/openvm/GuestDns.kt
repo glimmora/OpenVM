@@ -114,10 +114,14 @@ object GuestDns {
         val lower = v.lowercase()
         if (lower.startsWith("fe8") || lower.startsWith("fe9") ||
             lower.startsWith("fea") || lower.startsWith("feb")
-        ) return false // fe80::/10 link-local
+        ) {
+            return false // fe80::/10 link-local
+        }
         if (lower.startsWith("fec") || lower.startsWith("fed") ||
             lower.startsWith("fee") || lower.startsWith("fef")
-        ) return false // fec0::/10 site-local
+        ) {
+            return false // fec0::/10 site-local
+        }
         return true
     }
 }

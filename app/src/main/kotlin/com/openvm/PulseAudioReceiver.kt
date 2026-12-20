@@ -9,6 +9,7 @@ import java.net.Socket
 
 class PulseAudioReceiver(private val port: Int, private val onLog: (String) -> Unit) {
     @Volatile private var isRunning = false
+
     @Volatile private var activeSocket: Socket? = null
     private var thread: Thread? = null
 

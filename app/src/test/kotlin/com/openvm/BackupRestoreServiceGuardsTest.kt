@@ -35,23 +35,29 @@ class BackupRestoreServiceGuardsTest {
             val olderThanSweep = now - BackupRestoreService.STALE_TEMP_MAX_AGE_MS - 1000L
 
             val staleStage = File(dir, "backup_stage_123.tar.gz").apply {
-                writeText("stale"); setLastModified(hourAgo)
+                writeText("stale")
+                setLastModified(hourAgo)
             }
             val staleDecrypted = File(dir, "restore_decrypted_456.tar.gz").apply {
-                writeText("stale"); setLastModified(hourAgo)
+                writeText("stale")
+                setLastModified(hourAgo)
             }
             val staleRestoreStage = File(dir, "restore_stage_789.tar.gz").apply {
-                writeText("stale"); setLastModified(olderThanSweep)
+                writeText("stale")
+                setLastModified(olderThanSweep)
             }
             val freshStage = File(dir, "backup_stage_999.tar.gz").apply {
-                writeText("fresh"); setLastModified(now)
+                writeText("fresh")
+                setLastModified(now)
             }
             // Live hand-off file of the SAF import flow — never swept here.
             val liveHandoff = File(dir, "restore_temp.tar.gz").apply {
-                writeText("live"); setLastModified(hourAgo)
+                writeText("live")
+                setLastModified(hourAgo)
             }
             val unrelated = File(dir, "unrelated_old.bin").apply {
-                writeText("x"); setLastModified(hourAgo)
+                writeText("x")
+                setLastModified(hourAgo)
             }
             val staleDir = File(dir, "backup_stage_dir").apply { mkdirs() }
 

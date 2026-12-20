@@ -192,8 +192,10 @@ internal class BootstrapDownloadOps(
     enum class TempResumeAction {
         /** The ".tmp" already holds every expected byte — rename it to the target. */
         FINALIZE_TMP,
+
         /** The ".tmp" is a contiguous prefix — continue it with an HTTP Range request. */
         RESUME_RANGE,
+
         /** The ".tmp" is unusable — delete it and download from scratch. */
         RESTART
     }

@@ -103,6 +103,7 @@ open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistr
     internal var lastTouchX = 0f
     internal var lastTouchY = 0f
     internal var isDragging = false
+
     /** Screen coords where the current trackpad gesture started (tap vs drag). */
     internal var trackpadDownX = 0f
     internal var trackpadDownY = 0f

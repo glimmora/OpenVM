@@ -123,7 +123,10 @@ class BackupCryptoChunkIntegrityTest {
     fun bogusChunkSizeHeaderIsRejected() {
         val blob = encrypt("header-tamper".toByteArray())
         val zeroed = blob.copyOf().also {
-            it[21] = 0; it[22] = 0; it[23] = 0; it[24] = 0
+            it[21] = 0
+            it[22] = 0
+            it[23] = 0
+            it[24] = 0
         }
         try {
             decrypt(zeroed, "frame-pw")
@@ -131,7 +134,10 @@ class BackupCryptoChunkIntegrityTest {
         } catch (expected: IllegalArgumentException) {
         }
         val nineMb = blob.copyOf().also {
-            it[21] = 0x00; it[22] = 0x90.toByte(); it[23] = 0x00; it[24] = 0x00 // 9 MiB > cap
+            it[21] = 0x00
+            it[22] = 0x90.toByte()
+            it[23] = 0x00
+            it[24] = 0x00 // 9 MiB > cap
         }
         try {
             decrypt(nineMb, "frame-pw")

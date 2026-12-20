@@ -116,7 +116,7 @@ class GlobalSettingsKeysContractTest {
         // MainActivityKeyboard, GuiDisplayMode, MainScreen…) reads these two keys
         // with DIFFERENT defaults than the display module. Pin the display-side
         // values so any change that aligns the modules consciously updates this.
-        assertEquals(true, prefs.Reseed.get())  // app side reads default false
-        assertEquals(false, prefs.PIP.get())    // app side reads default true
+        assertEquals(true, prefs.Reseed.get()) // app side reads default false
+        assertEquals(false, prefs.PIP.get()) // app side reads default true
     }
 }

@@ -134,7 +134,7 @@ class TawcrootHybridRoutingTest {
             metrics = mapOf(
                 "FORK_TRUE_200" to 300.0, // forks lose
                 "FORK_SH_100" to 250.0,
-                "STAT_1500" to 50.0,     // file work wins 4:0
+                "STAT_1500" to 50.0, // file work wins 4:0
                 "WRITE_UNLINK_100" to 40.0,
                 "COMPUTE_5000" to 3.0,
                 "READ_OSRELEASE_100" to 10.0,

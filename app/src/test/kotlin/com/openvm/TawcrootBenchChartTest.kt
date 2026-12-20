@@ -115,10 +115,10 @@ class TawcrootBenchChartTest {
         val tawc = runResult(
             "tawcroot", 90.0,
             mapOf(
-                "FORK_TRUE_200" to 30.0,   // tawcroot wins forks
-                "STAT_1500" to 12.0,       // classic wins stat
+                "FORK_TRUE_200" to 30.0, // tawcroot wins forks
+                "STAT_1500" to 12.0, // classic wins stat
                 "WRITE_UNLINK_100" to 9.0, // classic wins write
-                "COMPUTE_5000" to 4.0      // tawcroot wins compute
+                "COMPUTE_5000" to 4.0 // tawcroot wins compute
             )
         )
         TawcrootMicrobench.saveTawcrootCompareOutcome(
