@@ -9,6 +9,7 @@ import java.net.Socket
 
 class PulseAudioReceiver(private val port: Int, private val onLog: (String) -> Unit) {
     @Volatile private var isRunning = false
+    @Volatile private var activeSocket: Socket? = null
     private var thread: Thread? = null
 
     fun start() {
@@ -63,6 +64,7 @@ class PulseAudioReceiver(private val port: Int, private val onLog: (String) -> U
                             s.connect(InetSocketAddress("127.0.0.1", port), 1500)
                             s.tcpNoDelay = true
                             socket = s
+                            activeSocket = s
                             connected = true
                         } catch (e: Exception) {
                             attempts++
@@ -103,6 +105,7 @@ class PulseAudioReceiver(private val port: Int, private val onLog: (String) -> U
                 } finally {
                     try {
                         socket?.close()
+                        activeSocket = null
                         audioTrack.stop()
                         audioTrack.release()
                     } catch (_: Exception) {
@@ -120,6 +123,13 @@ class PulseAudioReceiver(private val port: Int, private val onLog: (String) -> U
 
     fun stop() {
         isRunning = false
+        // A thread blocked in a socket read ignores interrupts — close the
+        // socket so the reader loop exits and the AudioTrack is released.
+        try {
+            activeSocket?.close()
+        } catch (_: Exception) {
+        }
+        activeSocket = null
         thread?.interrupt()
         thread = null
     }
