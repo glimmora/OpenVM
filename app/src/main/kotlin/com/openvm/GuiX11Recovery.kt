@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.util.Log
-import android.widget.Toast
 import com.openvm.x11.LorieView
 import java.io.File
 
@@ -411,11 +410,6 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
         -1
     }
     val actuallyLowRam = lowRamPhaseFor(availMb) != LowRamPillPhase.None
-    Toast.makeText(
-        activity,
-        DistroCrashMessages.toastForExit(exitCode, actuallyLowRam),
-        Toast.LENGTH_LONG,
-    ).show()
     waitingForDesktop = false
     desktopReadyPoller?.interrupt()
     desktopReadyPoller = null
@@ -434,6 +428,15 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
             "GuiSessionManager",
             "Skipping crash prompt — expected distro_crash (${crashClass.crashReason})"
         )
+        // No crash-report dialog will follow for expected deaths, so surface the
+        // one-line reason as a native dialog (UI policy: no toasts).
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("Linux desktop stopped")
+                .setMessage(DistroCrashMessages.toastForExit(exitCode, actuallyLowRam))
+                .setPositiveButton("OK", null)
+                .show()
+        }
     } else {
         val inFg = crashClass.crashReason == TelemetryManager.DISTRO_REASON_APP_IN_FOREGROUND
         val distroLabel = container?.name ?: container?.distro

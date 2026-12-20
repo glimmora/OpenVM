@@ -7,7 +7,6 @@ import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowInsetsCompat
@@ -262,7 +261,13 @@ internal fun MainActivity.terminateSession(
     }
 
     if (showToast) {
-        Toast.makeText(this, "Session Terminated", Toast.LENGTH_SHORT).show()
+        if (!isFinishing && !isDestroyed) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Session")
+                .setMessage("Session Terminated")
+                .setPositiveButton("OK", null)
+                .show()
+        }
     }
 }
 

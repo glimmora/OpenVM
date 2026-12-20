@@ -8,7 +8,6 @@ import android.text.SpannableStringBuilder
 import android.util.Log
 import android.view.View
 import android.widget.TextView
-import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
 import com.openvm.ui.screens.TerminalTheme
 import kotlinx.coroutines.CoroutineScope
@@ -141,13 +140,14 @@ class TerminalController(
                     }
                 }
                 if (plan == null) {
-                    try {
-                        Toast.makeText(
-                            context,
-                            "Terminal prepare failed — see logcat tag 'TerminalController'",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } catch (_: Throwable) {
+                    (context as? android.app.Activity)?.takeIf {
+                        !it.isFinishing && !it.isDestroyed
+                    }?.let { activity ->
+                        androidx.appcompat.app.AlertDialog.Builder(activity)
+                            .setTitle("Terminal")
+                            .setMessage("Terminal prepare failed — see logcat tag 'TerminalController'")
+                            .setPositiveButton("OK", null)
+                            .show()
                     }
                 } else {
                     spawnSessionFromPlan(plan, duplicateTheme)
@@ -572,13 +572,14 @@ class TerminalController(
             updateTerminalUi()
         }
         containerId?.let { viewDelegate.updateSessionNotification(it, 0) }
-        try {
-            Toast.makeText(
-                context,
-                "Terminal failed to start: ${session.spawnFailureReason ?: "unknown error"}",
-                Toast.LENGTH_LONG
-            ).show()
-        } catch (_: Throwable) {
+        (context as? android.app.Activity)?.takeIf {
+            !it.isFinishing && !it.isDestroyed
+        }?.let { activity ->
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("Terminal")
+                .setMessage("Terminal failed to start: ${session.spawnFailureReason ?: "unknown error"}")
+                .setPositiveButton("OK", null)
+                .show()
         }
     }
 

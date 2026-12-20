@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.preference.PreferenceManager
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,6 +91,8 @@ fun BigScreenSettingsScreen(
         mutableStateOf(sharedPrefs.getBoolean("big_screen_scrcpy_enabled", false))
     }
     var helpDialogInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Copy confirmations: native dialog instead of transient popups (UI policy).
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
     val deviceIp = remember { DeviceNetworkInfo.ipv4Address(context) }
 
     fun saveEnabled(value: Boolean) {
@@ -126,6 +127,35 @@ fun BigScreenSettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { helpDialogInfo = null }) {
+                    Text("OK", fontFamily = FontFamily.Default, color = accentColor)
+                }
+            },
+            containerColor = background
+        )
+    }
+
+    if (copiedNotice != null) {
+        AlertDialog(
+            onDismissRequest = { copiedNotice = null },
+            title = {
+                Text(
+                    text = "Copied",
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = copiedNotice ?: "",
+                    fontFamily = FontFamily.Default,
+                    fontSize = 14.sp,
+                    color = textPrimary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { copiedNotice = null }) {
                     Text("OK", fontFamily = FontFamily.Default, color = accentColor)
                 }
             },
@@ -229,7 +259,7 @@ fun BigScreenSettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 copyClip(context, deviceIp)
-                                Toast.makeText(context, "IP copied", Toast.LENGTH_SHORT).show()
+                                copiedNotice = "Wi‑Fi IP address copied to the clipboard."
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
@@ -247,7 +277,7 @@ fun BigScreenSettingsScreen(
                             onClick = {
                                 val cmd = ScrcpySetupGuide.cmdAdbConnect(deviceIp)
                                 copyClip(context, cmd)
-                                Toast.makeText(context, "Command copied", Toast.LENGTH_SHORT).show()
+                                copiedNotice = "adb connect command copied to the clipboard."
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
@@ -284,7 +314,8 @@ fun BigScreenSettingsScreen(
                     codeBg = codeBg,
                     border = dividerColor,
                     accentColor = accentColor,
-                    context = context
+                    context = context,
+                    onCopied = { copiedNotice = "Command copied to the clipboard." }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 BigScreenCommandCard(
@@ -295,7 +326,8 @@ fun BigScreenSettingsScreen(
                     codeBg = codeBg,
                     border = dividerColor,
                     accentColor = accentColor,
-                    context = context
+                    context = context,
+                    onCopied = { copiedNotice = "Command copied to the clipboard." }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 BigScreenCommandCard(
@@ -306,7 +338,8 @@ fun BigScreenSettingsScreen(
                     codeBg = codeBg,
                     border = dividerColor,
                     accentColor = accentColor,
-                    context = context
+                    context = context,
+                    onCopied = { copiedNotice = "Command copied to the clipboard." }
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -377,7 +410,8 @@ private fun BigScreenCommandCard(
     codeBg: Color,
     border: Color,
     accentColor: Color,
-    context: Context
+    context: Context,
+    onCopied: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -409,7 +443,7 @@ private fun BigScreenCommandCard(
             IconButton(
                 onClick = {
                     copyClip(context, command)
-                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    onCopied()
                 },
                 modifier = Modifier.size(36.dp)
             ) {

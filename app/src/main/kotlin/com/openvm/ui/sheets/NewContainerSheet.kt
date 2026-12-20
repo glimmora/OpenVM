@@ -1,6 +1,5 @@
 package com.openvm.ui.sheets
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +47,8 @@ fun NewContainerSheet(
     val showAdvancedWizard = legacyPackageInstall
 
     var currentStep by remember { mutableStateOf(0) }
+    // Install blockers (no image / limit) shown as a dialog (UI policy: no toasts).
+    var installBlockedMessage by remember { mutableStateOf<String?>(null) }
     val maxStep = if (showAdvancedWizard) 1 else 0
 
     // RAM-based default: Alpine for ~4–6 GB phones, Debian for 6 GB+
@@ -259,11 +260,8 @@ fun NewContainerSheet(
 
     val installContainer = {
         if (!showAdvancedWizard && !canInstall) {
-            Toast.makeText(
-                context,
-                "No published image for this selection. Try again later.",
-                Toast.LENGTH_LONG
-            ).show()
+            installBlockedMessage =
+                "No published image for this selection. Try again later."
         } else {
             val customName = if (showAdvancedWizard) {
                 containerName.trim().takeIf { it.isNotEmpty() }
@@ -298,7 +296,7 @@ fun NewContainerSheet(
                 onContainerCreated(config)
                 onDismiss()
             } else {
-                Toast.makeText(context, "Maximum environments reached (20)", Toast.LENGTH_LONG).show()
+                installBlockedMessage = "Maximum environments reached (20)"
             }
         }
     }
@@ -498,5 +496,18 @@ fun NewContainerSheet(
                 }
             }
         }
+    }
+
+    installBlockedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { installBlockedMessage = null },
+            title = { Text("New environment") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { installBlockedMessage = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }

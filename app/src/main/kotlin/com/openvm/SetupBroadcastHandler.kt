@@ -185,14 +185,14 @@ class SetupBroadcastHandler(
                     activity.isTaskInProgress = false
                     activity.containerAdapter.updateContainers(activity.containerManager.getContainers())
                     if (deConvert) {
-                        // Keep container; log + toast (do not treat as wiped install failure).
+                        // Keep container; log + dialog (do not treat as wiped install failure).
                         activity.logToMini("! $error")
                         activity.switchToHomeTab()
-                        android.widget.Toast.makeText(
-                            activity,
-                            error.take(120),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
+                        androidx.appcompat.app.AlertDialog.Builder(activity)
+                            .setTitle("Conversion failed")
+                            .setMessage(error.take(120))
+                            .setPositiveButton("OK", null)
+                            .show()
                     } else {
                         activity.switchToHomeTab()
                         activity.viewModel.installFailedMessage = error

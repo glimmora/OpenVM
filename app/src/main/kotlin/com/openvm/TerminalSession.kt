@@ -57,7 +57,7 @@ class TerminalSession(
 
     /**
      * Fired ~[SPAWN_FAILURE_CLOSE_MS] after a spawn failure. The controller
-     * (owner of tabs/snackbar) should close this session's tab here.
+     * (owner of tabs/error dialog) should close this session's tab here.
      * Read [spawnFailed] / [spawnFailureReason] for the error state.
      */
     var onSpawnFailed: (() -> Unit)? = null
@@ -155,7 +155,7 @@ class TerminalSession(
      * (1) Log.e with full container/launcher context, (2) push a readable
      * banner into the emulator buffer (same write pattern as the
      * [MSG_PROCESS_EXITED] path) so the user sees WHY, and (3) mark
-     * [spawnFailed] so the controller can close the tab / snackbar after
+     * [spawnFailed] so the controller can close the tab / error dialog after
      * [SPAWN_FAILURE_CLOSE_MS] via [onSpawnFailed].
      */
     private fun handleSpawnFailure(reason: String) {

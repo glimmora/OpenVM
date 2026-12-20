@@ -1,7 +1,9 @@
 package com.openvm.ui.screens
 
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +34,7 @@ internal class CardActionHost(
  * Builds the [ContainerCardActionHandlers] provided to container cards via
  * [com.openvm.ui.components.LocalContainerCardActions]:
  * - Clone → ContainerManager.cloneContainer (I-06 contract) on IO, with a
- *   progress dialog + result toast.
+ *   progress dialog + result dialog.
  * - Account → I-02 AccountManagementSheet via [MainViewModel.showAccountSheetForId].
  * - Diagnostics → I-07 DiagnosticsScreen via [MainViewModel.showDiagnosticsForId].
  * - Retry install → re-applies the preset and restarts the setup service
@@ -47,6 +49,8 @@ internal fun rememberCardActionHost(
 ): CardActionHost {
     val scope = rememberCoroutineScope()
     val cloneName = remember { mutableStateOf<String?>(null) }
+    // Clone results (success or failure) shown as a dialog (UI policy: no toasts).
+    var cloneResultMessage by remember { mutableStateOf<String?>(null) }
     val mainActivity = remember(context) { context as? MainActivity }
 
     val retryInstall: (ContainerConfig) -> Unit = remember(mainActivity, actions, viewModel) {
@@ -87,18 +91,10 @@ internal fun rememberCardActionHost(
                     result.fold(
                         onSuccess = { _ ->
                             mainActivity?.refreshContainers()
-                            Toast.makeText(
-                                context,
-                                "Cloned “${container.name}”",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            cloneResultMessage = "Cloned “${container.name}”"
                         },
                         onFailure = { t ->
-                            Toast.makeText(
-                                context,
-                                "Clone failed: ${t.message ?: "unknown error"}",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            cloneResultMessage = "Clone failed: ${t.message ?: "unknown error"}"
                         }
                     )
                 }
@@ -111,6 +107,18 @@ internal fun rememberCardActionHost(
             },
             onRetryInstall = retryInstall,
             onDelete = deleteContainer
+        )
+    }
+
+    cloneResultMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { cloneResultMessage = null },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { cloneResultMessage = null }) {
+                    Text("OK")
+                }
+            }
         )
     }
 

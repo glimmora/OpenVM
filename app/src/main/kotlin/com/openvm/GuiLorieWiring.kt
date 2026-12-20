@@ -9,7 +9,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import com.openvm.x11.LorieView
 import com.openvm.x11.input.InputStub
 
@@ -62,6 +61,7 @@ object GuiLorieWiring {
         lorieView.isFocusable = true
         lorieView.isFocusableInTouchMode = true
         var doubleEscPressedOnce = false
+        var escHintShown = false
         lorieView.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_BACK ||
                 keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
@@ -77,7 +77,20 @@ object GuiLorieWiring {
                     return@setOnKeyListener true
                 }
                 doubleEscPressedOnce = true
-                Toast.makeText(context, "Press ESC again to go back", Toast.LENGTH_SHORT).show()
+                // One-time hint dialog (UI policy: no toasts). A modal on every
+                // first Esc would swallow the second Esc, so only hint once.
+                if (!escHintShown) {
+                    escHintShown = true
+                    (context as? android.app.Activity)?.takeIf {
+                        !it.isFinishing && !it.isDestroyed
+                    }?.let { activity ->
+                        androidx.appcompat.app.AlertDialog.Builder(activity)
+                            .setTitle("Going back")
+                            .setMessage("Press Esc twice to go back to Home — the desktop session keeps running.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
                 Handler(Looper.getMainLooper()).postDelayed({
                     doubleEscPressedOnce = false
                 }, 2000)

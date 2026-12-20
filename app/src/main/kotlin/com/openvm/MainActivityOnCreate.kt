@@ -12,7 +12,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -22,6 +21,16 @@ import com.openvm.ui.components.ContainerCardStats
 import com.openvm.ui.components.appendRamHistorySample
 import com.openvm.ui.screens.MainScreen
 import com.openvm.ui.screens.MainScreenActions
+
+/** Small OK dialog for log actions (UI policy: no toasts). */
+internal fun MainActivity.showLogNoticeDialog(message: String) {
+    if (isFinishing || isDestroyed) return
+    androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle("Setup log")
+        .setMessage(message)
+        .setPositiveButton("OK", null)
+        .show()
+}
 
 /**
  * onCreate wiring extracted from [MainActivity] to keep the activity class slim.
@@ -450,7 +459,7 @@ internal fun MainActivity.performOnCreateSetup() {
             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val clip = android.content.ClipData.newPlainText("Setup Log", tvMiniLog.text)
             clipboard.setPrimaryClip(clip)
-            Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
+            showLogNoticeDialog("Log copied to clipboard")
         }
 
         downloadLogLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -459,9 +468,9 @@ internal fun MainActivity.performOnCreateSetup() {
                     contentResolver.openOutputStream(it)?.use { os ->
                         os.write(tvMiniLog.text.toString().toByteArray())
                     }
-                    Toast.makeText(this, "Log saved", Toast.LENGTH_SHORT).show()
+                    showLogNoticeDialog("Log saved")
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Failed to save log", Toast.LENGTH_SHORT).show()
+                    showLogNoticeDialog("Failed to save log")
                 }
             }
         }
@@ -618,7 +627,7 @@ internal fun MainActivity.performOnCreateSetup() {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("Setup Log", tvMiniLog.text)
                         clipboard.setPrimaryClip(clip)
-                        Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
+                        showLogNoticeDialog("Log copied to clipboard")
                     },
                     onKeyboardToggle = { toggleSoftKeyboard() },
                     onGoHomeFromGui = {

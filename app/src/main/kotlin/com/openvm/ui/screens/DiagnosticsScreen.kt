@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,8 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,7 +77,8 @@ import java.util.Locale
 fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    // Result notices (repair / export / copy) shown as dialogs (UI policy: no snackbars).
+    var resultMessage by remember { mutableStateOf<String?>(null) }
 
     // Same theme rule as MainScreen: prefs "openvm_theme" (light/dark/system).
     val appTheme = remember {
@@ -154,11 +152,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
             val result = DiagnosticsCenter.repair(context, containerId)
             repairRunning = false
             if (result.isSuccess) {
-                snackbarHostState.showSnackbar("Repair completed")
+                resultMessage = "Repair completed"
             } else {
-                snackbarHostState.showSnackbar(
+                resultMessage =
                     "Repair failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
-                )
             }
             checkGeneration++ // refresh checks + log view after repair
         }
@@ -168,7 +165,7 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         if (uri == null) {
-            scope.launch { snackbarHostState.showSnackbar("Export canceled") }
+            // User canceled the SAF picker — nothing to report.
             return@rememberLauncherForActivityResult
         }
         scope.launch {
@@ -176,11 +173,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                 DiagnosticsCenter.exportSnapshot(context, containerId, uri)
             }
             if (result.isSuccess) {
-                snackbarHostState.showSnackbar("Snapshot exported")
+                resultMessage = "Snapshot exported"
             } else {
-                snackbarHostState.showSnackbar(
+                resultMessage =
                     "Export failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
-                )
             }
         }
     }
@@ -331,13 +327,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                                                 displayLog.ifBlank { rawLogText }
                                             )
                                         )
-                                        Toast.makeText(
-                                            context, "Log copied to clipboard", Toast.LENGTH_SHORT
-                                        ).show()
+                                        resultMessage = "Log copied to clipboard"
                                     } catch (e: Exception) {
                                         Log.w("DiagnosticsScreen", "copy log failed: ${e.message}")
-                                        Toast.makeText(context, "Copy failed", Toast.LENGTH_SHORT)
-                                            .show()
+                                        resultMessage = "Copy failed"
                                     }
                                 },
                                 enabled = displayLog.isNotBlank() || rawLogText.isNotBlank(),
@@ -408,10 +401,18 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        resultMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { resultMessage = null },
+                title = { Text("Diagnostics") },
+                text = { Text(message) },
+                confirmButton = {
+                    TextButton(onClick = { resultMessage = null }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
     }
 
     if (showRepairConfirm) {

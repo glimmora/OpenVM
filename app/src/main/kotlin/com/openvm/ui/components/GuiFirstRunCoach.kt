@@ -31,7 +31,7 @@ import com.openvm.ui.utils.performClickHaptic
 
 object GuiFirstRunCoachPrefs {
     /** Bump when coach copy changes so users see the updated tips once. */
-    const val PREF_SHOWN = "gui_first_run_coach_shown_v2"
+    const val PREF_SHOWN = "gui_first_run_coach_shown_v3"
 
     fun shouldShow(context: Context): Boolean {
         return !PreferenceManager.getDefaultSharedPreferences(context)
@@ -80,6 +80,7 @@ fun GuiFirstRunCoachOverlay(
                 Text(
                     text = "• Tap the side pill, then the Home icon, to return to Home — " +
                         "your session keeps running.\n" +
+                        "• Press Esc twice to return to Home from a hardware keyboard.\n" +
                         "• Use Stop on the environment card to end the session fully.\n" +
                         "• Mouse: long-press or two-finger tap for right-click.\n" +
                         "• Special keys (Ctrl / Esc) appear when the on-screen keyboard is open.",

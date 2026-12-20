@@ -81,7 +81,7 @@ private const val PROOT_EMULATION_NOTE =
  * (root + every uid >= 1000), and manages them through [GuestAccountManager]:
  * add / delete / password / set-default / switch mode. Every mutating action
  * execs inside the guest as (emulated) root through ProotRunner, so all run
- * on Dispatchers.IO with a busy guard; results surface via snackbar and the
+ * on Dispatchers.IO with a busy guard; results surface via a dialog and the
  * config/list reload on success.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,7 +93,6 @@ fun AccountManagementSheet(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
     val containerManager = remember { ContainerManager(context) }
 
     // Same theme rule as MainScreen: prefs "openvm_theme" (light/dark/system).
@@ -137,6 +136,8 @@ fun AccountManagementSheet(
     var showAddUser by remember { mutableStateOf(false) }
     var passwordTarget by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<GuestAccountManager.GuestUser?>(null) }
+    // Action result (success or error) shown as a dialog (UI policy: no snackbars).
+    var actionResult by remember { mutableStateOf<String?>(null) }
 
     val normalizedMode = GuestAccountManager.identityModeFor(config)
     val defaultUser = config?.defaultUser
@@ -166,7 +167,7 @@ fun AccountManagementSheet(
         }
     }
 
-    /** Run one [GuestAccountManager] action on IO; snackbar the result; reload on success. */
+    /** Run one [GuestAccountManager] action on IO; dialog the result; reload on success. */
     fun runAction(block: suspend () -> GuestAccountManager.AccountResult) {
         if (busy) return
         busy = true
@@ -177,14 +178,10 @@ fun AccountManagementSheet(
                 GuestAccountManager.AccountResult(ok = false, message = t.message ?: "Unexpected error")
             }
             busy = false
-            val message = buildString {
+            actionResult = buildString {
                 append(if (result.ok) "✓ " else "! ")
                 append(result.message)
                 if (result.ok && result.degraded) append(" (partially succeeded)")
-            }
-            try {
-                snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
-            } catch (_: Throwable) {
             }
             if (result.ok) reload()
         }
@@ -580,16 +577,40 @@ fun AccountManagementSheet(
                     Spacer(modifier = Modifier.height(14.dp))
                 }
             }
-
-            // Snackbars for action results (errors included).
-            SnackbarHost(
-                hostState = snackbar,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
     }
 
     // ── Dialogs ─────────────────────────────────────────────────────────────
+
+    actionResult?.let { message ->
+        AlertDialog(
+            onDismissRequest = { actionResult = null },
+            title = {
+                Text(
+                    text = "Accounts",
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = textPrimaryColor
+                )
+            },
+            text = {
+                Text(
+                    text = message,
+                    fontFamily = FontFamily.Default,
+                    fontSize = 14.sp,
+                    color = textPrimaryColor
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { actionResult = null }) {
+                    Text("OK", fontFamily = FontFamily.Default, color = accentColor)
+                }
+            },
+            containerColor = backgroundSheetColor,
+            shape = RoundedCornerShape(8.dp)
+        )
+    }
 
     if (showAddUser) {
         AddUserDialog(

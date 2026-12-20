@@ -6,9 +6,7 @@ import com.openvm.ui.theme.StrokeLight
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
 
-import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -424,19 +422,5 @@ internal fun MacroListRow(
                 )
             }
         }
-    }
-}
-
-/** Open a detected terminal URL in the default browser. */
-internal fun openTerminalUrl(context: android.content.Context, url: String) {
-    val normalized = TerminalTextSearch.normalizeUrl(url)
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-        Toast.makeText(context, "Opening link…", Toast.LENGTH_SHORT).show()
-    } catch (e: Exception) {
-        Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show()
     }
 }

@@ -1,7 +1,6 @@
 package com.openvm
 
 import android.view.View
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -48,7 +47,13 @@ internal fun MainActivity.performContainerDelete(container: ContainerConfig) {
     } catch (_: Throwable) {
         // Legacy dummy views may not be ready; Compose list refresh is enough.
     }
-    Toast.makeText(this, "Environment deleted", Toast.LENGTH_SHORT).show()
+    if (!isFinishing && !isDestroyed) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Environment")
+            .setMessage("Environment deleted")
+            .setPositiveButton("OK", null)
+            .show()
+    }
     if (remaining.isEmpty()) {
         // Home empty state (add-container CTA) owns this — never open Setup/logs.
         isSetupComplete = false

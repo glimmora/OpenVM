@@ -25,6 +25,9 @@ class BackupRestoreService : Service() {
         const val CHANNEL_BACKUP_RESTORE = "openvm_backup_restore"
         const val NOTIF_ID = 2001
 
+        /** Separate id so the swipe-away busy notice never replaces the ongoing progress notif. */
+        const val NOTIF_BUSY_ID = 2002
+
         const val ACTION_BACKUP_TO_URI = "com.openvm.action.BACKUP_TO_URI"
         const val ACTION_START_RESTORE = "com.openvm.action.START_RESTORE"
         const val ACTION_ABORT = "com.openvm.action.ABORT"
@@ -161,7 +164,7 @@ class BackupRestoreService : Service() {
             }
             ACTION_BACKUP_TO_URI -> {
                 if (isRunning) {
-                    sendToast("An operation is already in progress.")
+                    postBusyNotice("An operation is already in progress.")
                 } else {
                     val containerId = intent.getStringExtra(EXTRA_CONTAINER_ID) ?: ""
                     val name = intent.getStringExtra(EXTRA_BACKUP_NAME) ?: "backup"
@@ -179,7 +182,7 @@ class BackupRestoreService : Service() {
             }
             ACTION_START_RESTORE -> {
                 if (isRunning) {
-                    sendToast("An operation is already in progress.")
+                    postBusyNotice("An operation is already in progress.")
                 } else {
                     val filePath = intent.getStringExtra(EXTRA_BACKUP_FILE_PATH) ?: ""
                     val originalName = intent.getStringExtra(EXTRA_ORIGINAL_NAME)
@@ -205,9 +208,25 @@ class BackupRestoreService : Service() {
         isRunning = false
     }
 
-    private fun sendToast(msg: String) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            android.widget.Toast.makeText(applicationContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+    /** Busy notice as a system notification (UI policy: no toasts from services). */
+    private fun postBusyNotice(msg: String) {
+        val notif = NotificationCompat.Builder(this, CHANNEL_BACKUP_RESTORE)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("OpenVM")
+            .setContentText(msg)
+            .setOngoing(false)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        try {
+            val nm = NotificationManagerCompat.from(this)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                nm.areNotificationsEnabled()
+            ) {
+                nm.notify(NOTIF_BUSY_ID, notif)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to post busy notice", e)
         }
     }
 

@@ -1,6 +1,5 @@
 package com.openvm.ui.sheets
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +78,9 @@ fun FeedbackAndSuggestionsSheet(
     var category by remember { mutableStateOf("feedback") } // feedback | feature
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    // Validation + saved-confirmation states (UI policy: no toasts).
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var savedConfirmation by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -241,11 +244,11 @@ fun FeedbackAndSuggestionsSheet(
             Button(
                 onClick = {
                     if (rating < 1) {
-                        Toast.makeText(context, "Please pick a star rating", Toast.LENGTH_SHORT).show()
+                        validationError = "Please pick a star rating"
                         return@Button
                     }
                     if (message.isBlank()) {
-                        Toast.makeText(context, "Please write a short message", Toast.LENGTH_SHORT).show()
+                        validationError = "Please write a short message"
                         return@Button
                     }
                     if (saving) return@Button
@@ -264,9 +267,8 @@ fun FeedbackAndSuggestionsSheet(
                     )
                     com.openvm.util.HomeFeedbackStripPrefs.markStripDismissed(context)
                     onSubmitted?.invoke()
-                    Toast.makeText(context, "Thanks! Saved on-device.", Toast.LENGTH_SHORT).show()
                     saving = false
-                    onDismiss()
+                    savedConfirmation = true
                 },
                 enabled = !saving,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C6CFF)),
@@ -282,6 +284,17 @@ fun FeedbackAndSuggestionsSheet(
                     color = Color.White
                 )
             }
+            if (validationError != null) {
+                Text(
+                    text = validationError ?: "",
+                    fontFamily = FontFamily.Default,
+                    fontSize = 12.sp,
+                    color = Color(0xFFE5534B),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             TextButton(
                 onClick = onDismiss,
@@ -291,6 +304,25 @@ fun FeedbackAndSuggestionsSheet(
             }
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (savedConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                savedConfirmation = false
+                onDismiss()
+            },
+            title = { Text("Thanks!") },
+            text = { Text("Saved on-device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    savedConfirmation = false
+                    onDismiss()
+                }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 

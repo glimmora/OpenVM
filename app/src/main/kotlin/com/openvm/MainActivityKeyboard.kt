@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.preference.PreferenceManager
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -46,7 +45,13 @@ internal fun MainActivity.showSoftKeyboardAndKeybar() {
         if (isDeXMode()) {
             if (!shownDexToast) {
                 shownDexToast = true
-                Toast.makeText(this, "press esc twice to go to home tab", Toast.LENGTH_LONG).show()
+                if (!isFinishing && !isDestroyed) {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Samsung DeX")
+                        .setMessage("Press Esc twice to go to the home tab.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
             }
         } else {
             // Post so the decor view is attached after fullscreen/layout settles.

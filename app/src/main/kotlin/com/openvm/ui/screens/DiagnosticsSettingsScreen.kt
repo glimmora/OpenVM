@@ -3,7 +3,6 @@ package com.openvm.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +67,8 @@ fun DiagnosticsSettingsScreen(
     var installId by remember { mutableStateOf(TelemetryManager.getInstallationId(context)) }
     var showResetId by remember { mutableStateOf(false) }
     var openLegalDocument by remember { mutableStateOf<LegalDocuments.Kind?>(null) }
+    // Install-id copy confirmation: native dialog (UI policy: no toasts).
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = openLegalDocument == null, onBack = onDismiss)
 
@@ -172,11 +173,7 @@ fun DiagnosticsSettingsScreen(
                                 val clipboard =
                                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("install id", installId))
-                                Toast.makeText(
-                                    context,
-                                    PrivacyDisclosures.INSTALL_ID_COPIED,
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                copiedNotice = PrivacyDisclosures.INSTALL_ID_COPIED
                             },
                             isDarkTheme = isDarkTheme
                         )
@@ -233,6 +230,18 @@ fun DiagnosticsSettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showResetId = false }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+    copiedNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { copiedNotice = null },
+            title = { Text("Install id") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { copiedNotice = null }) {
+                    Text("OK")
                 }
             }
         )

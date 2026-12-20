@@ -1,7 +1,6 @@
 package com.openvm.ui.screens
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +17,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,9 @@ fun MainScreenOverlayDialogs(
         AppConfirmDialog(request = confirm, isDarkTheme = isDarkTheme)
     }
 
+    // One-shot notices (retry target gone / report saved) — dialogs, not toasts.
+    var noticeMessage by remember { mutableStateOf<String?>(null) }
+
     val installFail = viewModel.installFailedMessage
     if (installFail != null) {
         // Resolve which container failed (contract: installFailed flag from the
@@ -73,11 +79,8 @@ fun MainScreenOverlayDialogs(
                 if (target != null) {
                     onRetryInstall(target)
                 } else {
-                    Toast.makeText(
-                        context,
-                        "Could not find the failed environment — it may have been removed",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    noticeMessage =
+                        "Could not find the failed environment — it may have been removed"
                 }
             },
             onViewLogs = {
@@ -158,7 +161,7 @@ fun MainScreenOverlayDialogs(
                     CrashReportCoordinator.submit(context, pending, note)
                     CrashReportCoordinator.markPromptVisible(false)
                     viewModel.showCrashReportPrompt = false
-                    Toast.makeText(context, "Thanks — crash report saved", Toast.LENGTH_SHORT).show()
+                    noticeMessage = "Thanks — crash report saved"
                 },
                 onDismiss = {
                     CrashReportCoordinator.clearPending(context)
@@ -179,6 +182,18 @@ fun MainScreenOverlayDialogs(
                 },
             )
         }
+    }
+
+    noticeMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { noticeMessage = null },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { noticeMessage = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 

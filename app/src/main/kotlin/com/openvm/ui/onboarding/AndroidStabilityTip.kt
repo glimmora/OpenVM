@@ -2,7 +2,6 @@ package com.openvm.ui.onboarding
 
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +18,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 // Icons.Default aliases Filled set used elsewhere in the app
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +86,8 @@ fun AndroidStabilityTipCard(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // Developer-options guidance shown as a dialog (UI policy: no toasts).
+    var devOptionsNotice by remember { mutableStateOf<String?>(null) }
     val cardBg = if (isDarkTheme) Color(0xFF2A1F12) else Color(0xFFFFF8EE)
     val border = if (isDarkTheme) Color(0xFF6B4E1E) else Color(0xFFE8C98A)
     val warn = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
@@ -189,7 +196,7 @@ fun AndroidStabilityTipCard(
             OutlinedButton(
                 onClick = {
                     view.performClickHaptic()
-                    openDeveloperOptions(context)
+                    openDeveloperOptions(context) { devOptionsNotice = it }
                 },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -211,9 +218,22 @@ fun AndroidStabilityTipCard(
             }
         }
     }
+
+    devOptionsNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { devOptionsNotice = null },
+            title = { Text(AndroidStabilityTips.TITLE) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { devOptionsNotice = null }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
 }
 
-fun openDeveloperOptions(context: android.content.Context) {
+fun openDeveloperOptions(context: android.content.Context, onNotice: (String) -> Unit) {
     try {
         context.startActivity(
             Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
@@ -227,17 +247,13 @@ fun openDeveloperOptions(context: android.content.Context) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             )
-            Toast.makeText(
-                context,
-                "Unlock Developer options first: About phone → tap Build number 7 times",
-                Toast.LENGTH_LONG
-            ).show()
+            onNotice(
+                "Unlock Developer options first: About phone → tap Build number 7 times"
+            )
         } catch (_: Exception) {
-            Toast.makeText(
-                context,
-                "Open Settings → Developer options → “Disable child process restrictions”",
-                Toast.LENGTH_LONG
-            ).show()
+            onNotice(
+                "Open Settings → Developer options → “Disable child process restrictions”"
+            )
         }
     }
 }

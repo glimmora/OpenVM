@@ -15,9 +15,9 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 
 import com.openvm.shared.extrakeys.*;
 import com.openvm.x11.LoriePreferences;
@@ -203,15 +203,23 @@ public class X11ExtraKeys implements ExtraKeysView.IExtraKeysView {
             mExtraKeysInfo = new ExtraKeysInfo(extrakeys, "extra-keys-style", ExtraKeysConstants.CONTROL_CHARS_ALIASES);
         } catch (JSONException e) {
             MainActivity a = MainActivity.getInstance();
-            if (a != null)
-                Toast.makeText(a, "Could not load and set the \"extra-keys\" property from the properties file: " + e, Toast.LENGTH_LONG).show();
             Log.e(LOG_TAG, "Could not load and set the \"extra-keys\" property from the properties file: ", e);
+            if (a != null && !a.isFinishing())
+                new AlertDialog.Builder(a)
+                        .setTitle("Extra keys")
+                        .setMessage("Could not load and set the \"extra-keys\" property from the properties file: " + e)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
 
             try {
                 mExtraKeysInfo = new ExtraKeysInfo(X11ExtraKeys.DEFAULT_IVALUE_EXTRA_KEYS, "default", ExtraKeysConstants.CONTROL_CHARS_ALIASES);
             } catch (JSONException e2) {
-                if (a != null)
-                    Toast.makeText(a, "Can't create default extra keys", Toast.LENGTH_LONG).show();
+                if (a != null && !a.isFinishing())
+                    new AlertDialog.Builder(a)
+                            .setTitle("Extra keys")
+                            .setMessage("Can't create default extra keys")
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
                 Log.e(LOG_TAG, "Could create default extra keys: ", e);
                 mExtraKeysInfo = null;
             }
