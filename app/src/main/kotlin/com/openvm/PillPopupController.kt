@@ -242,7 +242,7 @@ class PillPopupController(private val activity: MainActivity) {
         val savedYr = prefs.getFloat("yr", defaultYr)
 
         pillX = if (savedXr < 0.5f) 0 else screenW - wPx
-        pillY = (savedYr * screenH).toInt().coerceIn(0, screenH - hPx)
+        pillY = (savedYr * screenH).toInt().coerceIn(0, (screenH - hPx).coerceAtLeast(0))
 
         // Initialize state
         activity.viewModel.isPillHidden = true
@@ -373,8 +373,8 @@ class PillPopupController(private val activity: MainActivity) {
                             isClick = false
                             activity.viewModel.isDraggingPill = true
 
-                            val nextX = (initialX + dx).toInt().coerceIn(0, liveW - livePillW)
-                            val nextY = (initialY + dy).toInt().coerceIn(0, liveH - liveHPx)
+                            val nextX = (initialX + dx).toInt().coerceIn(0, (liveW - livePillW).coerceAtLeast(0))
+                            val nextY = (initialY + dy).toInt().coerceIn(0, (liveH - liveHPx).coerceAtLeast(0))
 
                             activity.viewModel.currentDrawX = nextX.toFloat()
                             activity.viewModel.currentDrawY = nextY.toFloat()
@@ -393,8 +393,8 @@ class PillPopupController(private val activity: MainActivity) {
                             val liveHPx = (64 * activity.resources.displayMetrics.density).toInt()
                             val dx = event.rawX - startX
                             val dy = event.rawY - startY
-                            val finalX = (initialX + dx).toInt().coerceIn(0, liveW - livePillW)
-                            val finalY = (initialY + dy).toInt().coerceIn(0, liveH - liveHPx)
+                            val finalX = (initialX + dx).toInt().coerceIn(0, (liveW - livePillW).coerceAtLeast(0))
+                            val finalY = (initialY + dy).toInt().coerceIn(0, (liveH - liveHPx).coerceAtLeast(0))
 
                             // Snap to nearest horizontal edge
                             pillX = if (finalX < liveW / 2) 0 else liveW - livePillW

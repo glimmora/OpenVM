@@ -1,4 +1,6 @@
-package com.openvm.ui.scrcpy
+package com.openvm
+
+import com.openvm.ui.scrcpy.ScrcpySetupGuide
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

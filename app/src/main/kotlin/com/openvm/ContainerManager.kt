@@ -475,8 +475,13 @@ class ContainerManager(private val context: Context) {
         }
 
         // (e) Atomic staging: copy into `.cloning-tmp-<newId>`, rename on success.
-        val newId = UUID.randomUUID().toString().take(8)
+        // Collision-free id (registry + on-disk) — a colliding random id would
+        // make the final rename clobber an existing container's rootfs.
         val containersDir = File(context.filesDir, "containers")
+        val newId = freshContainerId(
+            existingIds = getContainers().map { it.id }.toSet(),
+            containersDir = containersDir
+        )
         val tmpDir = File(containersDir, ".cloning-tmp-$newId")
         val finalDir = File(containersDir, newId)
 
@@ -836,7 +841,12 @@ class ContainerManager(private val context: Context) {
         if (statePrefs.getString("active_container_id", null) == sourceId) return null
 
         val clone = ContainerConfig(
-            id = UUID.randomUUID().toString().take(8),
+            // Collision-free against the registry and leftover on-disk dirs —
+            // clone copies into containers/<id>/rootfs, same wipe risk as restore.
+            id = freshContainerId(
+                existingIds = getContainers().map { it.id }.toSet(),
+                containersDir = File(context.filesDir, "containers")
+            ),
             distro = source.distro,
             de = source.de,
             wm = source.wm,

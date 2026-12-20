@@ -107,7 +107,11 @@ wlrootsOutputFile.writeText(wlrootsOutputScript)
 wlrootsOutputFile.setExecutable(true, false)
 
 // Configure custom XFCE LabWC configs
-val homeDir = if (username == "root") "root" else "home/$username"
+// The username can originate from image-baked /home dir scans or restored
+// backup config JSON — sanitize before building host-side guest paths so a
+// hostile value ("..", slashes) cannot escape the rootfs dir.
+val safeUsername = sanitizeScriptToken(username, fallback = "user")
+val homeDir = if (username == "root") "root" else "home/$safeUsername"
 val labwcDir = File(rootfs, "$homeDir/.config/xfce4/labwc")
 if (!labwcDir.exists()) labwcDir.mkdirs()
 

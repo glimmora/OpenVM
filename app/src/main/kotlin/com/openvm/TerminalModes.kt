@@ -9,7 +9,12 @@ internal fun TerminalEmulator.handleModeSet(modesParam: String) {
     modesParam.split(";").mapNotNull { it.toIntOrNull() }.forEach { mode ->
         when (mode) {
             1 -> applicationCursorKeys = true
-            5 -> reverseVideo = true
+            5 -> {
+                reverseVideo = true
+                // Scrollback presentation caches bake reverse colors in —
+                // invalidate or pre-toggle lines keep stale colors (less/vim).
+                invalidatePresentationCache()
+            }
             6 -> originMode = true
             7 -> autowrap = true
             25 -> isCursorVisible = true
@@ -48,7 +53,10 @@ internal fun TerminalEmulator.handleModeReset(modesParam: String) {
     modesParam.split(";").mapNotNull { it.toIntOrNull() }.forEach { mode ->
         when (mode) {
             1 -> applicationCursorKeys = false
-            5 -> reverseVideo = false
+            5 -> {
+                reverseVideo = false
+                invalidatePresentationCache()
+            }
             6 -> originMode = false
             7 -> autowrap = false
             25 -> isCursorVisible = false

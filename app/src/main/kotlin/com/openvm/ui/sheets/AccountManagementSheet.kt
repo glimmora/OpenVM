@@ -94,7 +94,7 @@ fun AccountManagementSheet(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     // Last action result shown as an inline banner (dialogs/UI states only —
-    // no Snackbars/Toasts per project policy).
+    // no transient popups per project policy).
     var actionResult by remember { mutableStateOf<String?>(null) }
     val containerManager = remember { ContainerManager(context) }
 
