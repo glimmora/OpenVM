@@ -35,6 +35,25 @@ class ContainerManager(private val context: Context) {
         private const val STATE_PREFS = "openvm_state"
 
         /**
+         * A fresh 8-char container id that collides with neither a registered
+         * container nor a leftover on-disk container directory. Restore wipes
+         * `containers/<id>/rootfs` before extracting, so a colliding random id
+         * would destroy an existing environment — the "restore always creates a
+         * new container" guarantee depends on this check.
+         */
+        internal fun freshContainerId(
+            existingIds: Set<String>,
+            containersDir: File?,
+            idGenerator: () -> String = { UUID.randomUUID().toString().take(8) }
+        ): String {
+            var id = idGenerator()
+            while (id in existingIds || (containersDir != null && File(containersDir, id).exists())) {
+                id = idGenerator()
+            }
+            return id
+        }
+
+        /**
          * Best-effort recursive delete that never throws [AssertionError] from
          * Kotlin's file walk. Returns true if [root] no longer exists.
          */
@@ -761,7 +780,12 @@ class ContainerManager(private val context: Context) {
         guiMode: String = "x11",
         userType: String = ContainerConfig.USER_TYPE_SUDO
     ): ContainerConfig {
-        val id = UUID.randomUUID().toString().take(8)
+        // Collision-free: restore extracts into containers/<id>/rootfs after a
+        // wipe, so an id already owned by another container must never be reused.
+        val id = freshContainerId(
+            existingIds = getContainers().map { it.id }.toHashSet(),
+            containersDir = File(context.filesDir, "containers")
+        )
         val name = customName ?: "${ContainerConfig.distroLabel(distro)} / ${ContainerConfig.deLabel(de)}"
         return ContainerConfig(
             id = id,

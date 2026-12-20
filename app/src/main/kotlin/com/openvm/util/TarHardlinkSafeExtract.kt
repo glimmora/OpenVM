@@ -26,6 +26,9 @@ object TarHardlinkSafeExtract {
     private const val TAG = "TarHardlinkSafeExtract"
     private const val BLOCK = 512
 
+    /** Long-name / pax records never legitimately exceed this; larger claims are bombs. */
+    internal const val MAX_HEADER_PAYLOAD: Long = 1024L * 1024L
+
     /**
      * True if [file] exists as a real file/dir **or** as a symlink entry
      * (even when the target is guest-absolute and unresolvable on the Android host).
@@ -123,11 +126,15 @@ object TarHardlinkSafeExtract {
 
             when (typeflag) {
                 'L' -> { // GNU long name
-                    pendingLongName = readPayloadAsString(input, size).trimEnd('\u0000')
+                    pendingLongName = readPayloadAsString(input, size)
+                        .trimEnd('\u0000')
+                        .ifEmpty { null }
                     continue
                 }
                 'K' -> { // GNU long link name — keep absolute guest targets
-                    pendingLongLink = readPayloadAsString(input, size).trimEnd('\u0000')
+                    pendingLongLink = readPayloadAsString(input, size)
+                        .trimEnd('\u0000')
+                        .ifEmpty { null }
                     continue
                 }
                 'x', 'g' -> { // pax extended / global — applies to the *next* member
@@ -204,11 +211,14 @@ object TarHardlinkSafeExtract {
             } catch (e: Exception) {
                 // One Fedora ca-trust hash must not abort the rest (usr/bin/bash is later).
                 Log.w(TAG, "member $name failed: ${e.message}")
-                if (!payloadConsumed) {
-                    try {
-                        skipPayload(input, size)
-                    } catch (_: Exception) {
-                    }
+            }
+            // Valid archives give link/dir members size 0, but a malformed one
+            // with a non-zero size field must still consume it — otherwise every
+            // header after this member is misaligned (silent corruption).
+            if (!payloadConsumed) {
+                try {
+                    skipPayload(input, size)
+                } catch (_: Exception) {
                 }
             }
 
@@ -344,6 +354,17 @@ object TarHardlinkSafeExtract {
     }
 
     private fun parseOctal(buf: ByteArray, off: Int, len: Int): Long {
+        // GNU base-256 (high bit of the first byte): tar switches to this when a
+        // value no longer fits 11 octal digits (sizes ≥ 8 GiB). Parsing it as
+        // octal yields 0 — the member is written empty and every header after
+        // it is misaligned, corrupting the rest of the extraction.
+        if (len > 0 && (buf[off].toInt() and 0x80) != 0) {
+            var v = (buf[off].toInt() and 0x7F).toLong()
+            for (i in off + 1 until off + len) {
+                v = (v shl 8) or (buf[i].toLong() and 0xFF)
+            }
+            return v
+        }
         var v = 0L
         val limit = off + len
         for (i in off until limit) {
@@ -388,6 +409,12 @@ object TarHardlinkSafeExtract {
     }
 
     private fun readPayloadAsString(input: InputStream, size: Long): String {
+        if (size < 0 || size > MAX_HEADER_PAYLOAD) {
+            // Bomb guard: a path/linkpath/pax record must never be allocated at
+            // an untrusted claimed size. Consume the bytes and drop the record.
+            skipPayload(input, size)
+            return ""
+        }
         if (size <= 0) {
             skipPayload(input, 0)
             return ""
