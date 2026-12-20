@@ -9,9 +9,10 @@ package com.openvm
 object DistroCrashMessages {
 
     /**
-     * Short toast when returning home after a dead GUI.
-     * Only mention low memory when [lowRam] is true — exit 137 is also used
-     * for child-process kills on phones that still have several GB free.
+     * Short exit reason shown to the user when returning home after a dead GUI
+     * (native dialog — UI policy: no toasts). Only mention low memory when
+     * [lowRam] is true — exit 137 is also used for child-process kills on
+     * phones that still have several GB free.
      */
     fun toastForExit(exitCode: Int, lowRam: Boolean = false): String {
         return when (exitCode) {

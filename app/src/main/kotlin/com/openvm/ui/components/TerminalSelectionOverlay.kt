@@ -8,13 +8,15 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +108,9 @@ fun TerminalSelectionLayer(
 
     var actionMode by remember { mutableStateOf<ActionMode?>(null) }
 
+    // Action feedback / intent failures: native dialog (UI policy: no toasts).
+    var notice by remember { mutableStateOf<String?>(null) }
+
     fun contentRectFor(sel: TerminalSelection, map: TerminalViewportMapper): Rect {
         val start = map.cellTopLeft(sel.start)
         val end = map.cellTopLeft(sel.end)
@@ -170,23 +175,23 @@ fun TerminalSelectionLayer(
                 when (item.itemId) {
                     android.R.id.copy -> {
                         TerminalClipboard.writeText(context, text)
-                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                        notice = "Copied"
                         mode.finish()
                         onClearState.value()
                         return true
                     }
                     MENU_SHARE -> {
-                        shareText(context, text)
+                        shareText(context, text) { notice = it }
                         mode.finish()
                         return true
                     }
                     MENU_SEARCH -> {
-                        webSearch(context, text)
+                        webSearch(context, text) { notice = it }
                         mode.finish()
                         return true
                     }
                     MENU_OPEN -> {
-                        openUrl(context, TerminalTextSearch.normalizeUrl(text))
+                        openUrl(context, TerminalTextSearch.normalizeUrl(text)) { notice = it }
                         mode.finish()
                         onClearState.value()
                         return true
@@ -300,6 +305,18 @@ fun TerminalSelectionLayer(
             }
         )
     }
+
+    notice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { notice = null },
+            text = { Text(text = message) },
+            confirmButton = {
+                TextButton(onClick = { notice = null }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
 }
 
 fun selectionText(lines: List<AnnotatedString>, sel: TerminalSelection): String {
@@ -369,7 +386,7 @@ private const val MENU_SHARE = 0x1001
 private const val MENU_SEARCH = 0x1002
 private const val MENU_OPEN = 0x1003
 
-private fun shareText(context: android.content.Context, text: String) {
+private fun shareText(context: android.content.Context, text: String, onNotice: (String) -> Unit) {
     if (text.isEmpty()) return
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -381,11 +398,11 @@ private fun shareText(context: android.content.Context, text: String) {
             Intent.createChooser(intent, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     } catch (_: Exception) {
-        Toast.makeText(context, "Nothing to share with", Toast.LENGTH_SHORT).show()
+        onNotice("Nothing to share with")
     }
 }
 
-private fun webSearch(context: android.content.Context, text: String) {
+private fun webSearch(context: android.content.Context, text: String, onNotice: (String) -> Unit) {
     if (text.isEmpty()) return
     val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
         putExtra(SearchManager.QUERY, text)
@@ -398,18 +415,18 @@ private fun webSearch(context: android.content.Context, text: String) {
             val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))
             context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
-            Toast.makeText(context, "No search app available", Toast.LENGTH_SHORT).show()
+            onNotice("No search app available")
         }
     }
 }
 
-private fun openUrl(context: android.content.Context, url: String) {
+private fun openUrl(context: android.content.Context, url: String, onNotice: (String) -> Unit) {
     if (url.isEmpty()) return
     try {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     } catch (_: Exception) {
-        Toast.makeText(context, "No app to open this link", Toast.LENGTH_SHORT).show()
+        onNotice("No app to open this link")
     }
 }

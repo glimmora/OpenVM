@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -277,6 +278,8 @@ fun LearnMoreScreen(
     var completed by remember { mutableStateOf(setOf<String>()) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
     var quizAnswer by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // Copy confirmation: native dialog instead of a transient popup (UI policy).
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
 
     val progress = completed.size
     val active = topics.find { it.id == selectedId }
@@ -432,6 +435,7 @@ fun LearnMoreScreen(
                                 tryCommands = if (topic.id == "commands") tryCommands else emptyList(),
                                 onCopy = { cmd ->
                                     copyClip(context, cmd)
+                                    copiedNotice = "Copied — paste in Terminal"
                                     completed = completed + "commands"
                                 }
                             )
@@ -485,6 +489,19 @@ fun LearnMoreScreen(
                 }
             }
         }
+    }
+
+    copiedNotice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { copiedNotice = null },
+            title = { Text("Copied") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { copiedNotice = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 

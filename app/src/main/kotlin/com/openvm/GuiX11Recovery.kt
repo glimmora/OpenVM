@@ -397,15 +397,19 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
         return
     }
 
-    // Clean logout / session exit 0 — no crash toast or report.
+    // Clean logout / session exit 0 — no crash dialog or report.
     if (lastSessionExitCode == 0) {
         gracefullyExitCleanLogout()
         return
     }
 
     val exitCode = lastSessionExitCode
-    // No transient toast (UI policy): user-visible state is the crash-report
-    // dialog below (or a silent return Home for expected background deaths).
+    val availMb = try {
+        readDeviceAvailRamMb(activity)
+    } catch (_: Exception) {
+        -1
+    }
+    val actuallyLowRam = lowRamPhaseFor(availMb) != LowRamPillPhase.None
     waitingForDesktop = false
     desktopReadyPoller?.interrupt()
     desktopReadyPoller = null
@@ -424,6 +428,15 @@ fun GuiSessionManager.gracefullyExitDeadGui() {
             "GuiSessionManager",
             "Skipping crash prompt — expected distro_crash (${crashClass.crashReason})"
         )
+        // No crash-report dialog will follow for expected deaths, so surface the
+        // one-line reason as a native dialog (UI policy: no toasts).
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("Linux desktop stopped")
+                .setMessage(DistroCrashMessages.toastForExit(exitCode, actuallyLowRam))
+                .setPositiveButton("OK", null)
+                .show()
+        }
     } else {
         val inFg = crashClass.crashReason == TelemetryManager.DISTRO_REASON_APP_IN_FOREGROUND
         val distroLabel = container?.name ?: container?.distro

@@ -35,7 +35,6 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.preference.PreferenceManager;
-
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
@@ -58,7 +57,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.TextView;
-import android.widget.Toast;
 
 
 import com.openvm.x11.utils.SamsungDexUtils;
@@ -363,7 +361,11 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
                 if (ctx != null) {
                     ((ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE))
                             .setPrimaryClip(ClipData.newPlainText(p.getSummary(), p.getSummary()));
-                    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show();
+                    new AlertDialog.Builder(ctx)
+                            .setTitle("Version")
+                            .setMessage("Copied to clipboard")
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
                 }
             }
 
@@ -400,7 +402,11 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
                     Integer.parseInt(resolution[0]);
                     Integer.parseInt(resolution[1]);
                 } catch (NumberFormatException | PatternSyntaxException ignored) {
-                    Toast.makeText(getActivity(), "Wrong resolution format", Toast.LENGTH_SHORT).show();
+                    androidx.appcompat.app.AlertDialog.Builder builder = new androidx.appcompat.app.AlertDialog.Builder(requireActivity());
+                    builder.setTitle("Custom resolution")
+                            .setMessage("Wrong resolution format")
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
                     return false;
                 }
             }

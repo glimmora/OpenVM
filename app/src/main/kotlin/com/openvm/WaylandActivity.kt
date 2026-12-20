@@ -17,7 +17,6 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.PopupWindow
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,7 +116,10 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
 
     internal var isPillHidden by mutableStateOf(true)
     internal var menuExpanded by mutableStateOf(false)
-    internal var shownDexToast = false
+    internal var shownDexHint = false
+
+    /** One-time Esc-to-go-back hint dialog (UI policy: no toasts). */
+    internal var shownEscHint = false
     internal var isDraggingPill by mutableStateOf(false)
 
     /** True when ACTION_DOWN started while the pill was tucked (first tap only reveals). */
@@ -497,9 +499,15 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 showLoadingPopup()
             }
             if (isDeXMode()) {
-                if (!shownDexToast) {
-                    shownDexToast = true
-                    Toast.makeText(this, "press esc twice to go to home tab", Toast.LENGTH_LONG).show()
+                if (!shownDexHint) {
+                    shownDexHint = true
+                    if (!isFinishing && !isDestroyed) {
+                        androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Samsung DeX")
+                            .setMessage("Press Esc twice to go to the home tab.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
                 }
                 return
             }
@@ -526,9 +534,15 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         setupFullscreen()
         if (isDeXMode()) {
-            if (!shownDexToast) {
-                shownDexToast = true
-                Toast.makeText(this, "press esc twice to go to home tab", Toast.LENGTH_LONG).show()
+            if (!shownDexHint) {
+                shownDexHint = true
+                if (!isFinishing && !isDestroyed) {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Samsung DeX")
+                        .setMessage("Press Esc twice to go to the home tab.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
             }
             return
         }
@@ -648,8 +662,23 @@ class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwne
                 return true
             }
             doubleEscPressedOnce = true
-            val msg = if (isDeXMode()) "press esc twice to go to home tab" else "Press ESC again to go back"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            // One-time hint dialog (UI policy: no toasts). A modal on every first
+            // Esc would swallow the second Esc, so only hint once per activity.
+            if (!shownEscHint) {
+                shownEscHint = true
+                if (!isFinishing && !isDestroyed) {
+                    val hintMsg = if (isDeXMode()) {
+                        "Press Esc twice to go to the home tab."
+                    } else {
+                        "Press Esc again to go back."
+                    }
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Going back")
+                        .setMessage(hintMsg)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
             Handler(Looper.getMainLooper()).postDelayed({ doubleEscPressedOnce = false }, 2000)
         }
 

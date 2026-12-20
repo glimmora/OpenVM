@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,6 +184,8 @@ fun rememberOnboardingPermissionActions(
     var pendingAfterNotif by remember { mutableStateOf<(() -> Unit)?>(null) }
     // When true, completion uses onContinueAfterAllow; otherwise onSkipFinished.
     var preferCreateContainer by remember { mutableStateOf(false) }
+    // Skip reminder shown as a dialog; completion waits for OK (UI policy: no toasts).
+    var skipReminderVisible by remember { mutableStateOf(false) }
 
     fun complete() {
         if (preferCreateContainer) onContinueAfterAllow() else onSkipFinished()
@@ -198,6 +202,25 @@ fun rememberOnboardingPermissionActions(
 
     fun refresh() {
         notificationGranted = isNotificationPermissionGranted(context)
+    }
+
+    if (skipReminderVisible) {
+        AlertDialog(
+            onDismissRequest = {
+                skipReminderVisible = false
+                complete()
+            },
+            title = { Text(OnboardingPermissionCopy.NOTIF_TITLE) },
+            text = { Text(OnboardingPermissionCopy.NOTIF_SKIP_REMINDER) },
+            confirmButton = {
+                TextButton(onClick = {
+                    skipReminderVisible = false
+                    complete()
+                }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 
     return OnboardingPermissionActions(
@@ -221,10 +244,11 @@ fun rememberOnboardingPermissionActions(
             refresh()
             if (!notificationGranted) {
                 view.performWarningShakeHaptic()
+                skipReminderVisible = true
             } else {
                 view.performClickHaptic()
+                complete()
             }
-            complete()
         }
     )
 }

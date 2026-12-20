@@ -8,7 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.core.app.ActivityCompat
@@ -47,6 +49,8 @@ internal fun PermissionsCenterSection(
     var notificationsMasterEnabled by remember {
         mutableStateOf(areNotificationsEnabledInSystem(context))
     }
+    // System-settings launch failures: native dialog (UI policy: no toasts).
+    var openSettingsError by remember { mutableStateOf<String?>(null) }
 
     // Re-read status chips when the user comes back from the system settings
     // screens (same pattern as the SettingsScreen ON_RESUME refresh).
@@ -79,8 +83,8 @@ internal fun PermissionsCenterSection(
         title = "Ignore battery optimizations",
         subtitle = "Needed for long installs with the screen off",
         granted = batteryIgnored,
-        onGrantClick = { requestIgnoreBatteryOptimizations(context) },
-        onRevokeClick = { openBatteryOptimizationSettings(context) },
+        onGrantClick = { requestIgnoreBatteryOptimizations(context) { openSettingsError = it } },
+        onRevokeClick = { openBatteryOptimizationSettings(context) { openSettingsError = it } },
         accentColor = accentColor,
         showDivider = true,
         isDarkTheme = isDarkTheme
@@ -89,12 +93,25 @@ internal fun PermissionsCenterSection(
         title = "Notifications",
         subtitle = "Background & terminal status",
         granted = isNotificationGranted && notificationsMasterEnabled,
-        onGrantClick = { requestPostNotifications(context) },
-        onRevokeClick = { openAppNotificationSettings(context) },
+        onGrantClick = { requestPostNotifications(context) { openSettingsError = it } },
+        onRevokeClick = { openAppNotificationSettings(context) { openSettingsError = it } },
         accentColor = accentColor,
         showDivider = false,
         isDarkTheme = isDarkTheme
     )
+
+    openSettingsError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { openSettingsError = null },
+            title = { Text("Settings") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { openSettingsError = null }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
 }
 
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean = try {
@@ -111,7 +128,10 @@ private fun areNotificationsEnabledInSystem(context: Context): Boolean = try {
 }
 
 /** Direct "allow ignore?" dialog for this app (needs the manifest permission). */
-private fun requestIgnoreBatteryOptimizations(context: Context) {
+private fun requestIgnoreBatteryOptimizations(
+    context: Context,
+    onError: (String) -> Unit
+) {
     try {
         val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
             data = Uri.parse("package:${context.packageName}")
@@ -119,23 +139,26 @@ private fun requestIgnoreBatteryOptimizations(context: Context) {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         // Not every ROM ships the request dialog — fall back to the list.
-        openBatteryOptimizationSettings(context)
+        openBatteryOptimizationSettings(context, onError)
     } catch (_: Exception) {
-        Toast.makeText(context, "Could not open battery optimization settings", Toast.LENGTH_SHORT).show()
+        onError("Could not open battery optimization settings")
     }
 }
 
 /** Battery-optimization list so the user can grant or revoke manually. */
-private fun openBatteryOptimizationSettings(context: Context) {
+private fun openBatteryOptimizationSettings(
+    context: Context,
+    onError: (String) -> Unit
+) {
     try {
         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     } catch (_: Exception) {
-        Toast.makeText(context, "Could not open battery optimization settings", Toast.LENGTH_SHORT).show()
+        onError("Could not open battery optimization settings")
     }
 }
 
 /** Same runtime request the install flow uses (request code 1002, Android 13+). */
-private fun requestPostNotifications(context: Context) {
+private fun requestPostNotifications(context: Context, onError: (String) -> Unit) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val activity = context as? Activity
         if (activity != null) {
@@ -149,16 +172,16 @@ private fun requestPostNotifications(context: Context) {
     }
     // Pre-13 (auto-granted runtime permission) or no Activity context: the only
     // remaining switch is the system master toggle — jump straight to it.
-    openAppNotificationSettings(context)
+    openAppNotificationSettings(context, onError)
 }
 
-private fun openAppNotificationSettings(context: Context) {
+private fun openAppNotificationSettings(context: Context, onError: (String) -> Unit) {
     try {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
         context.startActivity(intent)
     } catch (_: Exception) {
-        Toast.makeText(context, "Could not open notification settings", Toast.LENGTH_SHORT).show()
+        onError("Could not open notification settings")
     }
 }

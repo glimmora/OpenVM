@@ -9,7 +9,6 @@ import android.util.Log
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.appcompat.app.AlertDialog
 import java.io.File
@@ -54,7 +53,13 @@ class BackupRestoreController(
         val installedContainers = containerManager.getContainers().filter { it.isInstalled }
 
         if (installedContainers.isEmpty()) {
-            Toast.makeText(activity, "No installed containers to backup", Toast.LENGTH_SHORT).show()
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                AlertDialog.Builder(activity)
+                    .setTitle("Export")
+                    .setMessage("No installed containers to backup")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
             return
         }
 
@@ -138,7 +143,13 @@ class BackupRestoreController(
     fun beginExport(containerId: String, displayName: String, password: String? = null) {
         val container = containerManager.getContainer(containerId)
         if (container == null) {
-            Toast.makeText(activity, "Environment not found", Toast.LENGTH_SHORT).show()
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                AlertDialog.Builder(activity)
+                    .setTitle("Export")
+                    .setMessage("Environment not found")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
             return
         }
         pendingExport = PendingExport(containerId, displayName, password)
@@ -246,7 +257,13 @@ class BackupRestoreController(
                 activity.runOnUiThread { restoreAskingPasswordIfNeeded(tempFile, originalName) }
             } catch (e: Exception) {
                 activity.runOnUiThread {
-                    Toast.makeText(activity, "Failed to load backup: ${e.message}", Toast.LENGTH_LONG).show()
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        AlertDialog.Builder(activity)
+                            .setTitle("Restore")
+                            .setMessage("Failed to load backup: ${e.message}")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
                 }
             }
         }.start()

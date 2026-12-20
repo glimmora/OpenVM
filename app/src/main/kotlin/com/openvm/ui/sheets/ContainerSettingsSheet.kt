@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,6 +218,8 @@ fun ContainerSettingsSheet(
     // Clone environment flow state
     var showCloneDialog by remember { mutableStateOf(false) }
     var cloneNameInput by remember { mutableStateOf("") }
+    // Clone-busy notice shown as a dialog (UI policy: no toasts).
+    var cloneBusyMessage by remember { mutableStateOf<String?>(null) }
 
     // Clone this container's rootfs into a fresh container entry. Runs the
     // heavy copy on a worker thread; progress + cancel go through MainViewModel.
@@ -443,6 +444,19 @@ fun ContainerSettingsSheet(
                 if (trimmed.isNotEmpty()) startContainerClone(containerId, trimmed)
             },
             onDismiss = { showCloneDialog = false }
+        )
+    }
+
+    cloneBusyMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { cloneBusyMessage = null },
+            title = { Text("Clone environment") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { cloneBusyMessage = null }) {
+                    Text("OK")
+                }
+            }
         )
     }
 
@@ -792,7 +806,7 @@ fun ContainerSettingsSheet(
                 OutlinedButton(
                     onClick = {
                         if (cloneInProgress) {
-                            Toast.makeText(context, "A clone is already in progress", Toast.LENGTH_SHORT).show()
+                            cloneBusyMessage = "A clone is already in progress"
                             return@OutlinedButton
                         }
                         val cfg = containerManager.getContainer(containerId) ?: return@OutlinedButton
