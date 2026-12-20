@@ -22,9 +22,9 @@ class ThemeUiSupportBridgeTest {
 
     @Test
     fun isColorLightDetectsLightAndDark() {
-        assertTrue(ThemeUiSupport.isColorLight(android.graphics.Color.WHITE))
+        assertTrue(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#FFFFFF")))
         assertTrue(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#F6F6F9")))
-        assertFalse(ThemeUiSupport.isColorLight(android.graphics.Color.BLACK))
+        assertFalse(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#000000")))
         assertFalse(ThemeUiSupport.isColorLight(android.graphics.Color.parseColor("#0A0C0F")))
     }
 

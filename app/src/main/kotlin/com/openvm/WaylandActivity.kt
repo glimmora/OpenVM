@@ -67,7 +67,7 @@ import kotlin.math.abs
  * keyboard dispatch with sticky modifiers, fullscreen/PIP, and independent preferences.
  * Designed as a complete, standalone replacement for the X11 display path.
  */
-class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
 
     // Lifecycle and state support for ComposeView inside NativeActivity
     internal val lifecycleRegistry = LifecycleRegistry(this)

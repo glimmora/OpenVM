@@ -22,7 +22,7 @@ class PipHelpersTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.finish()
 
-        assertFalse(safeEnterPictureInPicture(activity))
+        assertFalse(activity.safeEnterPictureInPicture())
     }
 
     @Test
@@ -31,7 +31,7 @@ class PipHelpersTest {
 
         // Whatever the emulator reports for the PiP feature / app-op, the
         // helper must degrade gracefully instead of crashing the GUI session.
-        safeEnterPictureInPicture(activity)
+        activity.safeEnterPictureInPicture()
 
         assertFalse(activity.isFinishing)
         assertFalse(activity.isDestroyed)

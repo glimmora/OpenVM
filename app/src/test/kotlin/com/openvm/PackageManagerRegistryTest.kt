@@ -151,7 +151,7 @@ class PackageManagerRegistryTest {
         assertEquals("yum", PackageManagerRegistry.forRootfsWithFallback(root)!!.id)
         // Both shipped → dnf wins.
         File(root, "usr/bin/dnf").writeText("#!/bin/sh\n")
-        assertEquals("dnf", PackageManagerRegistry.forRootsWithFallback(root)!!.id)
+        assertEquals("dnf", PackageManagerRegistry.forRootfsWithFallback(root)!!.id)
         root.deleteRecursively()
     }
 
@@ -162,7 +162,7 @@ class PackageManagerRegistryTest {
         File(root, "etc/os-release").writeText("ID=debian\n")
         File(root, "usr/bin").mkdirs()
         File(root, "usr/bin/yum").writeText("#!/bin/sh\n")
-        assertEquals("apt", PackageManagerRegistry.forRootsWithFallback(root)!!.id)
+        assertEquals("apt", PackageManagerRegistry.forRootfsWithFallback(root)!!.id)
         root.deleteRecursively()
     }
 

@@ -33,9 +33,9 @@ class TerminalPaletteSgrMatrixTest {
     @Test
     fun extendedColorTruncatedParamsKeepCurrentState() {
         // "38;5" without the color index must not crash or change fg.
-        val (fg, bg) = TerminalPalette.applySgr(listOf(38, 5), 0x12345678, 0x87654321, scheme)
+        val (fg, bg) = TerminalPalette.applySgr(listOf(38, 5), 0x12345678, 0x87654321.toInt(), scheme)
         assertEquals(0x12345678, fg)
-        assertEquals(0x87654321, bg)
+        assertEquals(0x87654321.toInt(), bg)
         // "38;2" with only one channel is equally ignored.
         val (fg2, _) = TerminalPalette.applySgr(listOf(38, 2, 1), 0x12345678, 0, scheme)
         assertEquals(0x12345678, fg2)

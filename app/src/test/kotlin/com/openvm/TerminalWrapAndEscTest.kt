@@ -232,7 +232,7 @@ class TerminalWrapAndEscTest {
     @Test
     fun dcsTerminatedByBelIsSwallowed() {
         val e = emu()
-        e.write("\u001PP0;1|data\u0007")
+        e.write("\u0090P0;1|data\u0007")
         e.write("after")
         assertEquals("after", line(e, 0))
     }

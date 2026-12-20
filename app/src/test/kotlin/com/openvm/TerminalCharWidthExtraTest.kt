@@ -68,7 +68,7 @@ class TerminalCharWidthExtraTest {
     @Test
     fun flagEmojiOccupiesTwoCells() {
         val e = TerminalEmulator(rows = 2, cols = 10)
-        e.write("\u{1F1FA}\u{1F1F8}!") // US flag + '!'
+        e.write("\uD83C\uDDFA\uD83C\uDDF8!") // US flag + '!'
         assertEquals(3, e.cursorX) // 1 + 1 + 1 columns
     }
 }
