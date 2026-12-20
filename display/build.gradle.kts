@@ -4,8 +4,9 @@ plugins {
 
 android {
     namespace = "com.openvm.x11"
-    // Keep in lockstep with :app — API 37 required by the compose/core 1.19 toolchain.
+    // Keep in lockstep with :app — API 37.2 required by the compose/core 1.19 toolchain.
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26

@@ -82,7 +82,7 @@ the session.
 | Tool | Version |
 | --- | --- |
 | JDK | **21** (AGP 9.5 lint requires Java 21 APIs) |
-| Android SDK | API 37 + matching Build-Tools |
+| Android SDK | API 37.2 platform (`android-37.2`) + matching Build-Tools |
 | Android NDK | 28.2.13676358 |
 | CMake | 3.22+ |
 

@@ -10,9 +10,12 @@ plugins {
 android {
     namespace = "com.openvm"
     // API 37 (Android 17): required by compose-bom 2026.12.00 / material3 1.5.0 /
-    // androidx.core 1.19.0 (AAR metadata minCompileSdk=37). Google ships only minor
-    // platforms for API 37 (android-37.0/37.1/37.2) — AGP 9.x resolves Int 37 to them.
+    // androidx.core 1.19.0 (AAR metadata minCompileSdk=37). Google publishes only
+    // minor platforms for API 37 (android-37.0/37.1/37.2 — no bare android-37);
+    // Int 37 resolves to android-37.0, but compose ui/foundation/animation 1.13.1
+    // demand 37.1+ (checkDebugAarMetadata), so pin the latest stable minor 37.2.
     compileSdk = 37
+    compileSdkMinor = 2
 
     // Read the signing details from local.properties
     val localProperties = Properties()
