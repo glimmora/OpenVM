@@ -39,10 +39,21 @@ All notable changes to this project are documented in this file.
 
 ### Releases
 
+- **Fixed "invalid APK" on upgrade** — rolling builds previously carried
+  `1.0.<commit count>` (e.g. `1.0.354`, versionCode 354) while official tag
+  releases froze their versionCode at the tag (v1.5.0 = 292), so the official
+  v1.5.0 APK could not be installed over a rolling build: Android refuses with
+  `INSTALL_FAILED_VERSION_DOWNGRADE` ("app not installed as package appears to be
+  invalid" / "A newer version of this app is already installed"). Rolling builds
+  are now versioned **`<latest v* tag>.<commits ahead of that tag>`** (v1.5.0 + 63
+  commits → `1.5.0.63`), so a rolling APK never sorts below the newest official
+  release — in CI (`android-release.yml`) and in the local-build fallback of
+  `app/build.gradle.kts` alike. A fail-fast guard also refuses to publish a tag
+  release whose versionCode is below the already-published rolling release, with
+  instructions to re-cut the tag instead of shipping an uninstallable upgrade.
 - Release APKs now take their **version name from `v*` tags**: tagging `v1.1.0` produces
   APKs named and versioned `1.1.0` (via the new `OPENVM_VERSION_NAME` build override).
-  Rolling builds keep the `1.0.<commit count>` scheme; `versionCode` stays the commit
-  count in both cases.
+  `versionCode` stays the commit count in all cases.
 - Releases are now **gated on the unit-test suite** — `:app:testDebugUnitTest` runs in
   `android-release` before `assembleRelease`, so a red test fails the release before
   the expensive R8 build starts.

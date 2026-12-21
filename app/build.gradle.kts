@@ -35,11 +35,35 @@ android {
         
         val overrideVersionCode = localProperties.getProperty("VERSION_CODE")?.toIntOrNull()
         versionCode = overrideVersionCode ?: gitCommitCount
-        // CI release builds export OPENVM_VERSION_NAME (the v* tag name) so the APK's
-        // embedded version matches the tagged release; other builds keep the rolling
-        // 1.0.<commit count>. versionCode always stays commit-count-based.
+        // CI release builds export OPENVM_VERSION_NAME (the v* tag name, or the
+        // rolling "<latest tag>.<commits ahead>" computed by android-release.yml)
+        // so the APK's embedded version matches the release assets. Local builds
+        // derive the same rolling scheme here: the newest v* tag plus the number
+        // of commits ahead of it (v1.5.0 + 63 commits -> 1.5.0.63). The version
+        // must never sort BELOW the newest official tag — a plain "1.0.<count>"
+        // regressed below tagged releases (1.0.354 < 1.5.0) and made the official
+        // v1.5.0 uninstallable over a rolling build (INSTALL_FAILED_VERSION_
+        // DOWNGRADE, "invalid APK"). versionCode always stays commit-count-based.
         val envVersionName = System.getenv("OPENVM_VERSION_NAME")?.takeIf { it.isNotBlank() }
-        versionName = envVersionName ?: "1.0.$versionCode"
+        versionName = envVersionName ?: run {
+            // Newest v* tag by version sort (v1.5.0), no shell pipes so this works
+            // wherever git itself works (same contract as gitCommitCount above).
+            val latestTag = providers.exec {
+                commandLine("git", "tag", "-l", "v*", "--sort=-v:refname")
+            }.standardOutput.asText
+                .map { out -> out.trim().lines().firstOrNull { it.isNotBlank() } ?: "" }
+                .getOrElse("")
+            if (latestTag.isNotEmpty()) {
+                val tagCount = providers.exec {
+                    commandLine("git", "rev-list", "--count", latestTag)
+                }.standardOutput.asText.map { it.trim().toInt() }.getOrElse(0)
+                val ahead = gitCommitCount - tagCount
+                val base = latestTag.removePrefix("v")
+                if (ahead > 0) "$base.$ahead" else base
+            } else {
+                "1.0.$versionCode"
+            }
+        }
         
         ndk {
             // arm64-v8a is the production ABI (all prebuilt runtime engines are arm64).

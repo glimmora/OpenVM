@@ -27,9 +27,17 @@
 #   assets and leaves the release untouched instead of injecting APKs into it.
 #
 # Versioning: versionCode is always the git commit count; versionName is the v* tag
-# name (minus the leading "v", e.g. tag v1.1.0 -> 1.1.0) for tag builds and
-# "1.0.<commit count>" otherwise. The release is gated on the unit-test suite
-# (:app:testDebugUnitTest) before the expensive R8 build starts.
+# name (minus the leading "v", e.g. tag v1.1.0 -> 1.1.0) for tag builds. Rolling
+# builds are "<latest v* tag>.<commits ahead of that tag>" (e.g. v1.5.0 + 63
+# commits -> 1.5.0.63), so a rolling APK NEVER sorts below the newest official
+# release — a plain "1.0.<commit count>" regressed below the tagged releases
+# (1.0.354 < 1.5.0) and made the official v1.5.0 (versionCode 292) uninstallable
+# over a rolling 1.0.354 (versionCode 354): Android refuses with
+# INSTALL_FAILED_VERSION_DOWNGRADE ("app not installed as package appears to be
+# invalid" / "A newer version of this app is already installed"). A fail-fast
+# guard also refuses to publish a tag release whose versionCode is below the
+# rolling release's, so this can never happen again. The release is gated on the
+# unit-test suite (:app:testDebugUnitTest) before the expensive R8 build starts.
 #
 # Signing: GitHub secrets OPENVM_KEYSTORE_BASE64 (PKCS12, base64) + OPENVM_KEYSTORE_PASSWORD +
 # OPENVM_KEY_ALIAS + OPENVM_KEY_PASSWORD. The keystore is decoded to $RUNNER_TEMP and exported
@@ -212,15 +220,47 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: "Compute version (v* tag → tag name; otherwise 1.0.<commit count>)"
+      - name: "Compute version (v* tag → tag name; rolling = latest tag + commits ahead)"
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           VERSION_CODE=$(git rev-list --count HEAD)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+            # ---- fail-fast downgrade guard ---------------------------------
+            # The rolling "latest" prerelease may already have shipped a HIGHER
+            # versionCode than this tag (the tag was cut from an older commit).
+            # Publishing would strand every rolling user: Android refuses to
+            # install the official APK over it (INSTALL_FAILED_VERSION_DOWNGRADE
+            # — "invalid APK"). Refuse loudly instead of publishing a trap.
+            ROLLING_VC="$(gh release view latest --json body --jq '.body' 2>/dev/null \
+              | sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' | head -n1 || true)"
+            echo "tag versionCode=$VERSION_CODE, rolling-release versionCode=${ROLLING_VC:-none}"
+            if [ -n "${ROLLING_VC:-}" ] && [ "$VERSION_CODE" -lt "$ROLLING_VC" ]; then
+              echo "::error::Refusing to publish $GITHUB_REF_NAME (versionCode $VERSION_CODE): the rolling 'latest' release already shipped versionCode $ROLLING_VC, so this official APK could not be installed over it (INSTALL_FAILED_VERSION_DOWNGRADE). Re-cut the tag on a commit newer than the rolling release: git tag -f $GITHUB_REF_NAME <newer-sha> && git push -f origin $GITHUB_REF_NAME"
+              exit 1
+            fi
           else
-            VERSION_NAME="1.0.$VERSION_CODE"
+            # ---- rolling build: never sort below the newest official tag -----
+            # v1.5.0 at 292 commits + 63 commits on main -> versionName 1.5.0.63
+            # (still above 1.5.0 for humans and updaters, while versionCode keeps
+            # its commit-count monotonicity). "1.0.<count>" stays only as the
+            # bootstrap fallback when the repository has no v* tags at all.
+            LATEST_TAG="$(git tag -l 'v*' --sort=-v:refname | head -n1 || true)"
+            if [ -n "$LATEST_TAG" ]; then
+              LATEST_BASE="${LATEST_TAG#v}"
+              LATEST_COUNT=$(git rev-list --count "$LATEST_TAG")
+              AHEAD=$((VERSION_CODE - LATEST_COUNT))
+              if [ "$AHEAD" -gt 0 ]; then
+                VERSION_NAME="${LATEST_BASE}.${AHEAD}"
+              else
+                VERSION_NAME="$LATEST_BASE"
+              fi
+            else
+              VERSION_NAME="1.0.$VERSION_CODE"
+            fi
           fi
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"

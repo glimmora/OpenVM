@@ -5,8 +5,10 @@ Verifies (by exact-content and ordering assertions on the workflow file):
   * the release-asset naming template literally produces
     OpenVM_<version>_<abi>.apk for arm64-v8a and universal
     (with the `-debugsigned` suffix only for the no-secrets fallback);
-  * versionName logic: v* tag -> tag name minus leading "v",
-    otherwise 1.0.<git commit count>;
+  * versionName logic: v* tag -> tag name minus leading "v"; rolling builds ->
+    "<latest v* tag>.<commits ahead of that tag>" (never below the newest tag,
+    with "1.0.<commit count>" only as the no-tags bootstrap fallback), plus a
+    fail-fast guard that refuses a tag release older than the rolling release;
   * the REQUIRED-native-engines gate and the apksigner signature gate both
     run BEFORE any publish/upload step, in that order;
   * the rolling "latest" prerelease is deleted (+ tag cleanup) and recreated;
@@ -36,8 +38,16 @@ REQUIRED_SUBSTRINGS = [
      '*arm64-v8a*) abi="arm64-v8a" ;;'),
     ("v* tag -> versionName = tag name minus leading v",
      'VERSION_NAME="${GITHUB_REF_NAME#v}"'),
-    ("otherwise versionName = 1.0.<commit count>",
+    ("rolling versionName = latest v* tag + commits ahead (never below the tag)",
+     'VERSION_NAME="${LATEST_BASE}.${AHEAD}"'),
+    ("latest v* tag selected by version sort",
+     "LATEST_TAG=\"$(git tag -l 'v*' --sort=-v:refname | head -n1 || true)\""),
+    ("no-tags bootstrap fallback keeps 1.0.<commit count>",
      'VERSION_NAME="1.0.$VERSION_CODE"'),
+    ("fail-fast guard: a tag release below the rolling versionCode is refused",
+     "if [ -n \"${ROLLING_VC:-}\" ] && [ \"$VERSION_CODE\" -lt \"$ROLLING_VC\" ]; then"),
+    ("downgrade guard reads the rolling release notes via gh",
+     "gh release view latest --json body --jq '.body'"),
     ("versionCode = git commit count",
      "VERSION_CODE=$(git rev-list --count HEAD)"),
     ("sha256 checksums generated for the renamed assets",

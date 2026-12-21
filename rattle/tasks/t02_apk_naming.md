@@ -10,8 +10,14 @@ Static, exact-content and ordering assertions on
    `arm64-v8a` or `universal`, and `SUFFIX` is `-debugsigned` **only** when
    the signing secrets are absent (fork builds must be recognizable).
 2. **versionName logic** — `v*` tag builds use the tag name minus the
-   leading `v`; everything else uses `1.0.<git commit count>`;
-   `versionCode` is always the git commit count.
+   leading `v`; rolling builds use `<latest v* tag>.<commits ahead of that
+   tag>` (v1.5.0 + 63 commits → `1.5.0.63`) so a rolling APK never sorts
+   below the newest official release; `1.0.<git commit count>` remains only
+   as the bootstrap fallback when the repository has no `v*` tags;
+   `versionCode` is always the git commit count. A fail-fast guard refuses
+   to publish a tag release whose `versionCode` is below the already
+   published rolling release (prevents `INSTALL_FAILED_VERSION_DOWNGRADE`,
+   the "invalid APK" trap).
 3. **Gates before publish, in order** — REQUIRED-native-engines check
    (`scripts/verify-apk-native.sh` on every APK) → collect/rename →
    apksigner signature verification on the exact staged files → publish.
