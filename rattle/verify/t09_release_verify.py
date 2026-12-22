@@ -21,8 +21,11 @@ import sys
 WORKFLOW = ".github/workflows/release-verify.yml"
 
 REQUIRED_SUBSTRINGS = [
-    ("trigger: every published release (incl. the rolling prerelease)",
-     "types: [published]"),
+    ("trigger: auto-chains on completed Android Release runs (GITHUB_TOKEN "
+     "releases fire no `release` events — recursive-run prevention)",
+     'workflows: ["Android Release"]'),
+    ("trigger: chains on completion (success gate lives at job level)",
+     "types: [completed]"),
     ("trigger: manual dispatch for any tag",
      "workflow_dispatch:"),
     ("verify job runs the release-assets verifier script",
@@ -58,7 +61,7 @@ def main():
     if failures:
         print(f"t09_release_verify: FAIL — {len(failures)} contract assertion(s) broken")
         return 1
-    print("t09_release_verify: PASS — release trigger, verifier script, ABI-only install "
+    print("t09_release_verify: PASS — workflow_run chain, verifier script, ABI-only install "
           "expectation and least-privilege permissions all wired")
     return 0
 

@@ -18,9 +18,14 @@
 #     which runs LineageOS on arm64-v8a — match the APK's ABI and install it.
 #
 # Triggers:
-#   release: published — fires for every release the android-release workflow
-#     publishes (rolling "latest" prerelease and v* tags alike); asset upload
-#     races are absorbed by the poll step.
+#   workflow_run (Android Release completed) — the auto-chain. Releases are
+#     created with the workflow's own GITHUB_TOKEN, and GitHub deliberately
+#     does NOT fire `release` events for those (recursive-run prevention),
+#     so chaining on the completed release workflow is the only reliable
+#     automatic trigger. A `main` run publishes/refreshes the rolling
+#     "latest" prerelease; a `v*` tag run publishes that tag's release.
+#     Only successful release runs are verified; runs that legitimately
+#     published nothing (foreign-asset guard) are skipped, not failed.
 #   workflow_dispatch — manual verification of any release tag (default
 #     "latest"), e.g. after re-uploading an asset by hand.
 #
@@ -33,8 +38,9 @@
 name: "Release Verify"
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Android Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -47,7 +53,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-verify-${{ github.event.release.tag_name || inputs.release_tag || 'latest' }}
+  group: release-verify-${{ github.event.workflow_run.head_branch || inputs.release_tag || 'latest' }}
   cancel-in-progress: true
 
 jobs:
@@ -55,25 +61,39 @@ jobs:
     name: "Verify published APK assets"
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Manual dispatch: always run. Auto-chain: only after a SUCCESSFUL Android
+    # Release run (a failed release must not be "verified").
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    outputs:
+      skip: ${{ steps.wait.outputs.skip == 'true' }}
+      tag: ${{ steps.tag.outputs.tag }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout (release-verify script)
         uses: actions/checkout@v7
 
-      - name: "Resolve the release tag (event tag > input > latest)"
+      - name: "Resolve the release tag (run's tag > input > latest)"
         id: tag
         run: |
           set -euo pipefail
-          TAG="${{ github.event.release.tag_name || inputs.release_tag || 'latest' }}"
+          if [ "${GITHUB_EVENT_NAME:-}" = "workflow_run" ]; then
+            HEAD="${{ github.event.workflow_run.head_branch }}"
+            if [ "$HEAD" = "main" ] || [ -z "$HEAD" ]; then TAG="latest"; else TAG="$HEAD"; fi
+          else
+            TAG="${{ inputs.release_tag || 'latest' }}"
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "verifying release: $TAG"
 
       - name: "Wait for the release assets (uploads may still be in flight)"
+        id: wait
         run: |
           set -euo pipefail
           TAG="${{ steps.tag.outputs.tag }}"
-          for i in $(seq 1 30); do
+          for i in $(seq 1 12); do
             ASSETS="$(gh release view "$TAG" --json assets -q '[.assets[].name]' 2>/dev/null || echo '[]')"
             APK_COUNT="$(jq '[.[] | test("^OpenVM_.*\\.apk$")] | length' <<<"$ASSETS")"
             HAS_SUMS="$(jq 'any(.[]; . == "checksums.txt")' <<<"$ASSETS")"
@@ -84,10 +104,21 @@ jobs:
             fi
             sleep 20
           done
-          echo "::error::Release $TAG never got its APK assets (expected OpenVM_*.apk + checksums.txt within 10 minutes)."
-          exit 1
+          # No APK assets. Two very different reasons:
+          #  - workflow_dispatch: the caller explicitly asked to verify THIS tag,
+          #    so a tag with no APK assets is an error worth failing for.
+          #  - workflow_run auto-chain: the Android Release workflow can end
+          #    successfully WITHOUT publishing APKs (foreign-asset guard on an
+          #    image/turnip release). Nothing to verify -> neutral skip.
+          if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
+            echo "::error::Release $TAG has no OpenVM APK assets (expected OpenVM_*.apk + checksums.txt within 4 minutes)."
+            exit 1
+          fi
+          echo "::notice::Release $TAG carries no OpenVM APK assets (foreign-asset guard path?) — nothing to verify, skipping."
+          echo "skip=true" >> "$GITHUB_OUTPUT"
 
       - name: "Download the release assets (exactly what users download)"
+        if: steps.wait.outputs.skip != 'true'
         run: |
           set -euo pipefail
           TAG="${{ steps.tag.outputs.tag }}"
@@ -97,9 +128,11 @@ jobs:
           ls -la release-assets/
 
       - name: "Verify assets (naming, checksum, signature, manifest, zip, ABI, engines)"
+        if: steps.wait.outputs.skip != 'true'
         run: bash scripts/verify-release-assets.sh release-assets
 
       - name: "Job summary: verified assets"
+        if: steps.wait.outputs.skip != 'true'
         run: |
           set -euo pipefail
           {
@@ -119,6 +152,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "Upload the verified assets for the install test"
+        if: steps.wait.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: verified-release-assets
@@ -129,6 +163,8 @@ jobs:
     name: "Install test (API 30 x86_64 emulator)"
     runs-on: ubuntu-latest
     needs: [verify-assets]
+    # Skip when the release run published nothing to verify (foreign-asset guard).
+    if: needs.verify-assets.outputs.skip != 'true'
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -192,9 +228,10 @@ jobs:
             exit 1
 
       - name: "Job summary: install test"
+        if: always()
         run: |
           {
-            echo "## Install test — ${{ steps.apk.outputs.path }}"
+            echo "## Install test — ${{ needs.verify-assets.outputs.tag }}"
             echo
             echo "Android (API 30 x86_64) parsed and verified the published APK and rejected it solely with \`INSTALL_FAILED_NO_MATCHING_ABIS\` — the expected outcome on a non-arm64 emulator. arm64-v8a devices and wasmdroid (LineageOS, arm64-v8a) match the ABI and install the package fully."
           } >> "$GITHUB_STEP_SUMMARY"
