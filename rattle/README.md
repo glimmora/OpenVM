@@ -83,6 +83,7 @@ seconds.
 | t06 | `t06_no_placeholders` | no `TODO`/`FIXME`/`XXX`/`staged-but-incomplete` markers under `app/src/main` |
 | t07 | `t07_test_hygiene` | `package com.openvm` in every unit `*Test.kt`; no duplicate test class names; non-empty androidTest suite |
 | t08 | `t08_workflows_yaml` | every `.github/workflows/*.yml` parses as YAML (PyYAML; graceful structural fallback) with `jobs` + trigger |
+| t09 | `t09_release_verify` | `release-verify.yml` keeps the post-publish gate wired: `release: published` + `workflow_dispatch` triggers, `scripts/verify-release-assets.sh` as the verifier, install test accepting exactly `INSTALL_FAILED_NO_MATCHING_ABIS`, least-privilege permissions |
 
 ## Allowlist format
 
