@@ -121,20 +121,32 @@ for apk in "${APKS[@]}"; do
     else
         log "signature ok: v2=$v2 v3=$v3"
     fi
-    cert="$(grep -m1 'Signer #1 certificate DN:' <<<"$vout" | sed 's/^.*DN: *//' || true)"
+    # The DN line differs across apksigner versions ("Signer #1 certificate DN:"
+    # up to build-tools 36, "Signer certificate DN:" style in 37+): accept any
+    # line carrying a DN. An EMPTY extraction on a production asset is itself a
+    # failure — the debug-cert policy must be provable, not assumed.
+    cert="$(grep -im1 'dn:' <<<"$vout" | sed 's/^.*[Dd][Nn]: *//' || true)"
     case "$base" in
         *-debugsigned.apk)
             [[ "$cert" == *"Android Debug"* || "$cert" == *"CN=Android Debug"* ]] \
                 || { warn "$base is marked -debugsigned but certificate is: $cert"; fail=1; }
             ;;
         *)
-            [[ "$cert" == *"Android Debug"* ]] \
-                && { warn "$base is NOT marked -debugsigned but uses the Android debug certificate ($cert)"; fail=1; } \
-                || log "certificate: $cert"
+            if [ -z "$cert" ]; then
+                warn "$base: could not extract the signer certificate DN (unknown apksigner output format) — cannot prove it is not the debug cert"
+                fail=1
+            elif [[ "$cert" == *"Android Debug"* ]]; then
+                warn "$base is NOT marked -debugsigned but uses the Android debug certificate ($cert)"
+                fail=1
+            else
+                log "certificate: $cert"
+            fi
             ;;
     esac
 
-    # 4. manifest — parseable, right package, version matches the file name
+    # 4. manifest — parseable, right package, version matches the file name.
+    #    The SDK line label differs across aapt2 versions ("sdkVersion" up to
+    #    build-tools 36, "minSdkVersion" in 37+): accept either spelling.
     badging="$("$AAPT2" dump badging "$apk" 2>/dev/null || true)"
     if [ -z "$badging" ]; then
         warn "aapt2 dump badging FAILED for $base (unparseable AndroidManifest/resources)"
@@ -143,7 +155,7 @@ for apk in "${APKS[@]}"; do
     fi
     pkg="$(sed -n "s/^package: name='\([^']*\)'.*$/\1/p" <<<"$badging" | head -1)"
     vname="$(sed -n "s/.*versionName='\([^']*\)'.*$/\1/p" <<<"$badging" | head -1)"
-    minsdk="$(sed -n "s/^sdkVersion:'\([0-9]*\)'.*$/\1/p" <<<"$badging" | head -1)"
+    minsdk="$(sed -nE "s/^(sdkVersion|minSdkVersion):'([0-9]+)'.*$/\2/p" <<<"$badging" | head -1)"
     [ "$pkg" = "com.openvm" ] || { warn "$base: package is '$pkg' (expected com.openvm)"; fail=1; }
     [ "$vname" = "$ver" ] || { warn "$base: versionName '$vname' != file-name version '$ver'"; fail=1; }
     [ -n "$minsdk" ] && [ "$minsdk" -ge 26 ] || { warn "$base: minSdk '$minsdk' missing or < 26"; fail=1; }
