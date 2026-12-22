@@ -203,7 +203,9 @@ jobs:
           disable-animations: true
           emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front none -camera-back none"
           script: |
-            set +e -uo pipefail
+            # NOTE: this script runs under /bin/sh (dash) — POSIX only, no
+            # bashisms (no <<<, no pipefail, no [[ ]]).
+            set +e
             APK="${{ steps.apk.outputs.path }}"
             echo "=== adb install $APK ==="
             OUT="$(adb install -r "$APK" 2>&1 || true)"
@@ -213,11 +215,11 @@ jobs:
             # manifest, verified the signature block and rejected the package
             # purely because the emulator has no arm64 runtime. Everything
             # else (parse/signature/storage errors) means the artifact is bad.
-            if grep -q "INSTALL_FAILED_NO_MATCHING_ABIS" <<<"$OUT"; then
+            if printf '%s\n' "$OUT" | grep -q "INSTALL_FAILED_NO_MATCHING_ABIS"; then
               echo "OK — the APK is structurally valid; only the emulator's ABI differs (arm64 devices and wasmdroid install it fully)."
               exit 0
             fi
-            if grep -qE "^Success" <<<"$OUT"; then
+            if printf '%s\n' "$OUT" | grep -q "^Success"; then
               echo "::warning::The arm64 APK unexpectedly INSTALLED on x86_64 (no native libs were exercised). Uninstalling."
               adb uninstall com.openvm || true
               exit 0
