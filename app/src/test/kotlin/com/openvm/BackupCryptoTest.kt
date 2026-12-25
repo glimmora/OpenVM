@@ -194,10 +194,10 @@ class BackupCryptoTest {
         val dir = File(System.getProperty("java.io.tmpdir"), "ovpub-${System.nanoTime()}").apply { mkdirs() }
         try {
             val staged = File(dir, "stage.tar.gz").apply { writeText("archive-body") }
-            val dest = BackupArchiveIo.publishStagedArchive(staged, dir, "MyBox", "secret") {}
+            val dest = BackupArchiveIo.publishStagedArchive(staged, dir, "MyBox", "secret", onLog = {})
             assertTrue(dest.name.endsWith(BackupCrypto.FILE_SUFFIX))
             assertTrue(BackupCrypto.isEncryptedFile(dest))
-            val restored = BackupArchiveIo.prepareArchiveForRestore(dest, "secret", dir) {}
+            val restored = BackupArchiveIo.prepareArchiveForRestore(dest, "secret", dir, onLog = {})
             assertEquals("archive-body", restored.readText())
         } finally {
             dir.deleteRecursively()
@@ -210,11 +210,11 @@ class BackupCryptoTest {
         try {
             val staged = File(dir, "user.tar.gz").apply { writeText("user-content") }
             val dest = BackupArchiveIo.publishStagedArchive(
-                staged, dir, "UserBackup", "user-secret-password"
-            ) {}
+                staged, dir, "UserBackup", "user-secret-password", onLog = {}
+            )
             assertTrue(dest.name.endsWith(BackupCrypto.FILE_SUFFIX))
 
-            BackupArchiveIo.prepareArchiveForRestore(dest, null, dir) {}
+            BackupArchiveIo.prepareArchiveForRestore(dest, null, dir, onLog = {})
         } finally {
             dir.deleteRecursively()
         }
