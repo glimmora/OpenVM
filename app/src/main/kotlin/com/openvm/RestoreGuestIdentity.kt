@@ -3,6 +3,7 @@ package com.openvm
 import android.content.Context
 import android.util.Log
 import com.openvm.bootstrap.sanitizeScriptToken
+import com.openvm.pq.GuestPasswordVault
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -468,9 +469,10 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
     var pwFromPref = false
     if (pw.isNullOrEmpty() && config != null) {
         try {
-            val prefsName = "container_${config.id}_settings"
-            val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-            val fromPrefs = prefs.getString(GuestAccountManager.PREF_GUEST_PASSWORD, null)
+            // Sealed (FIPS 203 ML-KEM-768 KEM-DEM) or legacy plaintext —
+            // the vault opens sealed blobs with the device keyring and
+            // passes legacy values through unchanged.
+            val fromPrefs = GuestPasswordVault.load(context, config.id)
             if (!fromPrefs.isNullOrEmpty()) {
                 pw = fromPrefs
                 pwFromPref = true
@@ -698,8 +700,7 @@ private fun recordFailedProvisionAttempt(rootfs: File, onLog: (String) -> Unit):
  */
 internal fun ContainerRestoreEngine.deletePendingPasswordPref(config: ContainerConfig) {
     try {
-        context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
-            .edit().remove(GuestAccountManager.PREF_GUEST_PASSWORD).apply()
+        GuestPasswordVault.clear(context, config.id)
     } catch (e: Exception) {
         Log.w(ContainerRestoreEngine.TAG, "deletePendingPasswordPref: ${e.message}")
     }
@@ -717,13 +718,11 @@ private fun ContainerRestoreEngine.applyPendingPasswordOnProvisionedRootfs(
     config: ContainerConfig,
     onLog: (String) -> Unit
 ) {
-    val prefs = try {
-        context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
-    } catch (_: Exception) {
-        return
-    }
+    // Sealed (FIPS 203) or legacy plaintext; unopenable blobs load as null
+    // and fall through to default-account handling instead of provisioning
+    // a corrupt value.
     val pending = try {
-        prefs.getString(GuestAccountManager.PREF_GUEST_PASSWORD, null)
+        GuestPasswordVault.load(context, config.id)
     } catch (_: Exception) {
         null
     }

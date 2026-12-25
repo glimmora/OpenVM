@@ -29,6 +29,7 @@ compositor, native C shims, and PulseAudio audio bridging.
 - **Audio in the guest** — PulseAudio is bridged from the host into the container.
 - **Multiple containers** — several distros side by side, each with its own settings, terminal sessions and stats.
 - **Backups** — save and restore containers as portable `.ovbk` archives (optionally password-protected with AES-256-GCM); older `.plbk` backups remain readable.
+- **Post-quantum security** — NIST-standardized ML-KEM-768, ML-DSA-65 and SLH-DSA-128s (FIPS 203/204/205) protect guest passwords and environment backups (see below).
 
 ### Session identity modes
 
@@ -56,6 +57,36 @@ app away from Recents no longer kills your shells, so long-running jobs (builds,
 live (e.g. "Debian · terminal only") with a **Terminate** action to stop everything
 cleanly. Turn the toggle off to return to the classic behavior where leaving the app ends
 the session.
+
+### Post-quantum security (NIST FIPS 203 / 204 / 205)
+
+In August 2024 NIST finalized the first post-quantum cryptography standards. A future
+large quantum computer would break the classical crypto protecting data captured today
+("harvest now, decrypt later"), so OpenVM already guards its longest-lived secrets —
+guest account passwords and environment backups — with the three finalized standards:
+
+| Standard | Algorithm | Where OpenVM uses it |
+| --- | --- | --- |
+| **FIPS 203** | ML-KEM-768 (Kyber) | Key encapsulation: with HKDF-SHA256 and AES-256-GCM as a KEM-DEM hybrid it seals the wizard-chosen guest account password at rest, bound to its container id. |
+| **FIPS 204** | ML-DSA-65 (Dilithium) | Digital signatures: password-protected backups get an authenticity footer carrying the signer's public key and a signature over the encrypted stream's SHA-256, so any device can verify a backup's origin. |
+| **FIPS 205** | SLH-DSA-128s (SPHINCS+) | Hash-based signatures: self-certifies the per-device keyring, so tampering with stored key files is detected. |
+
+Implementation notes:
+
+- The algorithms ship via **Bouncy Castle** (`org.bouncycastle:bcprov-jdk18on`), **pinned
+to an exact version** (currently 1.80) — the PQ code and its tests are verified against
+that exact jar. Only the lightweight API is used (direct class references, no JCE
+provider registration), so it coexists with Android's platform "BC" provider.
+- A **per-device keyring** lives in app-private storage: keys are generated on the
+device at first use, public halves are re-derived from deterministic seeds (corrupted
+public-key files self-heal), and all writes are atomic.
+- **Backward compatibility**: v1/v2 backups restore unchanged; guest passwords stored
+as plaintext by older versions still load and are upgraded to sealed form on the next
+write; if PQ crypto is unavailable on a device, the affected feature degrades to the
+previous behavior instead of failing. A backup whose signature footer fails verification
+is refused.
+- **Settings → Post-Quantum Security** shows per-algorithm status and runs a runtime
+self-test (known-answer-style roundtrips for all three standards).
 
 ## Repository structure
 

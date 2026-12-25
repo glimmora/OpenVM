@@ -92,7 +92,8 @@ object BackupArchiveIo {
         backupDir: File,
         name: String,
         password: String?,
-        onLog: (String) -> Unit
+        onLog: (String) -> Unit,
+        pqSigner: BackupCrypto.PqBackupSigner? = null
     ): File {
         val encrypt = !password.isNullOrEmpty()
         val dest = if (encrypt) {
@@ -103,7 +104,7 @@ object BackupArchiveIo {
         if (dest.exists()) dest.delete()
         if (encrypt) {
             onLog("Encrypting backup with your password…")
-            BackupCrypto.encryptFile(stagedTar, dest, password)
+            BackupCrypto.encryptFile(stagedTar, dest, password, pqSigner)
         } else {
             stagedTar.inputStream().use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }
@@ -132,7 +133,8 @@ object BackupArchiveIo {
         file: File,
         password: String?,
         cacheDir: File,
-        onLog: (String) -> Unit
+        onLog: (String) -> Unit,
+        onPqSignature: ((BackupCrypto.PqBackupInfo) -> Unit)? = null
     ): File {
         val encrypted = BackupCrypto.isEncryptedName(file.name) || BackupCrypto.isEncryptedFile(file)
         if (!encrypted) return file
@@ -142,7 +144,7 @@ object BackupArchiveIo {
         onLog("Decrypting password-protected backup…")
         val dest = File(cacheDir, "restore_decrypted_${System.currentTimeMillis()}.tar.gz")
         try {
-            BackupCrypto.decryptFile(file, dest, password)
+            BackupCrypto.decryptFile(file, dest, password, onPqSignature)
         } catch (t: Throwable) {
             dest.delete()
             throw t

@@ -47,6 +47,32 @@ All notable changes to this project are documented in this file.
   Recents, so long-running jobs keep going; the persistent session notification now
   reflects reality ("Debian · terminal only" / "… · desktop only") and keeps its
   Terminate action.
+- **Post-quantum cryptography (NIST FIPS 203 / 204 / 205)** — OpenVM now guards its
+  longest-lived secrets — guest account passwords and environment backups — with the
+  post-quantum standards NIST finalized in August 2024, closing the
+  harvest-now-decrypt-later window on data that must stay secret for years:
+  - **FIPS 203 ML-KEM-768** (Kyber) key encapsulation: combined with HKDF-SHA256 and
+    AES-256-GCM into a KEM-DEM hybrid, it seals the wizard-chosen guest account
+    password at rest (bound to its container id via AES-GCM AAD) instead of leaving
+    it in plaintext preferences;
+  - **FIPS 204 ML-DSA-65** (Dilithium) digital signatures: password-protected
+    environment backups are signed by the device keyring and carry an authenticity
+    footer with the signer's public key;
+  - **FIPS 205 SLH-DSA-128s** (SPHINCS+) hash-based signatures: the per-device
+    keyring self-certifies itself, so tampering with stored key files is detected;
+  - **v3 backup format (`PLBK3`)** — the v2 chunked AES-256-GCM stream plus an
+    ML-DSA-65 footer; v1/v2 backups still restore unchanged, and a footer that fails
+    verification refuses the restore (`PQTamperedBackupException`);
+  - implemented through Bouncy Castle's lightweight API (`bcprov-jdk18on` pinned to
+    an exact version, 1.80) with direct class references only — no JCE provider
+    registration, so it coexists with Android's platform "BC" provider;
+  - legacy plaintext preference values still load (upgraded to sealed form on the
+    next write), and devices where PQ crypto is unavailable degrade gracefully to
+    the previous behavior instead of failing installs;
+  - **Settings → Post-Quantum Security** shows per-algorithm status and runs a
+    runtime self-test (known-answer-style roundtrips for all three standards);
+  - covered by new unit tests (PQCryptoTest, PQKeyringTest, BackupCryptoPqFooterTest)
+    plus instrumented coverage of the PQ backup path.
 
 ### Bug fixes
 

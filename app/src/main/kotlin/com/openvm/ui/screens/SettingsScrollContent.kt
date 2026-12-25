@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -216,6 +218,26 @@ internal fun SettingsScrollContent(
             isNotificationGranted = isNotificationGranted,
             accentColor = accentColor,
             isDarkTheme = isDarkTheme
+        )
+    }
+
+    // —— Security ——
+    SettingsSectionLabel("SECURITY")
+    SettingsGroupCard {
+        SettingsNavRow(
+            title = "Post-Quantum Security",
+            subtitle = "NIST-standardized cryptography status and device keyring",
+            onClick = { onConfigureClick("pq_security") },
+            showDivider = false,
+            isDarkTheme = isDarkTheme,
+            trailing = {
+                Icon(
+                    Icons.Filled.Shield,
+                    contentDescription = null,
+                    tint = textSecondaryColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         )
     }
 

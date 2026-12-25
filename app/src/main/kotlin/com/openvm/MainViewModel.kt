@@ -126,6 +126,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Full-page Big screen (scrcpy) companion settings. */
     var showBigScreenSettingsState by mutableStateOf(false)
 
+    /** Full-page Post-Quantum Security status (NIST crypto self-test + keyring). */
+    var showPqSecurityState by mutableStateOf(false)
+
     /**
      * When non-null, show package tips for this distro id (e.g. "debian").
      * Use [showDistroTipsChooserState] when the user should pick a distro first.

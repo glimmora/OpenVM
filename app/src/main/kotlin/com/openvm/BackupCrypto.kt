@@ -1,8 +1,12 @@
 package com.openvm
 
+import com.openvm.pq.PQCrypto
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -18,10 +22,27 @@ import javax.crypto.spec.SecretKeySpec
  * New writes use [MAGIC_V2] chunked GCM so a multi-hundred-MB archive never
  * sits in a Conscrypt ByteArrayOutputStream (Crash L). [MAGIC] v1 files still
  * decrypt for older small backups.
+ *
+ * v3 ([MAGIC_V3]) adds a post-quantum authenticity footer: the whole encrypted
+ * stream is SHA-256-hashed while written, and the hash is signed with the
+ * device ML-DSA-65 key (NIST FIPS 204). The footer carries the signer's public
+ * key, so any device can verify the backup's origin before spending minutes
+ * decrypting a multi-GB archive. Confidentiality stays password-based, keeping
+ * backups portable across devices. Tampered footer -> [PQTamperedBackupException].
  */
 object BackupCrypto {
     const val MAGIC = "PLBK1"
     const val MAGIC_V2 = "PLBK2"
+    const val MAGIC_V3 = "PLBK3"
+
+    /**
+     * Start of the post-quantum (ML-DSA-65) authenticity footer. Exactly
+     * IV_LEN (12) bytes so the reader can detect it in the slot where the
+     * next chunk's IV would begin without over-consuming footer fields.
+     */
+    const val FOOTER_MAGIC = "PQD1-MLDSA65"
+    private val FOOTER_MAGIC_BYTES = FOOTER_MAGIC.toByteArray(Charsets.US_ASCII)
+    private val FOOTER_MAGIC_PREFIX = FOOTER_MAGIC_BYTES.copyOfRange(0, 4)
     const val FILE_SUFFIX = ".ovbk"
 
     // legacy .plbk kept readable for old backups
@@ -36,6 +57,20 @@ object BackupCrypto {
 
     class WrongPasswordException : Exception("Wrong backup password")
 
+    /** The backup's post-quantum footer failed verification — tampering or corruption. */
+    class PQTamperedBackupException(message: String) : Exception(message)
+
+    /** A post-quantum signature produced by the device ML-DSA-65 keyring. */
+    data class PqBackupSignature(val publicKey: ByteArray, val signature: ByteArray)
+
+    /** Signs the SHA-256 digest of an encrypted backup stream (FIPS 204). */
+    fun interface PqBackupSigner {
+        fun sign(streamDigest: ByteArray): PqBackupSignature
+    }
+
+    /** Verification outcome reported while decrypting a v3 backup. */
+    data class PqBackupInfo(val publicKey: ByteArray, val verified: Boolean)
+
     fun isEncryptedName(name: String): Boolean {
         return name.endsWith(FILE_SUFFIX, ignoreCase = true) ||
             name.endsWith(LEGACY_FILE_SUFFIX, ignoreCase = true)
@@ -46,44 +81,80 @@ object BackupCrypto {
         return file.inputStream().use { input ->
             val magic = readExactOrNull(input, MAGIC_LEN) ?: return@use false
             val s = magic.decodeToString()
-            s == MAGIC || s == MAGIC_V2
+            s == MAGIC || s == MAGIC_V2 || s == MAGIC_V3
         }
     }
 
-    fun encrypt(input: InputStream, output: OutputStream, password: String) {
+    fun encrypt(
+        input: InputStream,
+        output: OutputStream,
+        password: String,
+        pqSigner: PqBackupSigner? = null
+    ) {
         require(password.isNotEmpty()) { "Password required" }
         val salt = ByteArray(SALT_LEN).also { SecureRandom().nextBytes(it) }
         val key = deriveKey(password, salt)
-        output.write(MAGIC_V2.toByteArray(Charsets.US_ASCII))
-        output.write(salt)
-        writeInt(output, CHUNK_BYTES)
+        val digester = if (pqSigner != null) MessageDigest.getInstance("SHA-256") else null
+        // Signed digest domain (must match the reader exactly): the version
+        // magic is NOT hashed — decrypt() consumes it before the v3 reader
+        // starts hashing — so v3 writes it raw, then digests salt, chunkSize,
+        // every chunk and finally the 12-byte footer magic (which the reader
+        // consumes as a would-be IV before switching its digest off).
+        output.write((if (digester != null) MAGIC_V3 else MAGIC_V2).toByteArray(Charsets.US_ASCII))
+        val sink: OutputStream = if (digester != null) {
+            DigestOutputStream(output, digester)
+        } else {
+            output
+        }
+        sink.write(salt)
+        writeInt(sink, CHUNK_BYTES)
         val plain = ByteArray(CHUNK_BYTES)
         while (true) {
             val n = readAtMost(input, plain)
             if (n <= 0) break
-            val iv = ByteArray(IV_LEN).also { SecureRandom().nextBytes(it) }
+            val iv = freshIv(digester != null)
             val cipher = gcm(Cipher.ENCRYPT_MODE, key, iv)
             val packed = cipher.doFinal(plain, 0, n)
-            output.write(iv)
-            writeInt(output, packed.size)
-            output.write(packed)
+            sink.write(iv)
+            writeInt(sink, packed.size)
+            sink.write(packed)
+        }
+        if (pqSigner != null && digester != null) {
+            // The 12-byte footer magic goes through the digest LAST — the
+            // reader has hashed it as a would-be IV by the time it verifies.
+            sink.write(FOOTER_MAGIC_BYTES)
+            val signature = pqSigner.sign(digester.digest())
+            require(signature.publicKey.size in 512..8192) { "PQ footer public key size invalid" }
+            require(signature.signature.size in 1024..16384) { "PQ footer signature size invalid" }
+            // Footer body is written raw — it is not part of the signed digest.
+            writeShort(output, signature.publicKey.size)
+            output.write(signature.publicKey)
+            writeShort(output, signature.signature.size)
+            output.write(signature.signature)
+            sink.flush()
         }
     }
 
-    fun decrypt(input: InputStream, output: OutputStream, password: String) {
+    fun decrypt(
+        input: InputStream,
+        output: OutputStream,
+        password: String,
+        onPqSignature: ((PqBackupInfo) -> Unit)? = null
+    ) {
         require(password.isNotEmpty()) { "Password required" }
         val magic = readExact(input, MAGIC_LEN).decodeToString()
         when (magic) {
+            MAGIC_V3 -> decryptV3(input, output, password, onPqSignature)
             MAGIC_V2 -> decryptV2(input, output, password)
             MAGIC -> decryptV1(input, output, password)
             else -> throw IllegalArgumentException("Not an encrypted OpenVM backup")
         }
     }
 
-    fun encryptFile(src: File, dest: File, password: String) {
+    fun encryptFile(src: File, dest: File, password: String, pqSigner: PqBackupSigner? = null) {
         try {
             src.inputStream().use { input ->
-                dest.outputStream().use { output -> encrypt(input, output, password) }
+                dest.outputStream().use { output -> encrypt(input, output, password, pqSigner) }
             }
         } catch (t: Throwable) {
             dest.delete()
@@ -91,14 +162,19 @@ object BackupCrypto {
         }
     }
 
-    fun decryptFile(src: File, dest: File, password: String) {
+    fun decryptFile(
+        src: File,
+        dest: File,
+        password: String,
+        onPqSignature: ((PqBackupInfo) -> Unit)? = null
+    ) {
         val parent = dest.parentFile ?: throw IllegalArgumentException("Destination has no parent")
         parent.mkdirs()
         val tmp = File(parent, dest.name + ".partial")
         try {
             if (tmp.exists()) tmp.delete()
             src.inputStream().use { input ->
-                tmp.outputStream().use { output -> decrypt(input, output, password) }
+                tmp.outputStream().use { output -> decrypt(input, output, password, onPqSignature) }
             }
             if (dest.exists() && !dest.delete()) {
                 dest.delete()
@@ -128,6 +204,36 @@ object BackupCrypto {
     }
 
     private fun decryptV2(input: InputStream, output: OutputStream, password: String) {
+        decryptChunks(input, output, password, null)
+    }
+
+    /**
+     * v3 = the v2 chunk stream plus an ML-DSA-65 footer. The reader hashes
+     * every byte it consumes (including the footer magic it mistook for an
+     * IV), turns off the digest, then verifies the footer signature over the
+     * captured digest. A v3 stream without a footer (e.g. truncated) still
+     * restores — it just reports as unverified; a footer that fails
+     * verification throws [PQTamperedBackupException] and restores nothing.
+     */
+    private fun decryptV3(
+        input: InputStream,
+        output: OutputStream,
+        password: String,
+        onPqSignature: ((PqBackupInfo) -> Unit)?
+    ) {
+        val digester = MessageDigest.getInstance("SHA-256")
+        val info = decryptChunks(DigestInputStream(input, digester), output, password, digester)
+        if (onPqSignature != null) {
+            onPqSignature(info ?: PqBackupInfo(ByteArray(0), false))
+        }
+    }
+
+    private fun decryptChunks(
+        input: InputStream,
+        output: OutputStream,
+        password: String,
+        footerDigest: MessageDigest?
+    ): PqBackupInfo? {
         val salt = readExact(input, SALT_LEN)
         val chunkSize = readInt(input)
         if (chunkSize <= 0 || chunkSize > 8 * 1024 * 1024) {
@@ -137,11 +243,17 @@ object BackupCrypto {
         val maxPacked = chunkSize + 32
         while (true) {
             val first = input.read()
-            if (first < 0) return
+            if (first < 0) return null
             val iv = ByteArray(IV_LEN)
             iv[0] = first.toByte()
             val ivRest = readExact(input, IV_LEN - 1)
             System.arraycopy(ivRest, 0, iv, 1, IV_LEN - 1)
+            if (footerDigest != null && iv.contentEquals(FOOTER_MAGIC_BYTES)) {
+                // The footer body is NOT part of the signed digest — stop
+                // hashing before reading it (v3 input is a DigestInputStream).
+                (input as? DigestInputStream)?.on(false)
+                return readFooterAndVerify(input, footerDigest)
+            }
             val packedLen = readInt(input)
             if (packedLen < 16 || packedLen > maxPacked) {
                 throw IllegalArgumentException("Truncated encrypted backup")
@@ -156,6 +268,40 @@ object BackupCrypto {
                 throw unwrapAuth(e)
             }
             output.write(plain)
+        }
+    }
+
+    /**
+     * Parse and verify the ML-DSA-65 footer: FOOTER_MAGIC(12) | pubLen(2) |
+     * pub | sigLen(2) | sig, with the signature covering the SHA-256 of
+     * everything up to and including the footer magic. Any tampering is fatal.
+     */
+    private fun readFooterAndVerify(input: InputStream, digest: MessageDigest): PqBackupInfo {
+        val pubLen = readShort(input)
+        if (pubLen < 512 || pubLen > 8192) {
+            throw PQTamperedBackupException("Malformed post-quantum footer")
+        }
+        val pub = readExact(input, pubLen)
+        val sigLen = readShort(input)
+        if (sigLen < 1024 || sigLen > 16384) {
+            throw PQTamperedBackupException("Malformed post-quantum footer")
+        }
+        val sig = readExact(input, sigLen)
+        if (!PQCrypto.dsaVerify(pub, digest.digest(), sig)) {
+            throw PQTamperedBackupException(
+                "Backup failed post-quantum signature verification (ML-DSA-65, FIPS 204)"
+            )
+        }
+        return PqBackupInfo(pub, true)
+    }
+
+    /** Fresh 12-byte IV; v3 streams never emit one colliding with the footer magic. */
+    private fun freshIv(pqFooter: Boolean): ByteArray {
+        while (true) {
+            val iv = ByteArray(IV_LEN).also { SecureRandom().nextBytes(it) }
+            if (!pqFooter || !iv.copyOfRange(0, 4).contentEquals(FOOTER_MAGIC_PREFIX)) {
+                return iv
+            }
         }
     }
 
@@ -208,6 +354,16 @@ object BackupCrypto {
         output.write((value ushr 16) and 0xFF)
         output.write((value ushr 8) and 0xFF)
         output.write(value and 0xFF)
+    }
+
+    private fun writeShort(output: OutputStream, value: Int) {
+        output.write((value ushr 8) and 0xFF)
+        output.write(value and 0xFF)
+    }
+
+    private fun readShort(input: InputStream): Int {
+        val b = readExact(input, 2)
+        return ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
     }
 
     private fun readInt(input: InputStream): Int {

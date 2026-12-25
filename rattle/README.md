@@ -84,6 +84,7 @@ seconds.
 | t07 | `t07_test_hygiene` | `package com.openvm` in every unit `*Test.kt`; no duplicate test class names; non-empty androidTest suite |
 | t08 | `t08_workflows_yaml` | every `.github/workflows/*.yml` parses as YAML (PyYAML; graceful structural fallback) with `jobs` + trigger |
 | t09 | `t09_release_verify` | `release-verify.yml` keeps the post-publish gate wired: `release: published` + `workflow_dispatch` triggers, `scripts/verify-release-assets.sh` as the verifier, install test accepting exactly `INSTALL_FAILED_NO_MATCHING_ABIS`, least-privilege permissions |
+| t10 | `t10_pq_standards` | post-quantum layer stays NIST-standard and wired: exact-pinned `bcprov-jdk18on` in `app/build.gradle.kts` (no `+`/SNAPSHOT/ranges), ML-KEM-768 / ML-DSA-65 / SLH-DSA-128s parameter sets + FIPS 203/204/205 docs in `PQCrypto.kt`, `PLBK3` v3 magic + ML-DSA-65 footer + `PQTamperedBackupException` in `BackupCrypto.kt`, PQ unit tests (`PQCryptoTest` / `PQKeyringTest` / `BackupCryptoPqFooterTest`, ≥ 5 `@Test` each), `GuestPasswordVault.kt` legacy-plaintext fallback, no hardcoded hex key material in `com/openvm/pq` |
 
 ## Allowlist format
 

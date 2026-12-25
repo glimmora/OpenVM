@@ -609,8 +609,24 @@ class BackupRestoreService : Service() {
                 }
             } else {
                 logToMini("Encrypting the export with your password…")
+                // Post-quantum authenticity footer (ML-DSA-65, NIST FIPS 204):
+                // the whole encrypted stream is signed with the device keyring
+                // so any OpenVM install can later verify the backup's origin.
+                // Unavailable PQ engine -> v2 backup, identical to before.
+                val pqSigner = try {
+                    val keyring = com.openvm.pq.PQKeyring.forDir(
+                        com.openvm.pq.PQKeyring.defaultDir(filesDir)
+                    )
+                    BackupCrypto.PqBackupSigner { digest ->
+                        val (publicKey, signature) = keyring.dsaSign(digest)
+                        BackupCrypto.PqBackupSignature(publicKey, signature)
+                    }.also { logToMini("Signing the export with ML-DSA-65 (NIST FIPS 204)…") }
+                } catch (e: Exception) {
+                    Log.w(TAG, "PQ backup signing unavailable: ${e.message}")
+                    null
+                }
                 staged.inputStream().use { input ->
-                    BackupCrypto.encrypt(input, counting, password)
+                    BackupCrypto.encrypt(input, counting, password, pqSigner)
                 }
             }
             counting.flush()
@@ -701,8 +717,19 @@ class BackupRestoreService : Service() {
                         file = file,
                         password = password,
                         cacheDir = cacheDir,
-                        onLog = { logToMini(it) }
+                        onLog = { logToMini(it) },
+                        onPqSignature = { info ->
+                            if (info.verified) {
+                                logToMini("✓ Backup signature verified (ML-DSA-65, NIST FIPS 204)")
+                            } else {
+                                logToMini("ℹ Backup has no post-quantum signature (legacy format)")
+                            }
+                        }
                     )
+                } catch (e: BackupCrypto.PQTamperedBackupException) {
+                    deleteRestoreSourceCopy(file)
+                    completeOperation(false, "${e.message}")
+                    return@Thread
                 } catch (e: BackupCrypto.WrongPasswordException) {
                     deleteRestoreSourceCopy(file)
                     completeOperation(false, "This backup is password-protected. Enter the password to restore.")

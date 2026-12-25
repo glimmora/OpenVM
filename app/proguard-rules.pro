@@ -18,3 +18,9 @@
 # Keep enums that are serialized or passed as strings via broadcasts/prefs
 -keepclassmembers enum com.openvm.Bootstrap$SetupStep { *; }
 -keepclassmembers enum com.openvm.Bootstrap$InstallPhase { *; }
+
+# Bouncy Castle (post-quantum, NIST FIPS 203/204/205) — lightweight API is used
+# through direct references only (no reflection, no JCE provider lookup), so
+# R8 keeps exactly the reachable classes and is free to rename them, which also
+# prevents any collision with the platform's stripped boot-classpath BC.
+-dontwarn org.bouncycastle.**

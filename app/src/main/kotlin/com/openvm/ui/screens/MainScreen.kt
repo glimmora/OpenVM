@@ -272,6 +272,7 @@ fun MainScreen(
     val showLearnMoreState = viewModel.showLearnMoreState
     var coverBottomNav by remember { mutableStateOf(false) }
     val showExperimentalSettingsState = viewModel.showExperimentalSettingsState
+    val showPqSecurityState = viewModel.showPqSecurityState
     val showDistroTipsForDistro = viewModel.showDistroTipsForDistro
     val showDistroTipsChooserState = viewModel.showDistroTipsChooserState
     // Clone environment progress (dialog shown while the rootfs copy runs).
@@ -670,6 +671,7 @@ fun MainScreen(
                                                     viewModel.requestExperimentalSettings()
                                                 }
                                                 "big_screen" -> viewModel.showBigScreenSettingsState = true
+                                                "pq_security" -> viewModel.showPqSecurityState = true
                                                 else -> {
                                                     viewModel.globalSettingsSectionState = section
                                                     viewModel.showGlobalSettingsState = true
@@ -772,6 +774,11 @@ fun MainScreen(
                         onDismiss = { viewModel.showBigScreenSettingsState = false },
                         onSettingsSaved = actions.onGlobalSettingsSaved
                     )
+                }
+
+                // PQSecurityScreen owns its BackHandler (DiagnosticsScreen pattern).
+                if (showPqSecurityState) {
+                    PQSecurityScreen(onClose = { viewModel.showPqSecurityState = false })
                 }
 
                 if (showDistroTipsChooserState) {

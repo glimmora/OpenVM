@@ -28,6 +28,7 @@ import com.openvm.ContainerConfig
 import com.openvm.ContainerImageCatalog
 import com.openvm.ContainerManager
 import com.openvm.GuestAccountManager
+import com.openvm.pq.GuestPasswordVault
 import com.openvm.InstallCardProgress
 import com.openvm.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -372,12 +373,11 @@ fun NewContainerSheet(
                     GuestAccountManager.isAcceptablePassword(password)
                 ) {
                     try {
-                        context.getSharedPreferences(
-                            "container_${config.id}_settings",
-                            Context.MODE_PRIVATE
-                        ).edit()
-                            .putString(GuestAccountManager.PREF_GUEST_PASSWORD, password)
-                            .apply()
+                        // Sealed to the device ML-KEM-768 keyring (FIPS 203)
+                        // before it ever touches persistent storage; falls
+                        // back to the legacy plaintext pref only when the PQ
+                        // engine is unavailable on this device.
+                        GuestPasswordVault.store(context, config.id, password)
                     } catch (_: Exception) {
                     }
                 }

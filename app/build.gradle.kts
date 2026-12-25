@@ -234,6 +234,12 @@ dependencies {
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     implementation(project(":display"))
 
+    // NIST post-quantum cryptography (FIPS 203 ML-KEM-768, FIPS 204 ML-DSA-65,
+    // FIPS 205 SLH-DSA-128s) via the Bouncy Castle lightweight API — no JCE
+    // provider registration, so it coexists with the platform's stripped BC.
+    // Pinned: PQ classes are verified against this exact version (PQCryptoTest).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+
     // Jetpack Compose
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
