@@ -388,8 +388,11 @@ internal fun Step1Content(
                                 ?: "Created for you inside the environment (lowercase).",
                             fontFamily = FontFamily.Default,
                             fontSize = 10.sp,
-                            color = if (usernameError != null) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (usernameError != null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     },
                     isError = usernameError != null,
@@ -430,8 +433,11 @@ internal fun Step1Content(
                             ?: "Leave empty for no password. Used for sudo/su inside the environment.",
                         fontFamily = FontFamily.Default,
                         fontSize = 10.sp,
-                        color = if (passwordError != null) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (passwordError != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 },
                 isError = passwordError != null,
