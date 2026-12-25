@@ -57,15 +57,19 @@ object PQCrypto {
 
     /** FIPS 203 ML-KEM-768: encapsulation ciphertext size in bytes. */
     const val MLKEM768_ENCAPSULATION_BYTES = 1088
+
     /** FIPS 203 ML-KEM-768: encoded public key size in bytes. */
     const val MLKEM768_PUBLIC_KEY_BYTES = 1184
+
     /** FIPS 203 ML-KEM-768: (d, z) seed pair used to rebuild the private key. */
     const val MLKEM768_SEED_BYTES = 64
+
     /** FIPS 203 ML-KEM-768: shared secret size in bytes (256-bit). */
     const val MLKEM768_SHARED_SECRET_BYTES = 32
 
     /** FIPS 204 ML-DSA-65: encoded public key size in bytes. */
     const val MLDSA65_PUBLIC_KEY_BYTES = 1952
+
     /** FIPS 204 ML-DSA-65: 32-byte seed rebuilds the full keypair deterministically. */
     const val MLDSA65_SEED_BYTES = 32
 
