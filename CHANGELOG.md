@@ -11,6 +11,14 @@ All notable changes to this project are documented in this file.
 - **Session identity modes at creation** — new containers can be created as a regular
   user with `sudo`, as `root`, or as a restricted user; the choice applies to both
   terminal and desktop sessions of that container.
+- **Custom username and optional password at install** — the New environment wizard now
+  shows a **Linux username** field (default `openvm`, live POSIX validation) and an
+  optional **password** field with confirmation, right under the session-identity
+  picker. The chosen username is created inside the environment by account provisioning
+  (an explicit choice wins over any image-baked account — image adoption is skipped for
+  it), and the password is applied to both the user and the mirrored `root` credential
+  (used by `sudo`/`su`), then wiped from device storage. Leaving the password empty
+  keeps the previous passwordless behavior.
 - **Clone environment** — duplicate an installed container (filesystem and settings)
   straight from its card to experiment safely or stage a second environment.
 - **Import / export environment via the Android file picker** — backups are portable
@@ -22,6 +30,27 @@ All notable changes to this project are documented in this file.
   Recents, so long-running jobs keep going; the persistent session notification now
   reflects reality ("Debian · terminal only" / "… · desktop only") and keeps its
   Terminate action.
+
+### Bug fixes
+
+- **No UI under the system bars anymore** — with edge-to-edge enforced (targetSdk 35+)
+  several screens and overlays could end up behind the status bar (top) or the Android
+  navigation bar (bottom):
+  - the floating bottom bar on Home/Settings now applies `navigationBarsPadding()`;
+  - full-screen overlays and dialogs (New environment wizard, Onboarding, Global / Big
+    screen / Experimental / Diagnostics settings) gained status- and navigation-bar
+    padding, plus IME padding where text fields live;
+  - modal sheets (Container settings, Feedback) with zeroed `contentWindowInsets` pad
+    their content above the navigation bar;
+  - the GUI special-keys bar (X11) lifts above the navigation bar when bars are visible;
+  - the X11 display activity (`:display`) now pads its whole layout root out of the
+    system bars whenever the bars are shown (fullscreen preference off) — the desktop,
+    extra-keys bar and stub no longer draw underneath them; deprecated translucent
+    system-bar flags were removed;
+  - the Wayland edge pill clamps its position to the safe area between the status and
+    navigation bars (dragging can no longer drop it under a bar).
+  Immersive fullscreen (the default for GUI sessions) is unchanged — bars hidden,
+  whole screen used.
 
 ### Privacy & permissions
 

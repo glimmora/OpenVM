@@ -473,6 +473,8 @@ fun ContainerSettingsSheet(
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .heightIn(min = 280.dp)
+                // Never overlap the Android system navigation bar (edge-to-edge).
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(rememberScrollState())
         ) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -91,6 +92,8 @@ fun FeedbackAndSuggestionsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // Never overlap the Android system navigation bar (edge-to-edge).
+                .navigationBarsPadding()
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState())
         ) {

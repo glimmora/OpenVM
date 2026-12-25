@@ -403,7 +403,11 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
 
     // 1) Resolve account name.
     val detected = detectGuestUsername(rootfs)
-    val desired = config?.defaultUser?.trim()?.takeIf { it.isNotEmpty() }
+    // An explicit defaultUser means the user picked a name at install time
+    // (or post-install account management) — that choice must win over
+    // whatever account the image happened to bake in.
+    val explicitDefault = config?.defaultUser?.trim()?.takeIf { it.isNotEmpty() }
+    val desired = explicitDefault
         ?: detected
         ?: config?.username?.takeIf { it.isNotBlank() && it != "root" }
         ?: GuestAccountManager.DEFAULT_GUEST_USER
@@ -413,8 +417,9 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
         user = GuestAccountManager.DEFAULT_GUEST_USER
     }
     // Golden images that already bake a real account keep it (adoption):
-    // detection is ground truth over a wizard name that was never created.
-    if (detected != null && detected != user) {
+    // detection is ground truth over a wizard name that was never created —
+    // EXCEPT when the name was an explicit user choice (defaultUser above).
+    if (explicitDefault == null && detected != null && detected != user) {
         val detectedLc = detected.trim().lowercase()
         if (GuestAccountManager.isAcceptableUsername(detectedLc)) {
             onLog("ℹ provision: adopting image user '$detectedLc' (requested '$user')")

@@ -54,11 +54,20 @@ private fun edgePeekPx(density: Float): Int = (20 * density).toInt()
 
 /**
  * Clamp a saved fractional pill Y to a valid top position for the current screen.
- * Never lets the range go negative (tiny windows / early layout metrics) —
- * `coerceIn(0, negative)` would throw [IllegalArgumentException].
+ * Insets keep the pill clear of the status bar (top) and navigation bar (bottom)
+ * while the bars are visible. Never lets the range go negative (tiny windows /
+ * early layout metrics) — `coerceIn(0, negative)` would throw [IllegalArgumentException].
  */
-internal fun clampPillY(savedYr: Float, screenH: Int, pillH: Int): Int =
-    (savedYr * screenH).toInt().coerceIn(0, (screenH - pillH).coerceAtLeast(0))
+internal fun clampPillY(
+    savedYr: Float,
+    screenH: Int,
+    pillH: Int,
+    topInset: Int = 0,
+    bottomInset: Int = 0
+): Int = (savedYr * screenH).toInt().coerceIn(
+    topInset.coerceAtLeast(0),
+    (screenH - bottomInset - pillH).coerceAtLeast(topInset.coerceAtLeast(0))
+)
 
 internal fun WaylandActivity.showPillPopup() {
     val host = this
@@ -107,7 +116,7 @@ internal fun WaylandActivity.showPillPopup() {
     val savedYr = prefs.getFloat("yr", defaultYr)
 
     pillX = if (savedXr < 0.5f) 0 else screenW - wPx
-    pillY = clampPillY(savedYr, screenH, hPx)
+    pillY = clampPillY(savedYr, screenH, hPx, systemBarInsetTopPx, systemBarInsetBottomPx)
 
     isPillHidden = true
     menuExpanded = false
@@ -222,8 +231,13 @@ internal fun WaylandActivity.showPillPopup() {
                         isClick = false
                         isDraggingPill = true
 
+                        // Stay clear of the status bar / navigation bar insets.
                         val nextX = (initialX + dx).toInt().coerceIn(0, liveW - livePillW)
-                        val nextY = (initialY + dy).toInt().coerceIn(0, liveH - liveHPx)
+                        val nextY = (initialY + dy).toInt().coerceIn(
+                            systemBarInsetTopPx,
+                            (liveH - systemBarInsetBottomPx - liveHPx)
+                                .coerceAtLeast(systemBarInsetTopPx)
+                        )
 
                         currentDrawX = nextX.toFloat()
                         currentDrawY = nextY.toFloat()
@@ -240,7 +254,11 @@ internal fun WaylandActivity.showPillPopup() {
                         val dx = event.rawX - startX
                         val dy = event.rawY - startY
                         val finalX = (initialX + dx).toInt().coerceIn(0, liveW - livePillW)
-                        val finalY = (initialY + dy).toInt().coerceIn(0, liveH - liveHPx)
+                        val finalY = (initialY + dy).toInt().coerceIn(
+                            systemBarInsetTopPx,
+                            (liveH - systemBarInsetBottomPx - liveHPx)
+                                .coerceAtLeast(systemBarInsetTopPx)
+                        )
 
                         pillX = if (finalX < liveW / 2) 0 else liveW - livePillW
                         pillY = finalY
@@ -309,10 +327,14 @@ internal fun WaylandActivity.updatePillPopupSize(expanded: Boolean) {
     val hPx = (64 * density).toInt()
     val shiftPx = edgePeekPx(density)
 
-    // Keep logical edge (left vs right) and clamp Y to the current screen.
+    // Keep logical edge (left vs right) and clamp Y to the current screen,
+    // staying clear of the status bar / navigation bar insets.
     val onLeft = pillX == 0
     pillX = if (onLeft) 0 else screenW - wPx
-    pillY = pillY.coerceIn(0, (screenH - hPx).coerceAtLeast(0))
+    pillY = pillY.coerceIn(
+        systemBarInsetTopPx,
+        (screenH - systemBarInsetBottomPx - hPx).coerceAtLeast(systemBarInsetTopPx)
+    )
 
     val drawX = if (onLeft) {
         if (isPillHidden) -shiftPx else 0

@@ -57,7 +57,9 @@ import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.math.MathUtils;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -165,11 +167,30 @@ public class MainActivity extends AppCompatActivity {
 
         prefs.get().registerOnSharedPreferenceChangeListener(preferencesChangedListener);
 
-        getWindow().setFlags(FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS | FLAG_KEEP_SCREEN_ON | FLAG_TRANSLUCENT_STATUS, 0);
+        getWindow().setFlags(FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS | FLAG_KEEP_SCREEN_ON, 0);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.main_activity);
 
         frm = findViewById(R.id.frame);
+
+        // Edge-to-edge insets: while the bars are visible (fullscreen preference
+        // off) pad the layout root so the X11 desktop, stub and extra-keys bar
+        // never overlap the status bar (top) or the navigation bar (bottom).
+        // In immersive fullscreen the bars are hidden and these insets are zero,
+        // so the desktop keeps using the whole screen.
+        {
+            View contentChild = ((FrameLayout) findViewById(android.R.id.content)).getChildAt(0);
+            if (contentChild != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(contentChild, (v, insets) -> {
+                    Insets bars = insets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                                    | WindowInsetsCompat.Type.displayCutout());
+                    boolean fullscreen = prefs != null && prefs.fullscreen.get();
+                    v.setPadding(0, fullscreen ? 0 : bars.top, 0, fullscreen ? 0 : bars.bottom);
+                    return WindowInsetsCompat.CONSUMED;
+                });
+            }
+        }
         findViewById(R.id.preferences_button).setOnClickListener((l) -> startActivity(new Intent(this, LoriePreferences.class) {{ setAction(Intent.ACTION_MAIN); }}));
         findViewById(R.id.help_button).setOnClickListener((l) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/glimmora/OpenVM"))));
         findViewById(R.id.exit_button).setOnClickListener((l) -> finish());

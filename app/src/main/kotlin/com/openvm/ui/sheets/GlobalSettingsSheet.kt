@@ -197,6 +197,8 @@ fun GlobalSettingsSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                // Never overlap the Android system navigation bar (edge-to-edge).
+                .navigationBarsPadding()
         ) {
             Row(
                 modifier = Modifier

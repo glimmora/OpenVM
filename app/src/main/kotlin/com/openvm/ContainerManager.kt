@@ -783,6 +783,9 @@ class ContainerManager(private val context: Context) {
         wm: String,
         software: List<String>,
         username: String = "OpenVM",
+        // Explicit account choice from the install wizard: provisioning creates
+        // this name instead of adopting an image-baked account.
+        defaultUser: String? = null,
         customName: String? = null,
         installRecommends: Boolean = false,
         guiMode: String = "x11",
@@ -802,6 +805,7 @@ class ContainerManager(private val context: Context) {
             wm = wm,
             name = name,
             username = username,
+            defaultUser = defaultUser,
             software = software,
             createdAt = System.currentTimeMillis(),
             isInstalled = false,

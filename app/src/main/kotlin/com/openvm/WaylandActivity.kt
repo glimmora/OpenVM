@@ -14,6 +14,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.PopupWindow
@@ -114,6 +116,12 @@ open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistr
     internal var isPillPopupInitialized = false
     internal var pillX = 0
     internal var pillY = 0
+
+    // System-bar insets (px) so popup overlays (edge pill, keybar) stay clear of
+    // the status bar / navigation bar while bars are visible (non-fullscreen).
+    // Zero while the default immersive fullscreen keeps the bars hidden.
+    internal var systemBarInsetTopPx = 0
+    internal var systemBarInsetBottomPx = 0
 
     internal var isPillHidden by mutableStateOf(true)
     internal var menuExpanded by mutableStateOf(false)
@@ -224,6 +232,18 @@ open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistr
         }
 
         setupFullscreen()
+
+        // Track system-bar insets for popup overlay positioning (never overlap
+        // the status bar / navigation bar while they are visible).
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            systemBarInsetTopPx = bars.top
+            systemBarInsetBottomPx = bars.bottom
+            WindowInsetsCompat.CONSUMED
+        }
+
         // Match the boot overlay so the first EGL frame is not a white/black flash.
         window.setBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(0xFF0A0A0C.toInt())

@@ -26,6 +26,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.openvm.ContainerConfig
 import com.openvm.ContainerImageCatalog
 import com.openvm.ContainerManager
+import com.openvm.GuestAccountManager
 import com.openvm.InstallCardProgress
 import com.openvm.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -62,18 +63,22 @@ fun NewContainerSheet(
     var selectedDE by remember { mutableStateOf("xfce4") }
     var selectedWM by remember { mutableStateOf("none") }
     var containerName by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("OpenVM") }
+    var username by remember { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
+    // Optional install-time password: consumed by account provisioning
+    // (user + root mirror inside the guest), then deleted from prefs.
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var installRecommends by remember { mutableStateOf(false) }
     // Session identity mode chosen at creation time (sudo default).
     var selectedUserType by remember { mutableStateOf(ContainerConfig.USER_TYPE_SUDO) }
     // Username the user had before switching to the root identity (auto-fill).
-    var preRootUsername by remember { mutableStateOf("OpenVM") }
+    var preRootUsername by remember { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
     val onUserTypeSelected = { type: String ->
         if (type == ContainerConfig.USER_TYPE_ROOT) {
             if (username != "root") preRootUsername = username
             username = "root"
         } else if (username == "root") {
-            username = preRootUsername.ifBlank { "OpenVM" }
+            username = preRootUsername.ifBlank { DEFAULT_WIZARD_USERNAME }
         }
         selectedUserType = type
     }
@@ -83,6 +88,21 @@ fun NewContainerSheet(
     // In-dialog install error (max containers reached / no image published).
     // UI policy: persistent dialog states, never Toasts / transient popups.
     var installError by remember { mutableStateOf<String?>(null) }
+
+    // Live credential validation shown under the fields (no Toasts).
+    val usernameError = if (selectedUserType == ContainerConfig.USER_TYPE_ROOT) {
+        null
+    } else {
+        usernameValidationError(username)
+    }
+    val passwordError = when {
+        password.isEmpty() -> null
+        !GuestAccountManager.isAcceptablePassword(password) ->
+            "Password cannot contain ':' or line breaks and must be at most 128 characters"
+        password != confirmPassword -> "Passwords do not match"
+        else -> null
+    }
+    val credentialsValid = usernameError == null && passwordError == null
 
     // Catalog-driven options for prebuilt install (what you published to GitHub)
     var catalogState by remember {
@@ -236,11 +256,11 @@ fun NewContainerSheet(
 
     val containerManager = remember { ContainerManager(context) }
 
-    val canInstall = showAdvancedWizard || (
+    val canInstall = (showAdvancedWizard || (
         catalogState is CatalogUiState.Ready &&
             availableDistroOptions.isNotEmpty() &&
             filteredDesktops.isNotEmpty()
-        )
+        )) && (showAdvancedWizard || credentialsValid)
 
     // Prebuilt catalog path: resolve download size for the selected distro + DE.
     val downloadSizeLabel = remember(catalogState, selectedDistro, selectedDE, showAdvancedWizard) {
@@ -265,6 +285,9 @@ fun NewContainerSheet(
     val installContainer = {
         if (!showAdvancedWizard && !canInstall) {
             installError = "No published image for this selection. Try again later."
+        } else if (!credentialsValid) {
+            installError = passwordError
+                ?: "Please fix the highlighted credential fields and try again."
         } else {
             val customName = if (showAdvancedWizard) {
                 containerName.trim().takeIf { it.isNotEmpty() }
@@ -272,11 +295,10 @@ fun NewContainerSheet(
                 null
             }
             // Root identity mode pins the stored username to root; other modes
-            // keep the wizard value (prebuilt path defaults to OpenVM).
+            // keep the wizard value (prebuilt path defaults to the image user).
             val finalUsername = when {
                 selectedUserType == ContainerConfig.USER_TYPE_ROOT -> "root"
-                showAdvancedWizard -> username.trim().takeIf { it.isNotEmpty() } ?: "OpenVM"
-                else -> "OpenVM"
+                else -> username.trim().takeIf { it.isNotEmpty() } ?: DEFAULT_WIZARD_USERNAME
             }
             // Prebuilt: use selected distro/DE from catalog so Bootstrap fetches the right image
             val de = selectedDE
@@ -289,6 +311,9 @@ fun NewContainerSheet(
                 wm = wm,
                 software = emptyList(),
                 username = finalUsername,
+                // Explicit non-root name wins over image-baked accounts during
+                // provisioning (adoption is skipped for an explicit choice).
+                defaultUser = finalUsername.takeIf { it != "root" },
                 customName = customName,
                 installRecommends = recommends,
                 guiMode = if (waylandEnabled) selectedGuiMode else "x11",
@@ -296,6 +321,20 @@ fun NewContainerSheet(
             )
 
             if (containerManager.addContainer(config)) {
+                // Hand the optional install-time password to account provisioning:
+                // provisionGuestAccounts applies it to the user + root mirror
+                // inside the guest, then deletes this pref.
+                if (password.isNotEmpty() && GuestAccountManager.isAcceptablePassword(password)) {
+                    try {
+                        context.getSharedPreferences(
+                            "container_${config.id}_settings",
+                            context.MODE_PRIVATE
+                        ).edit()
+                            .putString(GuestAccountManager.PREF_GUEST_PASSWORD, password)
+                            .apply()
+                    } catch (_: Exception) {
+                    }
+                }
                 onContainerCreated(config)
                 onDismiss()
             } else {
@@ -316,6 +355,10 @@ fun NewContainerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // Never overlap the system status/navigation bars (edge-to-edge).
+                    .systemBarsPadding()
+                    // Keep text fields visible when the soft keyboard is open.
+                    .imePadding()
                     .padding(16.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -422,11 +465,19 @@ fun NewContainerSheet(
                             onRetryCatalog = {
                                 if (!showAdvancedWizard) catalogReloadToken++
                             },
-                            // Catalog path: identity picker lives on this step;
-                            // the advanced wizard shows it on its identity step.
+                            // Catalog path: identity picker + account credentials live on
+                            // this step; the advanced wizard shows them on its identity step.
                             showIdentitySection = !showAdvancedWizard,
                             selectedUserType = selectedUserType,
-                            onUserTypeSelected = onUserTypeSelected
+                            onUserTypeSelected = onUserTypeSelected,
+                            username = username,
+                            onUsernameChanged = { username = it },
+                            password = password,
+                            onPasswordChanged = { password = it },
+                            confirmPassword = confirmPassword,
+                            onConfirmPasswordChanged = { confirmPassword = it },
+                            usernameError = usernameError,
+                            passwordError = passwordError
                         )
                         1 -> if (showAdvancedWizard) {
                             Step2Content(

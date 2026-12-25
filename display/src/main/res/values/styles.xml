@@ -2,8 +2,10 @@
     <style name="AppTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <!-- Translucent system-bar flags removed: deprecated since API 35
+             (edge-to-edge enforcement) and they drew content under the bars
+             with no insets compensation on older APIs. Insets are now handled
+             in MainActivity via setOnApplyWindowInsetsListener. -->
     </style>
     <style name="Preference.Category.Material">
         <item name="android:layout">@layout/preference_category_material</item>
