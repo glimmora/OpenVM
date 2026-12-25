@@ -238,7 +238,10 @@ dependencies {
     // FIPS 205 SLH-DSA-128s) via the Bouncy Castle lightweight API — no JCE
     // provider registration, so it coexists with the platform's stripped BC.
     // Pinned: PQ classes are verified against this exact version (PQCryptoTest).
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    // Must stay >= the version Robolectric pulls transitively (its bc-jdk18on-bom
+    // manages 1.86): an older pin loses the version-conflict and the test runtime
+    // resolves a bcprov without the NIST PQ classes.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
 
     // Jetpack Compose
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")

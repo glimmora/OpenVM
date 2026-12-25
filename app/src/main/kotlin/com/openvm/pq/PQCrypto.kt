@@ -10,29 +10,29 @@ import org.bouncycastle.crypto.SecretWithEncapsulation
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator
 import org.bouncycastle.crypto.params.HKDFParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAKeyGenerationParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAKeyPairGenerator
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPrivateKeyParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPublicKeyParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSASigner
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMExtractor
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMGenerator
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMKeyGenerationParameters
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMKeyPairGenerator
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMParameters
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMPrivateKeyParameters
-import org.bouncycastle.pqc.crypto.mlkem.MLKEMPublicKeyParameters
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAKeyGenerationParameters
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAKeyPairGenerator
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAParameters
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAPrivateKeyParameters
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAPublicKeyParameters
-import org.bouncycastle.pqc.crypto.slhdsa.SLHDSASigner
+import org.bouncycastle.crypto.params.MLDSAKeyGenerationParameters
+import org.bouncycastle.crypto.generators.MLDSAKeyPairGenerator
+import org.bouncycastle.crypto.params.MLDSAParameters
+import org.bouncycastle.crypto.params.MLDSAPrivateKeyParameters
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters
+import org.bouncycastle.crypto.signers.MLDSASigner
+import org.bouncycastle.crypto.kems.MLKEMExtractor
+import org.bouncycastle.crypto.kems.MLKEMGenerator
+import org.bouncycastle.crypto.params.MLKEMKeyGenerationParameters
+import org.bouncycastle.crypto.generators.MLKEMKeyPairGenerator
+import org.bouncycastle.crypto.params.MLKEMParameters
+import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters
+import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters
+import org.bouncycastle.crypto.params.SLHDSAKeyGenerationParameters
+import org.bouncycastle.crypto.generators.SLHDSAKeyPairGenerator
+import org.bouncycastle.crypto.params.SLHDSAParameters
+import org.bouncycastle.crypto.params.SLHDSAPrivateKeyParameters
+import org.bouncycastle.crypto.params.SLHDSAPublicKeyParameters
+import org.bouncycastle.crypto.signers.SLHDSASigner
 
 /**
  * OpenVM post-quantum cryptography, built strictly on NIST-standardized algorithms
- * (Bouncy Castle 1.80 lightweight API — no JCE provider registration, so it is
+ * (Bouncy Castle 1.86 lightweight API — no JCE provider registration, so it is
  * safe on Android where the platform already owns the "BC" provider name):
  *
  *  - FIPS 203  ML-KEM-768   key encapsulation (Kyber)

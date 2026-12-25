@@ -64,7 +64,7 @@ All notable changes to this project are documented in this file.
     ML-DSA-65 footer; v1/v2 backups still restore unchanged, and a footer that fails
     verification refuses the restore (`PQTamperedBackupException`);
   - implemented through Bouncy Castle's lightweight API (`bcprov-jdk18on` pinned to
-    an exact version, 1.80) with direct class references only — no JCE provider
+    an exact version, 1.86) with direct class references only — no JCE provider
     registration, so it coexists with Android's platform "BC" provider;
   - legacy plaintext preference values still load (upgraded to sealed form on the
     next write), and devices where PQ crypto is unavailable degrade gracefully to

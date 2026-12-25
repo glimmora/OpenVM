@@ -74,7 +74,7 @@ guest account passwords and environment backups — with the three finalized sta
 Implementation notes:
 
 - The algorithms ship via **Bouncy Castle** (`org.bouncycastle:bcprov-jdk18on`), **pinned
-to an exact version** (currently 1.80) — the PQ code and its tests are verified against
+to an exact version** (currently 1.86, aligned with Robolectric's bc-jdk18on-bom so the unit-test runtime never resolves a different bcprov) — the PQ code and its tests are verified against
 that exact jar. Only the lightweight API is used (direct class references, no JCE
 provider registration), so it coexists with Android's platform "BC" provider.
 - A **per-device keyring** lives in app-private storage: keys are generated on the
