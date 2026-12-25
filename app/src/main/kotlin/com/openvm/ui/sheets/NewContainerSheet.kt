@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.content.Context
 import com.openvm.ContainerConfig
 import com.openvm.ContainerImageCatalog
 import com.openvm.ContainerManager
@@ -328,7 +329,7 @@ fun NewContainerSheet(
                     try {
                         context.getSharedPreferences(
                             "container_${config.id}_settings",
-                            context.MODE_PRIVATE
+                            Context.MODE_PRIVATE
                         ).edit()
                             .putString(GuestAccountManager.PREF_GUEST_PASSWORD, password)
                             .apply()
