@@ -26,6 +26,9 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 
@@ -117,7 +120,18 @@ public class LoriePreferences extends AppCompatActivity implements PreferenceFra
             actionBar.setHomeButtonEnabled(true);
         }
 
-
+        // Edge-to-edge (targetSdk 35+): AppCompat lifts the action bar out of
+        // the status bar, but nothing moves the preference list off the system
+        // navigation bar — pad the content container so the last rows stay
+        // clear of the back / home / recents buttons (and cutouts in landscape).
+        View content = findViewById(android.R.id.content);
+        ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(bars.left, 0, bars.right, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
     }
 
     @SuppressLint("WrongConstant")

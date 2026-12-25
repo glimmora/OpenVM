@@ -88,7 +88,8 @@ class TerminalPaintWindowTest {
 
     @Test
     fun imeBottomSpaceHoldsLastHeightDuringKeyboardSwap() {
-        assertEquals(0f, terminalImeBottomSpace(true, false, 280f, 0f, 48f), 0.01f)
+        assertEquals(48f, terminalImeBottomSpace(true, false, 280f, 0f, 48f), 0.01f)
+        assertEquals(0f, terminalImeBottomSpace(true, false, 280f, 0f, 0f), 0.01f)
         assertEquals(280f, terminalImeBottomSpace(false, true, 280f, 40f, 48f), 0.01f)
         assertEquals(300f, terminalImeBottomSpace(false, false, 280f, 300f, 48f), 0.01f)
         assertEquals(48f, terminalImeBottomSpace(false, false, 280f, 0f, 48f), 0.01f)

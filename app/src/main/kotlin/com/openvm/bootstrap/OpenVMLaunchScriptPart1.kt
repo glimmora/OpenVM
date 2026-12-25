@@ -250,55 +250,30 @@ ACFG
         sed -i 's/^hosts:.*/hosts:          files dns/' /etc/nsswitch.conf 2>/dev/null || true
     fi
 
-    # Ensure sudo shim is installed (replaces real sudo package binary if overwritten)
+    # Ensure sudo shim is installed (replaces real sudo package binary if
+    # overwritten). Freshness check uses the "OpenVM:" marker so BOTH shim
+    # generations count as installed — the password-validating v2 shim is
+    # never downgraded to the legacy passwordless one by a GUI start.
     if [ -f /etc/passwd ]; then
         __ovm_need_sudo=0
-        if [ ! -f /usr/bin/sudo ] || ! grep -q "NO_NEW_PRIVS" /usr/bin/sudo 2>/dev/null; then
+        if [ ! -f /usr/bin/sudo ] || ! grep -q "OpenVM:" /usr/bin/sudo 2>/dev/null; then
             __ovm_need_sudo=1
         fi
-        if [ ! -f /usr/local/bin/sudo ] || ! grep -q "NO_NEW_PRIVS" /usr/local/bin/sudo 2>/dev/null; then
+        if [ ! -f /usr/local/bin/sudo ] || ! grep -q "OpenVM:" /usr/local/bin/sudo 2>/dev/null; then
             __ovm_need_sudo=1
         fi
         if [ ${'$'}__ovm_need_sudo -eq 1 ]; then
             mkdir -p /usr/local/bin 2>/dev/null
             cat > /usr/local/bin/sudo << 'SUDOEOF'
-#!/bin/sh
-# OpenVM: under Android PRoot the session should already have root
-# capabilities (proot -0). Real setuid sudo cannot work (NO_NEW_PRIVS).
-while [ ${'$'}# -gt 0 ]; do
-  case "${'$'}1" in
-    -E|-H|-k|-K|-l|-n|-P|-S|-v|-h|--help|--version) shift ;;
-    -u|--user|-g|--group|-p|--prompt|-r|--role|-t|--type|-C|--close-from|-T|--command-timeout|--host|-U)
-      shift
-      [ ${'$'}# -gt 0 ] && shift
-      ;;
-    --) shift; break ;;
-    -*) shift ;;
-    *) break ;;
-  esac
-done
-if [ ${'$'}# -eq 0 ]; then
-  echo "usage: sudo command [args...]" >&2
-  exit 1
-fi
-# Desktop + Terminal both use proot -0 (root caps) so apt/dpkg work.
-# Real setuid elevation is impossible on Android (NO_NEW_PRIVS).
-if [ "${'$'}(id -u)" != "0" ]; then
-  echo "sudo: session is not root (id=${'$'}(id -u))." >&2
-  echo "Restart the desktop from OpenVM (or open a new Terminal tab)." >&2
-  exit 1
-fi
-export DEBIAN_FRONTEND="${'$'}{DEBIAN_FRONTEND:-noninteractive}"
-# Never force LD_PRELOAD on all sudo commands — breaks coreutils.
-exec "${'$'}@"
+${com.openvm.buildSudoShimScript().trimEnd()}
 SUDOEOF
             chmod 755 /usr/local/bin/sudo 2>/dev/null
-            if [ -f /usr/bin/sudo ] && [ ! -f /usr/bin/sudo.real ] && ! grep -q "NO_NEW_PRIVS" /usr/bin/sudo 2>/dev/null; then
+            if [ -f /usr/bin/sudo ] && [ ! -f /usr/bin/sudo.real ] && ! grep -q "OpenVM:" /usr/bin/sudo 2>/dev/null; then
                 mv /usr/bin/sudo /usr/bin/sudo.real 2>/dev/null || true
             fi
             cp /usr/local/bin/sudo /usr/bin/sudo 2>/dev/null || true
             chmod 755 /usr/bin/sudo 2>/dev/null
-            echo "✓ sudo shim restored"
+            echo "✓ sudo shim installed"
         fi
         unset __ovm_need_sudo
     fi

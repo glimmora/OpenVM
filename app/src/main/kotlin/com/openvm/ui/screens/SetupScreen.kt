@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -208,6 +209,22 @@ fun SetupScreen(
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Default
                 )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // Bootstrap wizard prompt (installation mode / distro / desktop /
+        // user account / …): the native prompt UI lives in promptContainer —
+        // host it ABOVE the log card so the question and its inputs are
+        // always visible. Empty container renders zero-height. imePadding
+        // keeps the username/password fields above the soft keyboard.
+        promptContent?.let { content ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+            ) {
+                content()
             }
             Spacer(modifier = Modifier.height(12.dp))
         }

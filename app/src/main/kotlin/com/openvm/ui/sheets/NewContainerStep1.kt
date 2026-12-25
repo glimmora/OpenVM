@@ -8,14 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,8 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ui.theme.*
@@ -110,20 +103,9 @@ internal fun Step1Content(
     catalogMode: Boolean = false,
     recommendedDistroId: String = "debian",
     onRetryCatalog: () -> Unit = {},
-    // Catalog (prebuilt) path shows the identity picker directly on step 1;
-    // the advanced wizard shows it on its identity step instead.
-    showIdentitySection: Boolean = false,
-    selectedUserType: String = ContainerConfig.USER_TYPE_SUDO,
-    onUserTypeSelected: (String) -> Unit = {},
-    // Account credentials (prebuilt path): custom username + optional password.
-    username: String = "openvm",
-    onUsernameChanged: (String) -> Unit = {},
-    password: String = "",
-    onPasswordChanged: (String) -> Unit = {},
-    confirmPassword: String = "",
-    onConfirmPasswordChanged: (String) -> Unit = {},
-    usernameError: String? = null,
-    passwordError: String? = null
+    // Prebuilt 4-step wizard shows desktop variants on their own step, so
+    // the desktop section stays hidden on the distro step there.
+    showDesktopSection: Boolean = true,
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -236,48 +218,51 @@ internal fun Step1Content(
             }
         }
 
-        // DESKTOP ENVIRONMENT
-        Text(
-            text = "DESKTOP ENVIRONMENT",
-            color = TextSecondary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.05.sp,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-
-        if (filteredDesktops.isEmpty() && !catalogLoading) {
+        // DESKTOP ENVIRONMENT (hidden in the prebuilt 4-step wizard —
+        // variants get their own step there)
+        if (showDesktopSection) {
             Text(
-                text = "No desktop image published for this distro yet.",
+                text = "DESKTOP ENVIRONMENT",
                 color = TextSecondary,
-                fontSize = 12.sp,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Default,
+                letterSpacing = 0.05.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-        } else {
-            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                val chunked = filteredDesktops.chunked(2)
-                chunked.forEachIndexed { rowIndex, rowItems ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        rowItems.forEachIndexed { colIndex, de ->
-                            DECard(
-                                de = de,
-                                isSelected = selectedDE == de.id,
-                                onClick = { onDESelected(de.id) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(
-                                        end = if (colIndex == 0) 4.dp else 0.dp,
-                                        start = if (colIndex == 1) 4.dp else 0.dp
-                                    )
-                            )
+
+            if (filteredDesktops.isEmpty() && !catalogLoading) {
+                Text(
+                    text = "No desktop image published for this distro yet.",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    val chunked = filteredDesktops.chunked(2)
+                    chunked.forEachIndexed { rowIndex, rowItems ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEachIndexed { colIndex, de ->
+                                DECard(
+                                    de = de,
+                                    isSelected = selectedDE == de.id,
+                                    onClick = { onDESelected(de.id) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(
+                                            end = if (colIndex == 0) 4.dp else 0.dp,
+                                            start = if (colIndex == 1) 4.dp else 0.dp
+                                        )
+                                )
+                            }
+                            if (rowItems.size < 2) {
+                                Spacer(modifier = Modifier.weight(1f).padding(start = 4.dp))
+                            }
                         }
-                        if (rowItems.size < 2) {
-                            Spacer(modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        if (rowIndex < chunked.size - 1) {
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
-                    }
-                    if (rowIndex < chunked.size - 1) {
-                        Spacer(modifier = Modifier.height(8.dp))
                     }
                 }
             }
@@ -360,154 +345,6 @@ internal fun Step1Content(
                     onClick = { onGuiModeSelected("wayland") },
                     showLogo = false,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
-                )
-            }
-        }
-
-        // SESSION IDENTITY + ACCOUNT CREDENTIALS (catalog/prebuilt path only;
-        // advanced wizard has them on its identity step).
-        if (showIdentitySection) {
-            Spacer(modifier = Modifier.height(16.dp))
-            SessionIdentitySection(
-                selectedUserType = selectedUserType,
-                onUserTypeSelected = onUserTypeSelected,
-                accentColor = Color(ContainerConfig.distroColor(selectedDistro))
-            )
-
-            // Custom username — the account that will be created inside the
-            // environment. Hidden in root mode (the session IS root there).
-            if (selectedUserType != ContainerConfig.USER_TYPE_ROOT) {
-                val distroAccent = Color(ContainerConfig.distroColor(selectedDistro))
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = onUsernameChanged,
-                    label = { Text("Linux username", fontFamily = FontFamily.Default) },
-                    supportingText = {
-                        Text(
-                            text = usernameError
-                                ?: "Created for you inside the environment (lowercase).",
-                            fontFamily = FontFamily.Default,
-                            fontSize = 10.sp,
-                            color = if (usernameError != null) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    },
-                    isError = usernameError != null,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = distroAccent,
-                        unfocusedBorderColor = if (usernameError != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        },
-                        focusedLabelColor = distroAccent,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                )
-            }
-
-            // Optional password — used by sudo/su inside the environment.
-            // Empty keeps the passwordless default (PRoot-emulated credentials).
-            var passwordVisible by rememberSaveable { mutableStateOf(false) }
-            val distroAccent = Color(ContainerConfig.distroColor(selectedDistro))
-            OutlinedTextField(
-                value = password,
-                onValueChange = onPasswordChanged,
-                label = { Text("Password (optional)", fontFamily = FontFamily.Default) },
-                supportingText = {
-                    Text(
-                        text = passwordError
-                            ?: "Leave empty for no password. Used for sudo/su inside the environment.",
-                        fontFamily = FontFamily.Default,
-                        fontSize = 10.sp,
-                        color = if (passwordError != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                },
-                isError = passwordError != null,
-                singleLine = true,
-                visualTransformation = if (passwordVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            imageVector = if (passwordVisible) {
-                                Icons.Default.VisibilityOff
-                            } else {
-                                Icons.Default.Visibility
-                            },
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                        )
-                    }
-                },
-                textStyle = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onBackground
-                ),
-                shape = RoundedCornerShape(8.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = distroAccent,
-                    unfocusedBorderColor = if (passwordError != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    },
-                    focusedLabelColor = distroAccent,
-                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp)
-            )
-
-            if (password.isNotEmpty()) {
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = onConfirmPasswordChanged,
-                    label = { Text("Confirm password", fontFamily = FontFamily.Default) },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = distroAccent,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        focusedLabelColor = distroAccent,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 4.dp)
                 )
             }
         }

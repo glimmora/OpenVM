@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -40,6 +42,21 @@ import com.openvm.ui.utils.performLightHaptic
 import kotlin.math.roundToInt
 
 class PillPopupController(private val activity: MainActivity) {
+
+    /**
+     * Vertical clamp bounds that keep the edge pill between the system bars
+     * (status bar top, navigation bar bottom). Both are zero while the GUI
+     * session runs immersive fullscreen, which is the default.
+     */
+    private fun pillClampTopBottomPx(hPx: Int): IntRange {
+        val screenH = activity.resources.displayMetrics.heightPixels
+        val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+        val bars = insets?.getInsets(WindowInsetsCompat.Type.systemBars())
+        val top = (bars?.top ?: 0).coerceAtLeast(0)
+        val bottom = (bars?.bottom ?: 0).coerceAtLeast(0)
+        val max = (screenH - bottom - hPx).coerceAtLeast(top)
+        return top..max
+    }
 
     private var pillPopup: PopupWindow? = null
     var isPillPopupInitialized = false
@@ -242,7 +259,7 @@ class PillPopupController(private val activity: MainActivity) {
         val savedYr = prefs.getFloat("yr", defaultYr)
 
         pillX = if (savedXr < 0.5f) 0 else screenW - wPx
-        pillY = (savedYr * screenH).toInt().coerceIn(0, (screenH - hPx).coerceAtLeast(0))
+        pillY = (savedYr * screenH).toInt().coerceIn(pillClampTopBottomPx(hPx))
 
         // Initialize state
         activity.viewModel.isPillHidden = true
@@ -477,10 +494,10 @@ class PillPopupController(private val activity: MainActivity) {
         val hPx = (64 * density).toInt()
         val shiftPx = edgePeekPx(density)
 
-        // Keep logical edge (left vs right) and clamp Y to the current screen.
+        // Keep logical edge (left vs right) and clamp Y between the system bars.
         val onLeft = pillX == 0
         pillX = if (onLeft) 0 else screenW - wPx
-        pillY = pillY.coerceIn(0, (screenH - hPx).coerceAtLeast(0))
+        pillY = pillY.coerceIn(pillClampTopBottomPx(hPx))
 
         // Never tuck while a non-dismissed alert chip is pinned.
         val chipPinned = pillAlertChipPinned(
@@ -530,7 +547,7 @@ class PillPopupController(private val activity: MainActivity) {
         val savedYr = prefs.getFloat("yr", defaultYr)
 
         pillX = if (savedXr < 0.5f) 0 else screenW - wPx
-        pillY = (savedYr * screenH).toInt().coerceIn(0, (screenH - hPx).coerceAtLeast(0))
+        pillY = (savedYr * screenH).toInt().coerceIn(pillClampTopBottomPx(hPx))
 
         updatePillPopupSize(activity.viewModel.menuExpanded)
         resetPillAutoHideTimer()

@@ -245,6 +245,9 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                         .weight(1f)
                         .fillMaxWidth()
                         .background(background)
+                        // Keep the action buttons above the system navigation
+                        // bar (back / home / recents).
+                        .navigationBarsPadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 14.dp, vertical = 16.dp)
                 ) {

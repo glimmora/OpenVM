@@ -361,17 +361,21 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
     onLog: (String) -> Unit = {},
     password: String? = null
 ): Boolean {
-    // K2: this rootfs already exhausted 3 real attempts — do not retry.
-    if (File(rootfs, PROVISION_UNSUPPORTED_MARKER).isFile) {
-        onLog("ℹ provision: previously marked unsupported")
-        return false
-    }
-    val marker = File(rootfs, GuestAccountManager.PROVISION_MARKER)
     val config = try {
         GuestAccountManager.findContainerByRootfs(context, rootfs)
     } catch (_: Exception) {
         null
     }
+
+    // K2: this rootfs already exhausted 3 real attempts — do not retry.
+    if (File(rootfs, PROVISION_UNSUPPORTED_MARKER).isFile) {
+        onLog("ℹ provision: previously marked unsupported")
+        // The image can never host accounts — drop any pending install-time
+        // password instead of keeping plaintext in prefs forever.
+        config?.let { deletePendingPasswordPref(it) }
+        return false
+    }
+    val marker = File(rootfs, GuestAccountManager.PROVISION_MARKER)
 
     if (marker.isFile) {
         // Fast path: make sure config flags match the provisioned rootfs
@@ -391,6 +395,11 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
                 }
             }
         }
+        // Pre-provisioned image (golden image / clone / restored backup):
+        // a password the user set at install time still has to reach the
+        // account — apply + delete it instead of leaking it silently.
+        val cfgNow = (ContainerManager(context).getContainer(cfg.id)) ?: cfg
+        applyPendingPasswordOnProvisionedRootfs(rootfs, cfgNow, onLog)
         return true
     }
 
@@ -445,7 +454,8 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
         onLog("! provision: user creation failed for '$user' (exit $rcCreate)")
         onLog("ℹ provision: falling back to host-side account creation (image has no useradd)")
         if (!provisionUserHostSide(rootfs, user, shell, onLog)) {
-            recordFailedProvisionAttempt(rootfs, onLog)
+            val gaveUp = recordFailedProvisionAttempt(rootfs, onLog)
+            if (gaveUp) config?.let { deletePendingPasswordPref(it) }
             return false
         }
         // Host-side account exists — continue with the password/home/marker
@@ -525,10 +535,15 @@ fun ContainerRestoreEngine.provisionGuestAccounts(
         Log.w(ContainerRestoreEngine.TAG, "provision config persist: ${e.message}")
     }
     if (pwFromPref && config != null) {
-        try {
-            context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
-                .edit().remove(GuestAccountManager.PREF_GUEST_PASSWORD).apply()
-        } catch (_: Exception) {
+        // Delete the pending password only once it is actually applied (or is
+        // unusable). A soft-failed password step (image without chpasswd/
+        // cryptpw/shadow tooling) keeps the pref so the next provisioning
+        // pass — every session start — retries instead of silently dropping
+        // the user's choice.
+        if (effectivePw.isEmpty() || (rcUserPw == 0 && rcRootPw == 0)) {
+            deletePendingPasswordPref(config)
+        } else {
+            onLog("⚠ provision: password step failed (exit $rcUserPw/$rcRootPw) — kept for retry on next session")
         }
     }
     try {
@@ -648,8 +663,10 @@ private fun provisionUserHostSide(
  * [provisionUserHostSide] failed). A missing /etc/passwd ("still installing")
  * is never counted. At 3 attempts the rootfs is marked
  * [PROVISION_UNSUPPORTED_MARKER] so provisioning stops retrying every session.
+ *
+ * @return true when the unsupported marker was just written (gave up).
  */
-private fun recordFailedProvisionAttempt(rootfs: File, onLog: (String) -> Unit) {
+private fun recordFailedProvisionAttempt(rootfs: File, onLog: (String) -> Unit): Boolean {
     try {
         val attemptsFile = File(rootfs, PROVISION_ATTEMPTS_FILE)
         val previous = if (attemptsFile.isFile) {
@@ -665,11 +682,85 @@ private fun recordFailedProvisionAttempt(rootfs: File, onLog: (String) -> Unit) 
             unsupported.parentFile?.mkdirs()
             unsupported.writeText("attempts=$attempts\n")
             onLog("! provision: giving up after 3 failed attempts — this image cannot host guest accounts; sessions run as root")
+            return true
         } else {
             onLog("⚠ provision: attempt $attempts of 3 failed — retrying next session")
         }
     } catch (e: Exception) {
         Log.w(ContainerRestoreEngine.TAG, "recordFailedProvisionAttempt: ${e.message}")
+    }
+    return false
+}
+
+/**
+ * Remove a pending install-time password from device storage (used once it is
+ * applied, or when the image can never consume it).
+ */
+internal fun ContainerRestoreEngine.deletePendingPasswordPref(config: ContainerConfig) {
+    try {
+        context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
+            .edit().remove(GuestAccountManager.PREF_GUEST_PASSWORD).apply()
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "deletePendingPasswordPref: ${e.message}")
+    }
+}
+
+/**
+ * Fast-path password application for rootfs images that already carry the
+ * provisioning marker (golden images, clones, restored backups): a password
+ * captured at install time still has to reach the account and the mirrored
+ * root credential — otherwise it silently sits in device storage forever.
+ * The pref is deleted on success and kept for retry otherwise.
+ */
+private fun ContainerRestoreEngine.applyPendingPasswordOnProvisionedRootfs(
+    rootfs: File,
+    config: ContainerConfig,
+    onLog: (String) -> Unit
+) {
+    val prefs = try {
+        context.getSharedPreferences("container_${config.id}_settings", Context.MODE_PRIVATE)
+    } catch (_: Exception) {
+        return
+    }
+    val pending = try {
+        prefs.getString(GuestAccountManager.PREF_GUEST_PASSWORD, null)
+    } catch (_: Exception) {
+        null
+    }
+    if (pending == null) return
+    if (!GuestAccountManager.isAcceptablePassword(pending)) {
+        // Unusable value — drop it instead of keeping plaintext forever.
+        deletePendingPasswordPref(config)
+        return
+    }
+    val user = config.defaultUser?.trim()?.takeIf { it.isNotEmpty() && it != "root" }
+        ?: detectGuestUsername(rootfs)
+        ?: config.username?.takeIf { it.isNotBlank() && it != "root" }
+    val rcUser = if (user != null) {
+        GuestAccountManager.runGuestRoot(
+            context, rootfs,
+            GuestAccountManager.buildSetPasswordScript(user, pending)
+        ) { line -> if (line.startsWith("!") || line.startsWith("OK_") || line.contains("exit=")) onLog("provision: $line") }
+    } else {
+        0
+    }
+    val rcRoot = GuestAccountManager.runGuestRoot(
+        context, rootfs,
+        GuestAccountManager.buildSetPasswordScript("root", pending)
+    ) { line -> if (line.startsWith("!") || line.startsWith("OK_") || line.contains("exit=")) onLog("provision: $line") }
+    if (rcUser == 0 && rcRoot == 0) {
+        deletePendingPasswordPref(config)
+        try {
+            val manager = ContainerManager(context)
+            manager.getContainer(config.id)?.let {
+                manager.updateContainer(it.copy(rootPasswordSet = true))
+            }
+        } catch (e: Exception) {
+            Log.w(ContainerRestoreEngine.TAG, "provision fast-path flag sync: ${e.message}")
+        }
+        onLog("✓ provision: install-time password applied to pre-provisioned image")
+    } else {
+        onLog("⚠ provision: install-time password not applied yet (exit $rcUser/$rcRoot) — kept for retry")
     }
 }
 
@@ -1334,6 +1425,13 @@ fun ContainerRestoreEngine.applyEmbeddedMetadata(
             val restoredConfig = ContainerConfig.fromJson(configJson)
             val current = containerManager.getContainer(containerId)
             if (current != null) {
+                // Catalog installs (importGpuSettings=false): the user just
+                // went through the install wizard seconds ago — their identity
+                // choices (username / defaultUser / session identity) must win
+                // over whatever account the image happened to bake in.
+                // Backup restores keep adopting the image config (it IS the
+                // user's own container coming back).
+                val catalogInstall = !importGpuSettings
                 // Keep wizard id / install flag; adopt image identity fields carefully.
                 // Prefer a non-root username from either side so we never wipe a good user.
                 val preferredUser = when {
@@ -1343,12 +1441,24 @@ fun ContainerRestoreEngine.applyEmbeddedMetadata(
                         current.username
                     else -> restoredConfig.username.ifBlank { current.username }
                 }
-                containerManager.updateContainer(
+                val base = if (catalogInstall) {
                     restoredConfig.copy(
+                        username = current.username,
+                        defaultUser = current.defaultUser,
+                        userType = current.userType,
+                        defaultShell = current.defaultShell,
+                        accountProvisioned = current.accountProvisioned,
+                        rootPasswordSet = current.rootPasswordSet
+                    )
+                } else {
+                    restoredConfig
+                }
+                containerManager.updateContainer(
+                    base.copy(
                         id = current.id,
                         isInstalled = true,
                         name = current.name.ifBlank { restoredConfig.name },
-                        username = preferredUser
+                        username = if (catalogInstall) current.username else preferredUser
                     )
                 )
             }
@@ -1360,6 +1470,13 @@ fun ContainerRestoreEngine.applyEmbeddedMetadata(
             val keys = settingsJson.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
+                if (key == GuestAccountManager.PREF_GUEST_PASSWORD) {
+                    // Never import a password from the image — a pending
+                    // wizard password may already live in these prefs and the
+                    // image's baked one would silently clobber or leak it.
+                    onLog("Skipping image $key (credential keys are never imported)")
+                    continue
+                }
                 val value = settingsJson.get(key)
                 when (key) {
                     "res_scale_pct" -> {

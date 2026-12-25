@@ -52,7 +52,10 @@ fun NewContainerSheet(
     val showAdvancedWizard = legacyPackageInstall
 
     var currentStep by remember { mutableStateOf(0) }
-    val maxStep = if (showAdvancedWizard) 1 else 0
+    // Prebuilt: 4-step wizard (distro → variant → account → review);
+    // legacy package install keeps its 2-step flow.
+    val wizardSteps = if (showAdvancedWizard) 2 else 4
+    val maxStep = wizardSteps - 1
 
     // RAM-based default: Alpine for ~4–6 GB phones, Debian for 6 GB+
     val totalRamMb = remember(context) { deviceTotalRamMb(context) }
@@ -263,8 +266,9 @@ fun NewContainerSheet(
             filteredDesktops.isNotEmpty()
         )) && (showAdvancedWizard || credentialsValid)
 
-    // Prebuilt catalog path: resolve download size for the selected distro + DE.
-    val downloadSizeLabel = remember(catalogState, selectedDistro, selectedDE, showAdvancedWizard) {
+    // Prebuilt catalog path: resolve the download image (bytes + label) for
+    // the selected distro + variant — label for the button, bytes for review.
+    val downloadInfo = remember(catalogState, selectedDistro, selectedDE, showAdvancedWizard) {
         if (showAdvancedWizard) return@remember null
         val ready = catalogState as? CatalogUiState.Ready ?: return@remember null
         try {
@@ -274,13 +278,51 @@ fun NewContainerSheet(
                 preferredDesktop = selectedDE
             )
             if (image.sizeBytes > 0) {
-                InstallCardProgress.formatDownloadSize(image.sizeBytes, 0L)
+                image.sizeBytes to InstallCardProgress.formatDownloadSize(image.sizeBytes, 0L)
             } else {
                 null
             }
         } catch (_: Exception) {
             null
         }
+    }
+    val downloadSizeLabel = downloadInfo?.second
+
+    // Variant chips for the variant step (prebuilt wizard): real sizes from
+    // the catalog, unpublished desktops render disabled.
+    val variantOptions = remember(catalogState, selectedDistro, showAdvancedWizard) {
+        if (showAdvancedWizard) {
+            emptyList()
+        } else {
+            variantOptionsForCatalog(
+                (catalogState as? CatalogUiState.Ready)?.manifest,
+                selectedDistro
+            )
+        }
+    }
+
+    // Review-step data: identity mapping + resolved account fields.
+    val reviewIdentityMode = when (selectedUserType) {
+        ContainerConfig.USER_TYPE_ROOT -> IdentityMode.Root
+        ContainerConfig.USER_TYPE_USER -> IdentityMode.Restricted
+        else -> IdentityMode.Regular
+    }
+    val reviewDistroOption = availableDistroOptions.find { it.id == selectedDistro }
+    val reviewUsername = when {
+        selectedUserType == ContainerConfig.USER_TYPE_ROOT -> "root"
+        else -> username.trim().takeIf { it.isNotEmpty() } ?: DEFAULT_WIZARD_USERNAME
+    }
+
+    // Per-step gating for the Next button (the final Install uses canInstall).
+    val canProceed = when {
+        showAdvancedWizard -> true
+        currentStep == 0 -> catalogState is CatalogUiState.Ready &&
+            availableDistroOptions.isNotEmpty() &&
+            availableDistroOptions.any { it.id == selectedDistro }
+        currentStep == 1 -> filteredDesktops.isNotEmpty() &&
+            filteredDesktops.any { it.id == selectedDE }
+        currentStep == 2 -> credentialsValid
+        else -> true
     }
 
     val installContainer = {
@@ -325,7 +367,10 @@ fun NewContainerSheet(
                 // Hand the optional install-time password to account provisioning:
                 // provisionGuestAccounts applies it to the user + root mirror
                 // inside the guest, then deletes this pref.
-                if (password.isNotEmpty() && GuestAccountManager.isAcceptablePassword(password)) {
+                if (password.isNotEmpty() &&
+                    selectedUserType != ContainerConfig.USER_TYPE_ROOT &&
+                    GuestAccountManager.isAcceptablePassword(password)
+                ) {
                     try {
                         context.getSharedPreferences(
                             "container_${config.id}_settings",
@@ -375,7 +420,12 @@ fun NewContainerSheet(
                         text = when {
                             showAdvancedWizard && currentStep == 1 -> "Name and user settings"
                             legacyPackageInstall -> "Legacy package install enabled"
-                            else -> "Select your Linux environment"
+                            else -> "Step ${currentStep + 1} of $wizardSteps — " + when (currentStep) {
+                                0 -> "Choose a distribution"
+                                1 -> "Choose a variant"
+                                2 -> "Set up your account"
+                                else -> "Review and install"
+                            }
                         },
                         color = TextSecondary,
                         fontSize = 11.sp,
@@ -410,12 +460,7 @@ fun NewContainerSheet(
                     }
                 }
 
-                // Only show step dots when advanced multi-step wizard is active
-                if (showAdvancedWizard) {
-                    StepIndicator(currentStep = currentStep, stepsCount = 2)
-                } else {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+                StepIndicator(currentStep = currentStep, stepsCount = wizardSteps)
 
                 Box(
                     modifier = Modifier
@@ -466,19 +511,9 @@ fun NewContainerSheet(
                             onRetryCatalog = {
                                 if (!showAdvancedWizard) catalogReloadToken++
                             },
-                            // Catalog path: identity picker + account credentials live on
-                            // this step; the advanced wizard shows them on its identity step.
-                            showIdentitySection = !showAdvancedWizard,
-                            selectedUserType = selectedUserType,
-                            onUserTypeSelected = onUserTypeSelected,
-                            username = username,
-                            onUsernameChanged = { username = it },
-                            password = password,
-                            onPasswordChanged = { password = it },
-                            confirmPassword = confirmPassword,
-                            onConfirmPasswordChanged = { confirmPassword = it },
-                            usernameError = usernameError,
-                            passwordError = passwordError
+                            // Prebuilt 4-step wizard: distro step only — variants
+                            // get their own step, credentials the account step.
+                            showDesktopSection = showAdvancedWizard
                         )
                         1 -> if (showAdvancedWizard) {
                             Step2Content(
@@ -492,7 +527,49 @@ fun NewContainerSheet(
                                 userType = selectedUserType,
                                 onUserTypeSelected = onUserTypeSelected
                             )
+                        } else {
+                            VariantStepContent(
+                                variants = variantOptions,
+                                selectedVariant = selectedDE,
+                                onVariantSelected = { variantId ->
+                                    if (selectedDE != variantId) {
+                                        selectedDE = variantId
+                                    }
+                                    selectedWM = "none"
+                                },
+                                catalogLoading = catalogState is CatalogUiState.Loading,
+                                distroColor = Color(ContainerConfig.distroColor(selectedDistro))
+                            )
                         }
+                        2 -> AccountStepContent(
+                            selectedUserType = selectedUserType,
+                            onUserTypeSelected = onUserTypeSelected,
+                            username = username,
+                            onUsernameChanged = { username = it },
+                            password = password,
+                            onPasswordChanged = { password = it },
+                            confirmPassword = confirmPassword,
+                            onConfirmPasswordChanged = { confirmPassword = it },
+                            usernameError = usernameError,
+                            passwordError = passwordError,
+                            distroColor = Color(ContainerConfig.distroColor(selectedDistro))
+                        )
+                        3 -> ReviewStepContent(
+                            distroOption = reviewDistroOption,
+                            variantLabel = variantLabelFor(selectedDE),
+                            downloadSizeLabel = downloadSizeLabel,
+                            downloadSizeBytes = downloadInfo?.first ?: 0L,
+                            username = reviewUsername,
+                            displayName = "",
+                            hostname = "",
+                            shell = "/bin/bash",
+                            identityMode = reviewIdentityMode,
+                            passwordSet = password.isNotEmpty() &&
+                                selectedUserType != ContainerConfig.USER_TYPE_ROOT &&
+                                passwordError == null,
+                            distroColor = Color(ContainerConfig.distroColor(selectedDistro))
+                        )
+                        else -> {}
                     }
                 }
 
@@ -559,7 +636,7 @@ fun NewContainerSheet(
                                 installContainer()
                             }
                         },
-                        enabled = currentStep < maxStep || canInstall,
+                        enabled = if (currentStep < maxStep) canProceed else canInstall,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),

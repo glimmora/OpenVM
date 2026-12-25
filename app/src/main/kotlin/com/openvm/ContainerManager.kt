@@ -895,6 +895,12 @@ class ContainerManager(private val context: Context) {
         if (sourceEntries.isNotEmpty()) {
             val editor = clonePrefs.edit()
             for ((key, value) in sourceEntries) {
+                if (key == GuestAccountManager.PREF_GUEST_PASSWORD) {
+                    // Never copy a pending plaintext password: the cloned
+                    // rootfs already carries the provisioned account, so the
+                    // pref would never be consumed — only leaked.
+                    continue
+                }
                 when (value) {
                     is String -> editor.putString(key, value)
                     is Boolean -> editor.putBoolean(key, value)

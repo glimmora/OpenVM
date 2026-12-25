@@ -99,6 +99,15 @@ internal val knownPickerDistros: List<DistroOption>
     get() = pickerDistros()
 
 /**
+ * Distro ids offered by the catalog (prebuilt) install picker — top 6 only.
+ * The catalog itself keeps publishing every golden image, but the picker
+ * stays short and curated: the six flagship distros users actually install.
+ */
+internal val topDistroIds = listOf(
+    "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+)
+
+/**
  * Coming-soon row for the catalog/prebuilt picker (not selectable there)
  * until a golden image for that id appears in the GitHub catalog.
  * Legacy package install uses [legacyPackageInstallDistros] so these become selectable.
@@ -110,15 +119,15 @@ internal val knownPickerDistros: List<DistroOption>
 internal val comingSoonDistros: List<DistroOption> = emptyList()
 
 /**
- * Catalog / prebuilt picker: cards for distros that have a published image.
- * Includes ids that still live in [comingSoonDistros] once GitHub ships them,
- * so a catalog push does not stay stuck behind a hardcoded SOON badge.
+ * Catalog / prebuilt picker: cards for the TOP 6 distros that have a
+ * published image. The long tail stays available to legacy package install
+ * and to direct catalog consumers; the default install UI is curated.
  */
 internal fun catalogInstallableDistros(
     publishedIds: Collection<String>,
 ): List<DistroOption> {
     val ids = publishedIds.toSet()
-    return orderDistrosForPicker(pickerDistros().filter { it.id in ids })
+    return orderDistrosForPicker(pickerDistros().filter { it.id in ids && it.id in topDistroIds })
 }
 
 /**

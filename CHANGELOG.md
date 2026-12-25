@@ -6,19 +6,36 @@ All notable changes to this project are documented in this file.
 
 ### Features
 
+- **4-step install wizard (New environment)** — the prebuilt install flow is now a
+  proper step wizard: **1. distribution → 2. variant** (Minimal / XFCE / … with real
+  download sizes from the catalog) **→ 3. account** (session identity, Linux username,
+  optional password with confirmation — password fields hidden in root identity mode
+  where no account is provisioned) **→ 4. review** (distro, variant, download + disk
+  estimate, account summary) before the Download & install button. Each step gates the
+  Next button (catalog ready → published variant → valid credentials).
+- **Top 6 distros in the install picker** — the default (catalog/prebuilt) picker now
+  offers the six flagship distros only: Alpine, Debian, Ubuntu, Fedora, Arch Linux,
+  Kali Linux. The full 40-distro catalog stays published (and reachable via legacy
+  package install in debug builds); the install UI is curated.
+- **Bootstrap setup prompts are visible again** — the first-run setup wizard
+  (installation mode / distro / desktop / **user account** / …) renders its prompts
+  into a container that the Setup screen never hosted, making every question —
+  including the username/password input — invisible. The Setup screen now hosts the
+  prompt area above the install log, with IME padding so text fields stay above the
+  soft keyboard.
 - **New visual identity** — refreshed branding, theming and accent colors across the
   home screen, cards and settings.
 - **Session identity modes at creation** — new containers can be created as a regular
   user with `sudo`, as `root`, or as a restricted user; the choice applies to both
   terminal and desktop sessions of that container.
 - **Custom username and optional password at install** — the New environment wizard now
-  shows a **Linux username** field (default `openvm`, live POSIX validation) and an
-  optional **password** field with confirmation, right under the session-identity
-  picker. The chosen username is created inside the environment by account provisioning
-  (an explicit choice wins over any image-baked account — image adoption is skipped for
-  it), and the password is applied to both the user and the mirrored `root` credential
-  (used by `sudo`/`su`), then wiped from device storage. Leaving the password empty
-  keeps the previous passwordless behavior.
+  collects a **Linux username** (default `openvm`, live POSIX validation) and an
+  optional **password** with confirmation on the dedicated account step. The chosen
+  username is created inside the environment by account provisioning (an explicit
+  choice wins over any image-baked account — image adoption is skipped for it), and
+  the password is applied to both the user and the mirrored `root` credential (used by
+  `sudo`/`su`), then wiped from device storage. Leaving the password empty keeps the
+  previous passwordless behavior.
 - **Clone environment** — duplicate an installed container (filesystem and settings)
   straight from its card to experiment safely or stage a second environment.
 - **Import / export environment via the Android file picker** — backups are portable
@@ -33,6 +50,25 @@ All notable changes to this project are documented in this file.
 
 ### Bug fixes
 
+- **Install-time credentials actually reach the guest** (audit fixes):
+  - catalog installs no longer let the image's embedded `.openvm_config.json`
+    clobber the wizard's identity choices — username, default user, session identity
+    and shell flags set seconds earlier in the wizard now win over image-baked values
+    (backup restores keep adopting the image config, as before);
+  - a password set at install time is now applied even when the image already carries
+    provisioning state (golden images, clones, restored backups) — the marker fast
+    path applies it to the user and the mirrored root credential and then deletes it,
+    instead of silently dropping it;
+  - a soft-failed password step (image without `chpasswd`/`cryptpw`/shadow tooling)
+    keeps the pending password for retry on the next session start instead of
+    deleting it; unusable pending passwords are dropped;
+  - GUI launches no longer replace the password-validating sudo shim v2 with the
+    legacy passwordless one — the freshness check now recognizes both shim
+    generations via the `OpenVM:` marker, and a fresh install from the launch script
+    installs v2 (which supports non-root sudoer sessions instead of erroring out);
+  - cloning an environment no longer copies a pending plaintext password pref into
+    the clone (where it would never be consumed); the 3-strike unsupported-image path
+    deletes it as well.
 - **No UI under the system bars anymore** — with edge-to-edge enforced (targetSdk 35+)
   several screens and overlays could end up behind the status bar (top) or the Android
   navigation bar (bottom):
@@ -40,15 +76,22 @@ All notable changes to this project are documented in this file.
   - full-screen overlays and dialogs (New environment wizard, Onboarding, Global / Big
     screen / Experimental / Diagnostics settings) gained status- and navigation-bar
     padding, plus IME padding where text fields live;
-  - modal sheets (Container settings, Feedback) with zeroed `contentWindowInsets` pad
-    their content above the navigation bar;
+  - modal sheets (Container settings, Feedback, Account management) with zeroed
+    `contentWindowInsets` pad their content above the navigation bar;
+  - the Diagnostics screen body (copy/export/repair buttons) pads above the navigation
+    bar;
+  - the terminal expanded extra-keys panel lifts above the navigation bar (it used to
+    touch the window bottom when the IME was replaced);
+  - the X11 preferences screen (`:display`) pads its preference list out of the system
+    navigation bar and display cutout (edge-to-edge, Android 15+);
   - the GUI special-keys bar (X11) lifts above the navigation bar when bars are visible;
   - the X11 display activity (`:display`) now pads its whole layout root out of the
     system bars whenever the bars are shown (fullscreen preference off) — the desktop,
     extra-keys bar and stub no longer draw underneath them; deprecated translucent
     system-bar flags were removed;
   - the Wayland edge pill clamps its position to the safe area between the status and
-    navigation bars (dragging can no longer drop it under a bar).
+    navigation bars (dragging can no longer drop it under a bar); the X11 session pill
+    in the app process clamps between the system bars as well.
   Immersive fullscreen (the default for GUI sessions) is unchanged — bars hidden,
   whole screen used.
 

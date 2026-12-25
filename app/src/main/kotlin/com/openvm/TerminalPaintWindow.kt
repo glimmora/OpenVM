@@ -88,7 +88,8 @@ internal fun computeTerminalPaintWindow(
 
 /**
  * Bottom space under the extra-keys strip, in the same units as the IME / nav
- * inset (typically Dp px). Expanded panel owns its own height, so return 0 then.
+ * inset (typically Dp px). The expanded panel replaces the IME, so lift it
+ * above the navigation bar (back / home / recents) as well.
  */
 internal fun terminalImeBottomSpace(
     showExpandedOverlay: Boolean,
@@ -99,7 +100,7 @@ internal fun terminalImeBottomSpace(
 ): Float {
     val nav = navBarHeight.coerceAtLeast(0f)
     return when {
-        showExpandedOverlay -> 0f
+        showExpandedOverlay -> nav
         holdKeybarBottom -> lastImeHeight.coerceAtLeast(nav)
         // Never drop below the nav bar while the IME is closing. Using a raw
         // IME height of 1..nav-1 overshoots the final rest position, then the

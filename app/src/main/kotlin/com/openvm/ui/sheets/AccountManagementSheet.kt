@@ -205,6 +205,9 @@ fun AccountManagementSheet(
                     .fillMaxWidth()
                     .wrapContentHeight()
                     .heightIn(min = 320.dp)
+                    // Sheet insets are zeroed above — keep the content clear of
+                    // the system navigation bar (back / home / recents).
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .verticalScroll(rememberScrollState())
             ) {

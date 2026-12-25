@@ -19,6 +19,7 @@ import com.openvm.ui.sheets.pickDefaultDistroId
 import com.openvm.ui.sheets.pickerDistros
 import com.openvm.ui.sheets.recommendedDistroIdForTotalRamMb
 import com.openvm.ui.sheets.splitDistrosForPicker
+import com.openvm.ui.sheets.topDistroIds
 import com.openvm.ui.sheets.windowManagers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,22 +139,30 @@ class NewContainerModelsTest {
     }
 
     @Test
-    fun catalogInstallableShowsNewV6DistroCardsWhenPublished() {
+    fun catalogInstallableHidesLongTailDistroCards() {
+        // Long-tail distros stay published in the catalog but the default
+        // install picker is curated to the top 6.
         val published = listOf("alpine", "debian", "void", "wolfi", "nixos", "aosc", "tencentos")
         assertEquals(
-            listOf("alpine", "debian", "void", "tencentos", "aosc", "nixos", "wolfi"),
+            listOf("alpine", "debian"),
             catalogInstallableDistros(published).map { it.id },
         )
         assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
-    fun catalogInstallableShowsAllThirtySixPublishedDistros() {
+    fun catalogInstallableShowsOnlyTheTopSixDistros() {
+        // Everything published → still exactly the curated top 6 (v7 picker)
         assertEquals(
-            allPublishedIds,
+            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
             catalogInstallableDistros(allPublishedIds).map { it.id },
         )
+        // The full card list stays available for the legacy package picker
         assertEquals(allPublishedIds, pickerDistros().map { it.id })
+        assertEquals(
+            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
+            topDistroIds,
+        )
     }
 
     @Test
