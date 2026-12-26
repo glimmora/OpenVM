@@ -4,14 +4,14 @@
 // through the root terminal (`input tap`), and reads short command results by
 // OCR of the terminal panel (wterm paints output onto a canvas: no DOM text).
 //
-// Terminal contract (lessons from runs 2–5):
-//  - Key EVENTS reach the wterm (Ctrl+C visibly lands); text inserted as key
-//    events via keyboard.type works (run 2). CDP insertText does NOT.
-//  - wterm's hidden textarea must not be .focus()-ed from JS (steals focus
-//    and kills typing); a real click on the console rows focuses it.
-//  - Output is canvas-rendered: read it by OCR over the whole right panel.
-//  - Keep every command's output SHORT (one or two lines): do the parsing on
-//    the phone (grep) instead of streaming long output through the console.
+// Terminal contract (lessons from runs 2–6):
+//  - Text must be typed as KEY EVENTS (keyboard.type). CDP insertText does
+//    nothing; JS .focus() on the hidden textarea steals focus and kills typing.
+//  - Typing can drop characters: every command's ECHO IS VERIFIED by OCR
+//    before Enter is pressed; a garbled line is retyped, never run.
+//  - Answers are word-marked (YYYESYY/YYNOYY) — never bare digits, which OCR
+//    confuses with stale console history.
+//  - uiautomator dump is flaky on busy screens: rm + retry before every read.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,7 +82,9 @@ export class Phone {
     this.shotNo += 1;
     const file = `${String(this.shotNo).padStart(3, '0')}-${name}.png`;
     try {
-      await this.page.screenshot({ path: path.join(this.out, file), timeout: 20000, ...(clip ? { clip } : {}) });
+      const opts = { path: path.join(this.out, file), timeout: 20000 };
+      if (clip) opts.clip = clip;
+      await this.page.screenshot(opts);
     } catch (e) {
       logLine(this.out, 'shots.log', `shot ${file} failed: ${e.message}`);
     }
@@ -134,8 +136,7 @@ export class Phone {
     }
   }
 
-  /** Focus the terminal: real click on the console rows (JS .focus() on the
-   *  hidden textarea steals focus and kills typing — never do that). */
+  /** Focus the terminal: a real click on the console rows. */
   async focusTerminal() {
     try {
       const row = this.page.locator('.term-row').first();
@@ -159,18 +160,27 @@ export class Phone {
     }
   }
 
-  /** Type a command, wait for its marker, return the OCR'd output (short!). */
+  /** Type a command, verify its echo, then run it and read the (short) output. */
   async term(cmd, { timeout = 60000, tries = 2 } = {}) {
     await this.openTerminal();
-    for (let attempt = 0; attempt < Math.max(1, tries); attempt++) {
+    const maxAttempts = Math.max(1, tries) + 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
       const marker = `RR${seq}KK`;
+      const full = `${cmd};echo ${marker}`;
       await this.focusTerminal();
       await this.page.keyboard.press('Control+c');
       await this.page.keyboard.press('Enter');
-      await sleep(350);
-      await this.page.keyboard.type(cmd, { delay: 18 });
-      await this.page.keyboard.type(`;echo ${marker}`, { delay: 18 });
+      await sleep(300);
+      await this.page.keyboard.type(full, { delay: 18 });
+      await sleep(800);
+      // Verify the typed line echoed intact before pressing Enter.
+      const pending = await this.termRead().catch(() => '');
+      const echoOk = fuzzyHas(pending, cmd.slice(0, 14)) && fuzzyHas(pending, cmd.slice(-8));
+      if (!echoOk && attempt < maxAttempts - 1) {
+        logLine(this.out, 'term.log', `[retype ${attempt + 1}] echo garbled for: ${cmd}\n--- OCR ---\n${pending.slice(0, 900)}`);
+        continue;
+      }
       await this.page.keyboard.press('Enter');
       const t0 = Date.now();
       let text = '';
@@ -179,51 +189,50 @@ export class Phone {
         const hits = [...text.matchAll(fuzzyRe(marker))];
         if (hits.length) {
           let out = text.slice(0, hits[hits.length - 1].index);
-          const echo = cmd.slice(0, Math.min(24, cmd.length)).toLowerCase();
-          const at = out.toLowerCase().lastIndexOf(echo);
-          if (at >= 0) out = out.slice(at + echo.length);
-          out = out.replace(/root@wasmdroid:[^\n]*/g, '').replace(/[#|]\s*$/gm, '').trim();
+          const echoAt = fuzzyLastIndex(out, cmd);
+          if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
+          out = out.split('root@wasmdroid:').map((l) => l.replace(/^[^\n]*/, '')).join('');
+          out = out.trim();
           return out;
         }
         await sleep(900);
       }
       logLine(this.out, 'term.log', `[attempt ${attempt + 1}] marker ${marker} not seen for: ${cmd}\n--- OCR ---\n${text.slice(0, 1800)}`);
     }
-    throw new Error(`terminal command timed out: ${cmd.slice(0, 80)}`);
+    throw new Error(`terminal command failed: ${cmd.slice(0, 80)}`);
   }
 
   // ---------------------------------------------------------- phone input ---
   async tap(x, y) {
-    return this.term(`input tap ${Math.round(x)} ${Math.round(y)}`, { timeout: 20000, tries: 1 }).catch((e) => {
+    return this.term(`input tap ${Math.round(x)} ${Math.round(y)}`, { timeout: 25000, tries: 1 }).catch((e) => {
       logLine(this.out, 'term.log', `tap failed: ${e.message}`);
     });
   }
 
   async inputText(text) {
-    return this.term(`input text '${String(text).replace(/ /g, '%s')}'`, { timeout: 20000, tries: 1 });
+    return this.term(`input text '${String(text).replace(/ /g, '%s')}'`, { timeout: 25000, tries: 1 });
   }
 
   async keyevent(code) {
-    return this.term(`input keyevent ${code}`, { timeout: 20000, tries: 1 });
+    return this.term(`input keyevent ${code}`, { timeout: 25000, tries: 1 });
   }
 
   // -------------------------------------------------------- UI via device ---
-  /** Dump the UI and ask the phone for ONE fact: does the text exist? */
+  /** Does the UI contain this text? Word-marked answer — immune to digit noise. */
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -c '${shellEsc(q)}' /sdcard/uidump.xml`,
-      { timeout: 45000 },
+      `rm -f /sdcard/uidump.xml; uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; if grep -q '${shellEsc(q)}' /sdcard/uidump.xml 2>/dev/null; then echo YYYESYY; else echo YYNOYY; fi`,
+      { timeout: 60000 },
     ).catch(() => '');
-    const m = out.match(/\d+/);
-    return m ? Number(m[0]) > 0 : false;
+    return fuzzyHas(out, 'YYYESYY');
   }
 
-  /** Get the bounds of the node whose text (or content-desc) matches. Returns [x1,y1,x2,y2]. */
+  /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2]. */
   async findBounds(what, { attr = 'text' } = {}) {
     const out = await this.term(
-      `uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml | head -1`,
-      { timeout: 45000 },
+      `rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && break; sleep 2; done; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null | head -1`,
+      { timeout: 60000 },
     ).catch(() => '');
     const m = out.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
     if (!m) return null;
@@ -233,8 +242,8 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml`,
-      { timeout: 45000 },
+      `rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && break; sleep 2; done; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null`,
+      { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
     const list = [];
@@ -268,22 +277,26 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/uidump.xml | head -40 | tr '\\n' '~'`,
-      { timeout: 45000 },
+      `rm -f /sdcard/uidump.xml; uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/uidump.xml 2>/dev/null | head -40 | tr '\\n' '~'`,
+      { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
+  }
+
+  /** What window is focused right now? */
+  async currentFocus() {
+    return this.term('dumpsys window 2>/dev/null | grep -m1 mCurrentFocus', { timeout: 45000 }).catch(() => '');
   }
 
   // ------------------------------------------------------------- shell io ---
   async shellOK(cmd, { timeout = 30000 } = {}) {
     const out = await this.term(`${cmd} && echo ZZOKZZ || echo ZZFAILZZ`, { timeout }).catch(() => '');
-    return { ok: fuzzyRe('ZZOKZZ').test(out), out };
+    return { ok: fuzzyHas(out, 'ZZOKZZ'), out };
   }
 
   async crashLineCount() {
-    const out = await this.term('logcat -d -b crash 2>/dev/null | wc -l', { timeout: 45000 }).catch(() => '?');
-    const m = String(out).match(/\d+/);
-    return m ? Number(m[0]) : -1;
+    const out = await this.term('logcat -d -b crash 2>/dev/null | grep -c .', { timeout: 45000 }).catch(() => '');
+    return out;
   }
 
   async close() {
@@ -297,7 +310,7 @@ export class Phone {
 function fuzzyRe(s) {
   const fuzzy = {
     0: '[0OoQ]', 1: '[1lI|]', 2: '[2Zz]', 3: '[3]', 4: '[4]', 5: '[5Ss]', 6: '[6G]', 7: '[7]', 8: '[8B]', 9: '[9]',
-    R: '[Rr]', K: '[Kk]', Z: '[Zz2]', O: '[Oo0]',
+    R: '[Rr]', K: '[Kk]', Z: '[Zz2]', O: '[Oo0]', Y: '[Yy]', E: '[Ee]', S: '[Ss5]', N: '[Nn]',
   };
   const parts = String(s).split('').map((ch) => {
     if (ch === ' ') return '\\s*';
@@ -308,6 +321,16 @@ function fuzzyRe(s) {
     return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   });
   return new RegExp(parts.join('\\s*'), 'g');
+}
+
+function fuzzyHas(text, literal) {
+  return fuzzyRe(literal).test(String(text));
+}
+
+/** Last fuzzy-occurrence index of `literal` in `text` (for output extraction). */
+function fuzzyLastIndex(text, literal) {
+  const hits = [...String(text).matchAll(fuzzyRe(literal))];
+  return hits.length ? hits[hits.length - 1].index : -1;
 }
 
 function shellEsc(s) {

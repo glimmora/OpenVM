@@ -27,6 +27,19 @@ const pass = (name, detail = '', shots = []) => phone.step(name, 'pass', detail,
 const fail = (name, detail = '', shots = []) => { phone.step(name, 'fail', detail, shots); fails.push({ name, detail: String(detail).slice(0, 500) }); };
 const warn = (name, detail = '', shots = []) => phone.step(name, 'warn', detail, shots);
 
+/** Launch OpenVM and verify it is the focused window (monkey fallback). */
+async function launchApp() {
+  const start = await phone.term('am start -n com.openvm/.MainActivity 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
+  await sleep(4000);
+  let focus = await phone.currentFocus().catch(() => '');
+  if (!focus.includes('com.openvm')) {
+    await phone.term('monkey -p com.openvm -c android.intent.category.LAUNCHER 1 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
+    await sleep(4000);
+    focus = await phone.currentFocus().catch(() => '');
+  }
+  return { start: start.trim(), focus: focus.trim() };
+}
+
 try {
   // ------------------------------------------------------------- phase 0 ---
   phone.step('boot', 'running', 'opening local wasmdroid');
@@ -80,10 +93,15 @@ try {
   pass('apk-install', `${PKG} present`, [await phone.shot('apk-installed')]);
 
   // ------------------------------------------------------------- phase 2 ---
-  await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
+  const launch1 = await launchApp();
+  if (!launch1.focus.includes('com.openvm')) {
+    const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 500', { timeout: 45000 }).catch(() => '');
+    const ui = await phone.uiSummary().catch(() => []);
+    throw new Error(`OpenVM did not come to the foreground. am start: ${launch1.start} | focus: ${launch1.focus} | crashes: ${crashes.slice(0, 300)} | UI: ${ui.join(' | ').slice(0, 300)}`);
+  }
   if (!(await phone.waitText('Linux on your phone', { timeout: 90000 }))) {
     const ui = await phone.uiSummary().catch(() => []);
-    throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
+    throw new Error(`onboarding did not appear (focus=${launch1.focus}). UI: ${ui.join(' | ').slice(0, 400)}`);
   }
   // Runtime permission dialogs (notifications on 13+) — accept them.
   for (let i = 0; i < 3; i++) {
@@ -196,13 +214,13 @@ try {
     const label = DISTRO_LABELS[distro] || distro;
     const t0 = Date.now();
     try {
-      await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
-      await sleep(2500);
+      await launchApp();
+      await sleep(1500);
       if (!(await phone.tapText('Create environment'))) {
         await phone.keyevent(3);
         await sleep(1500);
-        await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
-        await sleep(2000);
+        await launchApp();
+        await sleep(1500);
         await phone.tapText('Create environment');
       }
       if (!(await phone.waitText('Step 1 of 4', { timeout: 40000 }))) throw new Error('wizard did not open');
@@ -264,8 +282,8 @@ try {
       // Delete the environment before the next distro.
       await phone.keyevent(3);
       await sleep(1500);
-      await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
-      await sleep(2000);
+      await launchApp();
+      await sleep(1500);
       let deleted = false;
       for (const t of ['Delete environment', 'Delete']) {
         if (await phone.tapText(t)) { 
@@ -288,8 +306,8 @@ try {
 
   // ------------------------------------------------------------- phase 5 ---
   try {
-    await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
-    await sleep(2500);
+    await launchApp();
+    await sleep(1500);
     if (await phone.tapText('Settings')) {
       await sleep(2000);
       pass('settings-open', 'settings tab opened', [await phone.shot('settings')]);
