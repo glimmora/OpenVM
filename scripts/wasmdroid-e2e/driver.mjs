@@ -151,13 +151,16 @@ export class Phone {
     await this.page.mouse.click(960, 900);
   }
 
-  /** Keep the phone awake, disable the lock screen, silence the echo. */
+  /** Keep the phone awake, disable the lock screen, kill all animations
+   *  (uiautomator dump waits for an idle UI — animated screens never dump). */
   async setupShell() {
     await this.term('svc power stayon true', { timeout: 30000 }).catch(() => {});
     await this.term('locksettings set-disabled true', { timeout: 30000 }).catch(() => {});
+    await this.term('settings put global window_animation_scale 0', { timeout: 30000 }).catch(() => {});
+    await this.term('settings put global transition_animation_scale 0', { timeout: 30000 }).catch(() => {});
+    await this.term('settings put global animator_duration_scale 0', { timeout: 30000 }).catch(() => {});
     await this.keyevent(224).catch(() => {});
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
-    await this.term('stty -echo', { timeout: 30000 }).catch(() => {});
   }
 
   /** Read the terminal: the patched wterm publishes rendered lines into
