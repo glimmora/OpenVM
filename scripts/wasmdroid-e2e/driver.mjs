@@ -151,12 +151,13 @@ export class Phone {
     await this.page.mouse.click(960, 900);
   }
 
-  /** Keep the phone awake, disable the lock screen, set the dump path var. */
+  /** Keep the phone awake, disable the lock screen, silence the echo. */
   async setupShell() {
     await this.term('svc power stayon true', { timeout: 30000 }).catch(() => {});
     await this.term('locksettings set-disabled true', { timeout: 30000 }).catch(() => {});
     await this.keyevent(224).catch(() => {});
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
+    await this.term('stty -echo', { timeout: 30000 }).catch(() => {});
   }
 
   /** OCR the console text block: the union of the visible .term-row rects —
@@ -192,21 +193,18 @@ export class Phone {
     }
   }
 
-  /** Type a command, verify its echo, then run it and read the (short) output.
-   *  NEVER send Ctrl+C: a SIGINT during shell init kills the root shell
-   *  ("The shell was killed by signal 2") and the panel waits for a manual
-   *  "New shell" click. Leftover partial lines are flushed with a bare Enter. */
+  /** Type a command and read its output. `stty -echo` (set up in setupShell
+   *  and re-asserted per line) keeps the typed line OUT of the console, so the
+   *  view is only [prompt][output][MARKER] — the marker's first occurrence is
+   *  unambiguous, whatever `clear` does and however the shell restarted. */
   async term(cmd, { timeout = 60000, tries = 2 } = {}) {
     await this.openTerminal();
     const maxAttempts = Math.max(1, tries) + 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
-      // Unique two-word marker: the echo line contains it once, the command's
-      // output prints it once — completion = 2 hits (echo + output).
+      // Unique two-word marker, cycled over 24x24 combinations.
       const marker = `${WORDS[seq % WORDS.length]}-${WORDS[Math.floor(seq / WORDS.length) % WORDS.length]}`;
-      // `clear` first: the console then holds only this command's echo and
-      // output — no stale markers from previous commands to pollute matching.
-      const full = `clear; ${cmd};echo ${marker}`;
+      const full = `stty -echo; clear; ${cmd};echo ${marker}`;
       if (attempt > 0) {
         // Recover if a previous attempt killed the shell.
         const t = await this.termRead().catch(() => '');
@@ -221,33 +219,20 @@ export class Phone {
       await this.page.keyboard.press('Enter');
       await sleep(350);
       await this.page.keyboard.type(full, { delay: 18 });
-      await sleep(800);
-      // Verify the typed line echoed (head or tail slice — wrapping tolerant).
-      const pending = await this.termRead().catch(() => '');
-      const echoOk = fuzzyHas(pending, cmd.slice(-12)) || fuzzyHas(pending, cmd.slice(0, 12));
-      if (!echoOk && attempt < maxAttempts - 1) {
-        logLine(this.out, 'term.log', `[retype ${attempt + 1}] echo garbled for: ${cmd}\n--- OCR ---\n${pending.slice(0, 900)}`);
-        continue;
-      }
+      await sleep(300);
       await this.page.keyboard.press('Enter');
       const t0 = Date.now();
       let text = '';
       while (Date.now() - t0 < timeout) {
         text = await this.termRead().catch(() => '');
         const hits = [...text.matchAll(fuzzyRe(marker))];
-        if (hits.length >= 2) {
-          // Echo survived (clear unsupported): [prompt][echo…MARK][output][MARK].
+        if (hits.length) {
+          // With echo off, everything above the marker (minus prompt remnants
+          // and the first-ever echoed line) is the command output.
           let out = text.slice(0, hits[hits.length - 1].index);
-          out = out.slice(hits[0].index + hits[0].length);
-          return out.trim();
-        }
-        if (hits.length === 1) {
-          // clear wiped the typed echo: the single marker is the OUTPUT's, and
-          // everything above it (minus echo/prompt remnants) is the output.
-          let out = text.slice(0, hits[0].index);
-          const echoAt = fuzzyLastIndex(out, cmd);
-          if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
-          out = out.replace(/root@wasmdroid:[^\n]*/g, '').replace(/clear;?\s*/g, '');
+          out = out.replace(/root@wasmdroid:[^\n]*/g, '');
+          out = out.replace(/^.*;echo [A-Za-z-]+$/m, ''); // first-ever echoed line
+          out = out.replace(/clear;?\s*/g, '');
           return out.trim();
         }
         await sleep(900);
