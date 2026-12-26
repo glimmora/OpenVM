@@ -204,50 +204,67 @@ export class Phone {
     }
   }
 
-  /** Type a command and read its output. `stty -echo` (set up in setupShell
-   *  and re-asserted per line) keeps the typed line OUT of the console, so the
-   *  view is only [prompt][output][MARKER] — the marker's first occurrence is
-   *  unambiguous, whatever `clear` does and however the shell restarted. */
+  /** Type a command and read its output. The patched wterm gives us EXACT
+   *  rendered text (.term-announcements). The typed line echoes ";echo MARKER";
+   *  the shell then prints the output followed by a standalone "MARKER" line —
+   *  so completion = 2 occurrences, and the output is what lies between them. */
   async term(cmd, { timeout = 60000, tries = 2 } = {}) {
     await this.openTerminal();
     const maxAttempts = Math.max(1, tries) + 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
-      // Unique two-word marker, cycled over 24x24 combinations.
       const marker = `${WORDS[seq % WORDS.length]}-${WORDS[Math.floor(seq / WORDS.length) % WORDS.length]}`;
-      const full = `stty -echo; clear; ${cmd};echo ${marker}`;
+      const full = `${cmd};echo ${marker}`;
       if (attempt > 0) {
-        // Recover if a previous attempt killed the shell.
         const t = await this.termRead().catch(() => '');
         if (/signal|New shell/i.test(t)) {
           try {
             await this.page.getByText('New shell', { exact: false }).click({ timeout: 4000 });
             await sleep(7000);
-          } catch { /* button not found — continue */ }
+          } catch { /* button not found */ }
         }
       }
       await this.focusTerminal();
-      await this.page.keyboard.press('Enter');
+      await this.page.keyboard.press('Enter'); // flush any pending junk
       await sleep(350);
-      await this.page.keyboard.type(full, { delay: 18 });
-      await sleep(300);
+      await this.page.keyboard.type(full, { delay: 16 });
+      await sleep(600);
+      // EXACT typing check: the pending console line must end with the marker
+      // (a wrapped line may end with the marker's tail — accept both).
+      const pending = (await this.termRead().catch(() => '')).replace(/<+\s*$/gm, '').trimEnd();
+      const tail = marker.split('-').pop();
+      if (!(pending.endsWith(marker) || pending.endsWith(tail) || pending.includes(`;echo ${marker}`)) && attempt < maxAttempts - 1) {
+        logLine(this.out, 'term.log', `[retype ${attempt + 1}] pending line tail check failed for: ${cmd}\n--- TEXT ---\n${pending.slice(-300)}`);
+        continue;
+      }
       await this.page.keyboard.press('Enter');
+      const markerRe = marker.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
       const t0 = Date.now();
       let text = '';
       while (Date.now() - t0 < timeout) {
         text = await this.termRead().catch(() => '');
-        const hits = [...text.matchAll(fuzzyRe(marker))];
-        if (hits.length) {
-          // Echo is off: the shell prints [prompt][output][MARKER]. Everything
-          // above the LAST prompt line is stale history — cut there.
-          let out = text.slice(0, hits[hits.length - 1].index);
-          const prompts = [...out.matchAll(/[wW]a[sS]mdr[o0]id[^\n]{0,25}#/g)];
-          if (prompts.length) out = out.slice(prompts[prompts.length - 1].index + prompts[prompts.length - 1][0].length);
+        const hits = [...text.matchAll(new RegExp(markerRe, 'g'))];
+        const echoHits = hits.filter((h) => /;echo\s*$/.test(text.slice(Math.max(0, h.index - 6), h.index)));
+        const outputHits = hits.filter((h) => !echoHits.includes(h));
+        if (outputHits.length) {
+          // Output lies between the echo's marker (or the last prompt) and the
+          // standalone output marker.
+          let out;
+          if (echoHits.length) {
+            const e = echoHits[echoHits.length - 1];
+            out = text.slice(e.index + e[0].length, outputHits[outputHits.length - 1].index);
+          } else {
+            out = text.slice(0, outputHits[outputHits.length - 1].index);
+          }
+          out = out.split('\n')
+            .filter((l) => !/[wW]a[sS]mdr[o0]id[^]{0,25}#/.test(l))
+            .filter((l) => !/^\s*$/.test(l))
+            .join('\n');
           return out.trim();
         }
-        await sleep(900);
+        await sleep(700);
       }
-      logLine(this.out, 'term.log', `[attempt ${attempt + 1}] marker ${marker} not seen for: ${cmd}\n--- OCR ---\n${text.slice(0, 1800)}`);
+      logLine(this.out, 'term.log', `[attempt ${attempt + 1}] marker ${marker} not seen for: ${cmd}\n--- TEXT ---\n${text.slice(0, 1500)}`);
     }
     throw new Error(`terminal command failed: ${cmd.slice(0, 80)}`);
   }
