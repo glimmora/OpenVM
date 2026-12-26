@@ -235,14 +235,14 @@ export class Phone {
       // EXACT typing check: the pending console line must end with the marker
       // (a wrapped line may end with the marker's tail — accept both).
       const rawPending = await this.termRead().catch(() => '');
-      // The typed line may wrap across console lines; join and strip the cursor.
-      const pending = rawPending.split('\n').map((l) => l.replace(/<+\s*$/, '')).join('').trim();
+      // The announcements publish EVERY render of the pending line — the LAST
+      // non-empty chunk is its final wrap segment, a suffix of the full line.
+      const chunks = rawPending.split('\n').filter((l) => l.replace(/<+\s*$/, '').trim());
+      const last = ((chunks[chunks.length - 1] || '')).replace(/<+\s*$/, '').replace(/\s+/g, '');
       const expected = full.replace(/\s+/g, '');
-      const got = pending.replace(/\s+/g, '');
-      const echoIdx = got.lastIndexOf(expected.slice(0, Math.min(40, expected.length)));
-      const tailOk = got.endsWith(expected) || got.includes(expected);
-      if (!tailOk && attempt < maxAttempts - 1) {
-        logLine(this.out, 'term.log', `[retype ${attempt + 1}] typed line mismatch for: ${cmd}\n--- EXPECT(tail) ---\n${expected.slice(-60)}\n--- GOT(tail) ---\n${got.slice(-80)}`);
+      const ok = last.length > 12 && (expected.endsWith(last) || last === expected || expected.includes(last));
+      if (!ok && attempt < maxAttempts - 1) {
+        logLine(this.out, 'term.log', `[retype ${attempt + 1}] typed line mismatch for: ${cmd}\n--- EXPECT(tail) ---\n${expected.slice(-70)}\n--- LAST CHUNK ---\n${last.slice(-90)}`);
         continue;
       }
       await this.page.keyboard.press('Enter');
