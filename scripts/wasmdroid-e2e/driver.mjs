@@ -231,10 +231,15 @@ export class Phone {
       await sleep(600);
       // EXACT typing check: the pending console line must end with the marker
       // (a wrapped line may end with the marker's tail — accept both).
-      const pending = (await this.termRead().catch(() => '')).replace(/<+\s*$/gm, '').trimEnd();
-      const tail = marker.split('-').pop();
-      if (!(pending.endsWith(marker) || pending.endsWith(tail) || pending.includes(`;echo ${marker}`)) && attempt < maxAttempts - 1) {
-        logLine(this.out, 'term.log', `[retype ${attempt + 1}] pending line tail check failed for: ${cmd}\n--- TEXT ---\n${pending.slice(-300)}`);
+      const rawPending = await this.termRead().catch(() => '');
+      // The typed line may wrap across console lines; join and strip the cursor.
+      const pending = rawPending.split('\n').map((l) => l.replace(/<+\s*$/, '')).join('').trim();
+      const expected = full.replace(/\s+/g, '');
+      const got = pending.replace(/\s+/g, '');
+      const echoIdx = got.lastIndexOf(expected.slice(0, Math.min(40, expected.length)));
+      const tailOk = got.endsWith(expected) || got.includes(expected);
+      if (!tailOk && attempt < maxAttempts - 1) {
+        logLine(this.out, 'term.log', `[retype ${attempt + 1}] typed line mismatch for: ${cmd}\n--- EXPECT(tail) ---\n${expected.slice(-60)}\n--- GOT(tail) ---\n${got.slice(-80)}`);
         continue;
       }
       await this.page.keyboard.press('Enter');
@@ -296,19 +301,26 @@ export class Phone {
   }
 
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2].
-   *  Node tags are split onto separate lines with sed. Clickable nodes are
-   *  preferred (a terms paragraph can contain the button's label!), and the
-   *  LAST valid match wins (buttons sit below their descriptive text). */
+   *  Two grep strategies (compact bridging pattern, then sed-split), full
+   *  raw-output logging; the LAST valid match wins (buttons under labels). */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
     const needle = contains
       ? `${attr}=.[^\"]*${xmlEsc(what)}[^\"]*.`
       : `${attr}=${xmlEsc2(what)}`;
     const dump = "rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
-    const cmd = `${dump}; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep 'clickable=.true.' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -4`;
-    let out = await this.term(cmd, { timeout: 90000 }).catch(() => '');
+    const boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
+    const cmdA = `${dump}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | tail -4`;
+    const cmdB = `${dump}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
+    let out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
+    logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
     if (!out.trim()) {
-      const cmd2 = `${dump}; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -4`;
-      out = await this.term(cmd2, { timeout: 90000 }).catch(() => '');
+      out = await this.term(cmdB, { timeout: 90000 }).catch(() => '');
+      logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
+    }
+    if (!out.trim()) {
+      const diag = await this.term(`${dump}; wc -c /sdcard/u; sed 's#><#>\\n<#g' /sdcard/u | head -2`, { timeout: 90000 }).catch(() => '');
+      logLine(this.out, 'bounds.log', `[diag] ${what}: ${diag.slice(0, 500)}`);
+      return null;
     }
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
     const valid = [];
@@ -317,10 +329,7 @@ export class Phone {
       const [x1, y1, x2, y2] = [+m[1], +m[2], +m[3], +m[4]];
       if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) valid.push([x1, y1, x2, y2]);
     }
-    if (!valid.length) {
-      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: ${out.slice(0, 200) || '(no match)'}`);
-      return null;
-    }
+    if (!valid.length) return null;
     return valid[valid.length - 1];
   }
 
