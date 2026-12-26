@@ -27,10 +27,13 @@ const pass = (name, detail = '', shots = []) => phone.step(name, 'pass', detail,
 const fail = (name, detail = '', shots = []) => { phone.step(name, 'fail', detail, shots); fails.push({ name, detail: String(detail).slice(0, 500) }); };
 const warn = (name, detail = '', shots = []) => phone.step(name, 'warn', detail, shots);
 
-/** Wake the phone + dismiss the keyguard (the lock re-engages aggressively). */
+/** Wake the phone AND dismiss the keyguard (the lock re-engages every few
+ *  minutes even with stayon true — the screen stays on but locks). */
 async function ensureAwake() {
   await phone.keyevent(224).catch(() => {});
   await phone.term('wm dismiss-keyguard', { timeout: 30000, tries: 1 }).catch(() => {});
+  await phone.term('input swipe 540 1500 540 400 200', { timeout: 30000, tries: 1 }).catch(() => {});
+  await phone.term('input keyevent 82', { timeout: 30000, tries: 1 }).catch(() => {});
 }
 
 /** Launch OpenVM (idempotent) and verify it is up BY ITS UI — the app often
@@ -40,8 +43,11 @@ async function launchApp() {
   await ensureAwake();
   await phone.term('am start -n com.openvm/.MainActivity', { timeout: 60000, tries: 1 }).catch(() => {});
   await sleep(4500);
-  for (const probe of ['Linux on your phone', 'No environments yet', 'Create environment', 'Next']) {
-    if (await phone.hasText(probe).catch(() => false)) return true;
+  for (let round = 0; round < 2; round++) {
+    for (const probe of ['Linux on your phone', 'No environments yet', 'Create environment', 'Next']) {
+      if (await phone.hasText(probe).catch(() => false)) return true;
+    }
+    await ensureAwake(); // maybe the keyguard was up during the probes
   }
   return false;
 }
@@ -143,7 +149,15 @@ try {
     const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 400', { timeout: 45000 }).catch(() => '');
     throw new Error(`OpenVM UI not reachable. focus: ${focus} | crashes: ${crashes.slice(0, 250)} | UI: ${ui.join(' | ').slice(0, 300)}`);
   }
-  if (!(await phone.waitText('Linux on your phone', { timeout: 90000 }))) {
+  let onboardingShown = false;
+  {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 120000 && !onboardingShown) {
+      if (await phone.hasText('Linux on your phone').catch(() => false)) { onboardingShown = true; break; }
+      await ensureAwake();
+    }
+  }
+  if (!onboardingShown) {
     const ui = await phone.uiSummary().catch(() => []);
     throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
   }
