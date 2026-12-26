@@ -227,12 +227,11 @@ export class Phone {
         text = await this.termRead().catch(() => '');
         const hits = [...text.matchAll(fuzzyRe(marker))];
         if (hits.length) {
-          // With echo off, everything above the marker (minus prompt remnants
-          // and the first-ever echoed line) is the command output.
+          // Echo is off: the shell prints [prompt][output][MARKER]. Everything
+          // above the LAST prompt line is stale history — cut there.
           let out = text.slice(0, hits[hits.length - 1].index);
-          out = out.replace(/root@wasmdroid:[^\n]*/g, '');
-          out = out.replace(/^.*;echo [A-Za-z-]+$/m, ''); // first-ever echoed line
-          out = out.replace(/clear;?\s*/g, '');
+          const prompts = [...out.matchAll(/[wW]a[sS]mdr[o0]id[^\n]{0,25}#/g)];
+          if (prompts.length) out = out.slice(prompts[prompts.length - 1].index + prompts[prompts.length - 1][0].length);
           return out.trim();
         }
         await sleep(900);
@@ -269,16 +268,15 @@ export class Phone {
   }
 
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2].
-   *  Only nodes with plausible on-screen bounds are returned — the semantics
-   *  tree also contains invisible nodes at [0,0][0,0]. */
+   *  Node tags are split onto separate lines with sed first — toybox grep -E
+   *  chokes on the [^>]* bridging pattern. Only plausible on-screen bounds
+   *  are returned (the tree also holds invisible [0,0][0,0] nodes). */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
-    const pat = contains
-      ? `${attr}="[^"]*${xmlEsc(what)}[^"]*"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
-      : `${attr}="${xmlEsc(what)}"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`;
-    const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE '${pat}' /sdcard/u 2>/dev/null | head -4`,
-      { timeout: 60000 },
-    ).catch(() => '');
+    const needle = contains
+      ? `${attr}=.[^\"]*${xmlEsc(what)}[^\"]*.`
+      : `${attr}=${xmlEsc2(what)}`;
+    const cmd = `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -4`;
+    const out = await this.term(cmd, { timeout: 60000 }).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
     let m;
     while ((m = re.exec(out))) {
@@ -287,23 +285,14 @@ export class Phone {
         return [x1, y1, x2, y2];
       }
     }
-    // Diagnostic: what does the raw node actually look like?
-    if (!out.trim()) {
-      const raw = await this.term(
-        `grep -oE '<node[^>]*${attr}="[^"]*${xmlEsc(what)}[^"]*"[^>]*>' /sdcard/u 2>/dev/null | head -2`,
-        { timeout: 45000 },
-      ).catch(() => '');
-      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: raw node: ${raw.slice(0, 400) || '(nothing — text absent from dump)'}`);
-    } else {
-      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: matched but bounds rejected: ${out.slice(0, 300)}`);
-    }
+    logLine(this.out, 'term.log', `[findBounds-miss] ${what}: ${out.slice(0, 200) || '(no match)'}`);
     return null;
   }
 
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/u 2>/dev/null`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -338,7 +327,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/u 2>/dev/null | head -40 | tr '\\n' '~'`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
@@ -396,6 +385,11 @@ function fuzzyLastIndex(text, literal) {
 
 function shellEsc(s) {
   return String(s).replace(/'/g, "'\\''");
+}
+
+/** Quote a literal as text="..." for grep (double quotes are shell-escaped). */
+function xmlEsc2(s) {
+  return shellEsc(String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '\\"'));
 }
 
 /** Escape a literal for grepping inside uiautomator's XML (e.g. & → &amp;). */
