@@ -94,6 +94,17 @@ try {
   await phone.shot('unlocked');
 
   // ------------------------------------------------------------- phase 1 ---
+  // Wait for the Android framework (the shell comes up BEFORE system services
+  // like PackageManager — installing then fails with "Can't find service").
+  let fwReady = false;
+  for (let i = 0; i < 40 && !fwReady; i++) {
+    const r = await phone.term('pm list packages >/dev/null 2>&1 && echo YYREADY', { timeout: 45000, tries: 1 }).catch(() => '');
+    fwReady = /YYREADY|YEREADY|YYREADY/i.test(r.replace(/\s/g, ''));
+    if (!fwReady) await sleep(10000);
+  }
+  phone.step('framework', fwReady ? 'pass' : 'fail', fwReady ? 'PackageManager up' : 'PackageManager never came up');
+  if (!fwReady) throw new Error('Android framework (PackageManager) not ready');
+
   // Install path 1 (no network needed): push the APK through the page's
   // "Add files" input into the phone's Download folder, then pm install.
   let installed = false;
