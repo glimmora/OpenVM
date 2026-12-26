@@ -72,8 +72,12 @@ try {
   }
   pass('boot', 'terminal round-trip works', [await phone.shot('phone-booted')]);
 
+  // Bigger console font (reliable OCR) + shell helper function ud().
+  await phone.setupShell();
+
   // Wake + dismiss the keyguard (the phone locks itself while idle).
-  await phone.term('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82', { tries: 1 }).catch(() => {});
+  await phone.keyevent(224).catch(() => {});
+  await phone.term('wm dismiss-keyguard', { tries: 1 }).catch(() => {});
   await sleep(1500);
   await phone.shot('unlocked');
 

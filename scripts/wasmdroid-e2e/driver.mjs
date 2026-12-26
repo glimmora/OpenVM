@@ -148,10 +148,29 @@ export class Phone {
     await this.page.mouse.click(960, 900);
   }
 
-  /** OCR the whole right-hand panel area — whatever console text is visible. */
+  /** Zoom the page so the console text OCRs reliably; define shell helpers. */
+  async setupShell() {
+    try { await this.page.addStyleTag({ content: 'body { zoom: 1.6; }' }); } catch { }
+    // ud(): fresh uiautomator dump with retries (short to type, reused everywhere).
+    await this.term("ud() { rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && return 0; sleep 2; done; return 1; }", { timeout: 45000 }).catch(() => {});
+  }
+
+  /** OCR the console area only — precise clip, no phone-screen noise. */
   async termRead() {
+    const clip = await this.page.evaluate(() => {
+      const row = document.querySelector('.term-row');
+      const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
+      const r = host ? host.getBoundingClientRect() : { x: 620, y: 0, width: 1300, height: 1080 };
+      return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(300, r.width), height: Math.max(200, r.height) };
+    }).catch(() => ({ x: 620, y: 0, width: 1300, height: 1080 }));
+    clip.width = Math.min(clip.width, 1920 - clip.x);
+    clip.height = Math.min(clip.height, 1080 - clip.y);
     const file = path.join(this.out, '_term.png');
-    await this.page.screenshot({ path: file, clip: { x: 620, y: 0, width: 1300, height: 1080 }, timeout: 15000 });
+    try {
+      await this.page.screenshot({ path: file, clip, timeout: 15000 });
+    } catch {
+      return '';
+    }
     try {
       const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '6'], { timeout: 25000 });
       return stdout;
@@ -167,16 +186,16 @@ export class Phone {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
       const marker = `RR${seq}KK`;
-      const full = `${cmd};echo ${marker}`;
+      const full = `${cmd};echo ${marker} ${marker}`;
       await this.focusTerminal();
       await this.page.keyboard.press('Control+c');
       await this.page.keyboard.press('Enter');
       await sleep(300);
       await this.page.keyboard.type(full, { delay: 18 });
       await sleep(800);
-      // Verify the typed line echoed intact before pressing Enter.
+      // Verify the typed line echoed (head or tail slice — wrapping tolerant).
       const pending = await this.termRead().catch(() => '');
-      const echoOk = fuzzyHas(pending, cmd.slice(0, 14)) && fuzzyHas(pending, cmd.slice(-8));
+      const echoOk = fuzzyHas(pending, cmd.slice(-12)) || fuzzyHas(pending, cmd.slice(0, 12));
       if (!echoOk && attempt < maxAttempts - 1) {
         logLine(this.out, 'term.log', `[retype ${attempt + 1}] echo garbled for: ${cmd}\n--- OCR ---\n${pending.slice(0, 900)}`);
         continue;
@@ -222,7 +241,7 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `rm -f /sdcard/uidump.xml; uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; if grep -q '${shellEsc(q)}' /sdcard/uidump.xml 2>/dev/null; then echo YYYESYY; else echo YYNOYY; fi`,
+      `ud; if grep -q '${shellEsc(q)}' /sdcard/uidump.xml 2>/dev/null; then echo YYYESYY; else echo YYNOYY; fi`,
       { timeout: 60000 },
     ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
@@ -231,7 +250,7 @@ export class Phone {
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2]. */
   async findBounds(what, { attr = 'text' } = {}) {
     const out = await this.term(
-      `rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && break; sleep 2; done; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null | head -1`,
+      `ud; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null | head -1`,
       { timeout: 60000 },
     ).catch(() => '');
     const m = out.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
@@ -242,7 +261,7 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && break; sleep 2; done; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null`,
+      `ud; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -277,7 +296,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `rm -f /sdcard/uidump.xml; uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/uidump.xml 2>/dev/null | head -40 | tr '\\n' '~'`,
+      `ud; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/uidump.xml 2>/dev/null | head -40 | tr '\\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
