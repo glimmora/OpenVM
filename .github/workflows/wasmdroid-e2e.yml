@@ -128,6 +128,25 @@ jobs:
           node -e "console.log('playwright', require('playwright/package.json').version)"
           npx playwright --version
 
+      - name: Patch wterm for a DOM text channel (no OCR)
+        run: |
+          # 1. debug on  → globalThis.__wterm = the terminal instance
+          # 2. output announcements on → rendered lines land in .term-announcements
+          # 3. accumulate instead of replace → the div keeps the last 50 chunks
+          cd "$HOME/wasmdroid/local-data/site/assets"
+          python3 - << 'EOF'
+          import glob
+          for f in glob.glob('android-wterm-*.js'):
+              js = open(f).read()
+              orig = js
+              js = js.replace('this._debugEnabled=t.debug??!1', 'this._debugEnabled=!0')
+              js = js.replace('this._outputAnnouncements.setEnabled(t.announceOutput??!1)', 'this._outputAnnouncements.setEnabled(!0)')
+              js = js.replace('t.textContent=e,this.live.replaceChildren(t)}limit()', 't.textContent=e,this.live.appendChild(t),this.live.children.length>50&&this.live.firstChild.remove()}limit()')
+              if js != orig:
+                  open(f, 'w').write(js)
+                  print('patched', f)
+          EOF
+
       - name: Install tesseract (terminal OCR)
         run: |
           sudo apt-get update -qq

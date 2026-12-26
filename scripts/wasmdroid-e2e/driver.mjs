@@ -160,9 +160,20 @@ export class Phone {
     await this.term('stty -echo', { timeout: 30000 }).catch(() => {});
   }
 
-  /** OCR the console text block: the union of the visible .term-row rects —
-   *  the console sits at the TOP during boot and grows downward when busy. */
+  /** Read the terminal: the patched wterm publishes rendered lines into
+   *  .term-announcements (exact DOM text — no OCR); OCR is the fallback. */
   async termRead() {
+    const dom = await this.page.evaluate(() => {
+      const live = document.querySelector('.term-announcements');
+      if (!live || !live.children.length) return '';
+      return Array.from(live.children).map((c) => c.textContent).join('\n');
+    }).catch(() => '');
+    if (dom.trim()) return dom;
+    return this.termReadOcr();
+  }
+
+  /** OCR fallback: the union of the visible .term-row rects. */
+  async termReadOcr() {
     const clip = await this.page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('.term-row'));
       if (!rows.length) return null;
