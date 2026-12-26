@@ -289,38 +289,45 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
+      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
       { timeout: 60000 },
     ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
   }
 
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2].
-   *  Node tags are split onto separate lines with sed first — toybox grep -E
-   *  chokes on the [^>]* bridging pattern. Only plausible on-screen bounds
-   *  are returned (the tree also holds invisible [0,0][0,0] nodes). */
+   *  Node tags are split onto separate lines with sed. Clickable nodes are
+   *  preferred (a terms paragraph can contain the button's label!), and the
+   *  LAST valid match wins (buttons sit below their descriptive text). */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
     const needle = contains
       ? `${attr}=.[^\"]*${xmlEsc(what)}[^\"]*.`
       : `${attr}=${xmlEsc2(what)}`;
-    const cmd = `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -4`;
-    const out = await this.term(cmd, { timeout: 60000 }).catch(() => '');
+    const dump = "rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
+    const cmd = `${dump}; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep 'clickable=.true.' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -4`;
+    let out = await this.term(cmd, { timeout: 90000 }).catch(() => '');
+    if (!out.trim()) {
+      const cmd2 = `${dump}; sed 's#><#>\n<#g' /sdcard/u | grep '${needle}' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -4`;
+      out = await this.term(cmd2, { timeout: 90000 }).catch(() => '');
+    }
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
+    const valid = [];
     let m;
     while ((m = re.exec(out))) {
       const [x1, y1, x2, y2] = [+m[1], +m[2], +m[3], +m[4]];
-      if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) {
-        return [x1, y1, x2, y2];
-      }
+      if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) valid.push([x1, y1, x2, y2]);
     }
-    logLine(this.out, 'term.log', `[findBounds-miss] ${what}: ${out.slice(0, 200) || '(no match)'}`);
-    return null;
+    if (!valid.length) {
+      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: ${out.slice(0, 200) || '(no match)'}`);
+      return null;
+    }
+    return valid[valid.length - 1];
   }
 
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
+      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; sed 's#><#>\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -355,7 +362,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; sed 's#><#>\n<#g' /sdcard/u | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
+      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; sed 's#><#>\n<#g' /sdcard/u | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
