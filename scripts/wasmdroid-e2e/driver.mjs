@@ -42,6 +42,7 @@ export class Phone {
         '--disable-dev-shm-usage',
         '--enable-unsafe-swiftshader',
         '--window-size=1920,1080',
+        '--force-device-scale-factor=2', // crisp 2x console text for OCR
       ],
     });
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -148,26 +149,27 @@ export class Phone {
     await this.page.mouse.click(960, 900);
   }
 
-  /** Zoom the page so the console text OCRs reliably; define shell helpers. */
+  /** Define the shell helper (ud(): fresh uiautomator dump with retries). */
   async setupShell() {
-    try { await this.page.addStyleTag({ content: 'body { zoom: 1.6; }' }); } catch { }
-    // ud(): fresh uiautomator dump with retries (short to type, reused everywhere).
     await this.term("ud() { rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && return 0; sleep 2; done; return 1; }", { timeout: 45000 }).catch(() => {});
   }
 
-  /** OCR the console area only — precise clip, no phone-screen noise. */
+  /** OCR the console area: the right-hand region past the phone canvas
+   *  (canvas spans x≈443..1010 at 1920x1080) — generous, never tiny. */
   async termRead() {
-    const clip = await this.page.evaluate(() => {
-      const row = document.querySelector('.term-row');
-      const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
-      const r = host ? host.getBoundingClientRect() : { x: 620, y: 0, width: 1300, height: 1080 };
-      return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(300, r.width), height: Math.max(200, r.height) };
-    }).catch(() => ({ x: 620, y: 0, width: 1300, height: 1080 }));
-    clip.width = Math.min(clip.width, 1920 - clip.x);
-    clip.height = Math.min(clip.height, 1080 - clip.y);
+    let x = 1015;
+    try {
+      const r = await this.page.evaluate(() => {
+        const row = document.querySelector('.term-row');
+        const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
+        return host ? host.getBoundingClientRect().x : null;
+      });
+      if (typeof r === 'number' && r > 0) x = Math.min(1015, r);
+    } catch { /* keep fixed region */ }
+    x = Math.max(0, Math.min(x, 1900));
     const file = path.join(this.out, '_term.png');
     try {
-      await this.page.screenshot({ path: file, clip, timeout: 15000 });
+      await this.page.screenshot({ path: file, clip: { x, y: 0, width: 1920 - x, height: 1080 }, timeout: 15000 });
     } catch {
       return '';
     }
