@@ -181,7 +181,10 @@ export class Phone {
     }
   }
 
-  /** Type a command, verify its echo, then run it and read the (short) output. */
+  /** Type a command, verify its echo, then run it and read the (short) output.
+   *  NEVER send Ctrl+C: a SIGINT during shell init kills the root shell
+   *  ("The shell was killed by signal 2") and the panel waits for a manual
+   *  "New shell" click. Leftover partial lines are flushed with a bare Enter. */
   async term(cmd, { timeout = 60000, tries = 2 } = {}) {
     await this.openTerminal();
     const maxAttempts = Math.max(1, tries) + 1;
@@ -189,10 +192,19 @@ export class Phone {
       const seq = ++this.termSeq;
       const marker = `RR${seq}KK`;
       const full = `${cmd};echo ${marker} ${marker}`;
+      if (attempt > 0) {
+        // Recover if a previous attempt killed the shell.
+        const t = await this.termRead().catch(() => '');
+        if (/signal|New shell/i.test(t)) {
+          try {
+            await this.page.getByText('New shell', { exact: false }).click({ timeout: 4000 });
+            await sleep(7000);
+          } catch { /* button not found — continue */ }
+        }
+      }
       await this.focusTerminal();
-      await this.page.keyboard.press('Control+c');
       await this.page.keyboard.press('Enter');
-      await sleep(300);
+      await sleep(350);
       await this.page.keyboard.type(full, { delay: 18 });
       await sleep(800);
       // Verify the typed line echoed (head or tail slice — wrapping tolerant).
