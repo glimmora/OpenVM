@@ -27,17 +27,16 @@ const pass = (name, detail = '', shots = []) => phone.step(name, 'pass', detail,
 const fail = (name, detail = '', shots = []) => { phone.step(name, 'fail', detail, shots); fails.push({ name, detail: String(detail).slice(0, 500) }); };
 const warn = (name, detail = '', shots = []) => phone.step(name, 'warn', detail, shots);
 
-/** Launch OpenVM and verify it is the focused window (monkey fallback). */
+/** Launch OpenVM (idempotent) and verify it is up BY ITS UI — the app often
+ *  auto-launches after install, and am start then just says "delivered to
+ *  top-most instance", which is success. */
 async function launchApp() {
-  const start = await phone.term('am start -n com.openvm/.MainActivity 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
-  await sleep(4000);
-  let focus = await phone.currentFocus().catch(() => '');
-  if (!focus.includes('com.openvm')) {
-    await phone.term('monkey -p com.openvm -c android.intent.category.LAUNCHER 1 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
-    await sleep(4000);
-    focus = await phone.currentFocus().catch(() => '');
+  await phone.term('am start -n com.openvm/.MainActivity', { timeout: 60000, tries: 1 }).catch(() => {});
+  await sleep(4500);
+  for (const probe of ['Linux on your phone', 'No environments yet', 'Create environment', 'Next']) {
+    if (await phone.hasText(probe).catch(() => false)) return true;
   }
-  return { start: start.trim(), focus: focus.trim() };
+  return false;
 }
 
 try {
@@ -88,16 +87,11 @@ try {
   let installed = false;
   if (apkUrl) {
     phone.step('apk-install', 'running', `phone-side install: ${apkUrl}`);
-    const dl = await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => '');
-    const sz = await phone.term('wc -c < /data/local/tmp/o.apk 2>/dev/null', { timeout: 45000 }).catch(() => '');
-    if (/\d{6,}/.test(sz)) { // >99KB → downloaded
-      const inst = await phone.term('pm install -r /data/local/tmp/o.apk 2>&1 | tail -1', { timeout: 240000 }).catch(() => '');
-      const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
-      installed = r.ok;
-      if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
-    } else {
-      phone.step('apk-install', 'running', `download size OCR: ${sz}`);
-    }
+    await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => {});
+    const inst = await phone.term('pm install -r /data/local/tmp/o.apk 2>&1 | tail -1', { timeout: 240000, tries: 1 }).catch(() => '');
+    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
+    installed = r.ok;
+    if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
   }
   if (!installed) {
     // Fallback: the page's own APK flow.
@@ -116,15 +110,15 @@ try {
   pass('apk-install', `${PKG} present`, [await phone.shot('apk-installed')]);
 
   // ------------------------------------------------------------- phase 2 ---
-  const launch1 = await launchApp();
-  if (!launch1.focus.includes('com.openvm')) {
-    const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 500', { timeout: 45000 }).catch(() => '');
+  if (!(await launchApp())) {
+    const focus = await phone.currentFocus().catch(() => '');
     const ui = await phone.uiSummary().catch(() => []);
-    throw new Error(`OpenVM did not come to the foreground. am start: ${launch1.start} | focus: ${launch1.focus} | crashes: ${crashes.slice(0, 300)} | UI: ${ui.join(' | ').slice(0, 300)}`);
+    const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 400', { timeout: 45000 }).catch(() => '');
+    throw new Error(`OpenVM UI not reachable. focus: ${focus} | crashes: ${crashes.slice(0, 250)} | UI: ${ui.join(' | ').slice(0, 300)}`);
   }
   if (!(await phone.waitText('Linux on your phone', { timeout: 90000 }))) {
     const ui = await phone.uiSummary().catch(() => []);
-    throw new Error(`onboarding did not appear (focus=${launch1.focus}). UI: ${ui.join(' | ').slice(0, 400)}`);
+    throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
   }
   // Runtime permission dialogs (notifications on 13+) — accept them.
   for (let i = 0; i < 3; i++) {

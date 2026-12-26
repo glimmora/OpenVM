@@ -228,14 +228,20 @@ export class Phone {
         const hits = [...text.matchAll(fuzzyRe(marker))];
         if (hits.length) {
           let out = text.slice(0, hits[hits.length - 1].index);
-          // Cut at the newest prompt: everything before it is stale history.
-          const p = out.toLowerCase().lastIndexOf('wasmdroid');
-          if (p >= 0) {
-            out = out.slice(p);
-            out = out.replace(/^[^#\n]*#\s*/m, '');
+          if (hits.length >= 2) {
+            // [prompt][echo ...;echo MARK MARK][output][MARK]: keep between the
+            // echo's marker pair and the output's marker.
+            out = out.slice(hits[0].index + hits[0].length);
           } else {
-            const echoAt = fuzzyLastIndex(out, cmd);
-            if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
+            // Single marker seen: cut at the newest prompt instead.
+            const p = out.toLowerCase().lastIndexOf('wasmdroid');
+            if (p >= 0) {
+              out = out.slice(p);
+              out = out.replace(/^[^#\n]*#\s*/m, '');
+            } else {
+              const echoAt = fuzzyLastIndex(out, cmd);
+              if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
+            }
           }
           return out.trim();
         }
