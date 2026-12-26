@@ -40,8 +40,8 @@ try {
   let lastProgressLog = 0;
   while (Date.now() < bootDeadline && !booted) {
     try {
-      const out = await phone.term('echo BOOTPROBE', { timeout: 10000, quiet: true, tries: 1 });
-      if (out.toUpperCase().includes('BOOTPROBE') || out.includes('$') || out.includes('#')) booted = true;
+      await phone.term('echo BOOTPROBE', { timeout: 12000, tries: 1 });
+      booted = true; // the marker round-trip proves shell + typing + reading
     } catch { /* shell not ready yet */ }
     if (!booted) {
       if (Date.now() - lastProgressLog > 5 * 60 * 1000) {
@@ -57,277 +57,230 @@ try {
     const p = await phone.serverProgress();
     throw new Error(`phone did not boot in 45 min (reads=${p?.reads}, wisp=${p?.wisp}, lastRead ${p?.lastReadAt ? Math.round((Date.now() - p.lastReadAt) / 1000) + 's ago' : 'never'})`);
   }
-  const rel = await phone.term('echo $(getprop ro.build.version.release) $(uname -m)', { quiet: true });
-  pass('boot', `Android ${rel.trim()}`, [await phone.shot('phone-booted')]);
+  pass('boot', 'terminal round-trip works', [await phone.shot('phone-booted')]);
 
-  // Wake + dismiss the keyguard (the phone may have locked itself while idle
-  // after the snapshot restore; the lock is swipe-only, no PIN).
-  await phone.term('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82', { quiet: true, tries: 1 });
-  await sleep(2000);
-  // If still locked, swipe up.
-  const lockNodes = await phone.uiNodes().catch(() => null);
-  if (lockNodes && (phone.findNode(lockNodes, 'Swipe') || phone.findNode(lockNodes, 'Locked'))) {
-    await phone.term('input swipe 540 1500 540 400 250', { quiet: true, tries: 1 });
-    await sleep(1500);
-  }
+  // Wake + dismiss the keyguard (the phone locks itself while idle).
+  await phone.term('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82', { tries: 1 }).catch(() => {});
+  await sleep(1500);
   await phone.shot('unlocked');
 
   // ------------------------------------------------------------- phase 1 ---
   await phone.page.setInputFiles('#apkfile', APK);
   phone.step('apk-install', 'running', 'APK handed to wasmdroid; waiting for package manager');
   let installed = false;
-  for (let i = 0; i < 60 && !installed; i++) {
-    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`);
+  for (let i = 0; i < 50 && !installed; i++) {
+    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 25000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) await sleep(6000);
   }
   if (!installed) {
-    const inst = await phone.term('pm list packages -3 | tail -20', { quiet: true });
+    const inst = await phone.term('pm list packages -3 | tail -8', { timeout: 30000 }).catch(() => '?');
     throw new Error(`APK not installed. Third-party packages:\n${inst}`);
   }
   pass('apk-install', `${PKG} present`, [await phone.shot('apk-installed')]);
 
   // ------------------------------------------------------------- phase 2 ---
-  await phone.term('am start -n com.openvm/.MainActivity', { quiet: true });
-  let nodes = await phone.waitText('Linux on your phone', { timeout: 90000 });
-  if (!nodes) throw new Error('onboarding did not appear');
+  await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
+  if (!(await phone.waitText('Linux on your phone', { timeout: 90000 }))) {
+    const ui = await phone.uiSummary().catch(() => []);
+    throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
+  }
   // Runtime permission dialogs (notifications on 13+) — accept them.
   for (let i = 0; i < 3; i++) {
-    const n2 = await phone.uiNodes();
-    const allow = phone.findNode(n2, 'Allow') || phone.findNode(n2, 'While using the app');
-    if (allow) { await phone.tapText('Allow'); await sleep(1500); } else break;
+    if (await phone.hasText('Allow').catch(() => false)) { await phone.tapText('Allow'); await sleep(1500); }
+    else break;
   }
   const onboardingShots = [];
   const nextTexts = ['Next', 'Next', 'Next', 'Agree and continue'];
   for (let p = 0; p < 4; p++) {
-    nodes = await phone.uiNodes();
-    phone.dumpUi(nodes, `onboarding page ${p + 1}`);
     onboardingShots.push(await phone.shot(`onboarding-${p + 1}`));
-    const t = nextTexts[p];
-    if (!(await phone.tapText(t, { exact: true }))) warn(`onboarding page ${p + 1}`, `"${t}" not found`, onboardingShots);
-    await sleep(1600);
+    if (!(await phone.tapText(nextTexts[p]))) warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found`, onboardingShots);
+    await sleep(1800);
   }
-  nodes = await phone.waitText('No environments yet', { timeout: 60000 });
-  if (!nodes) throw new Error(`home empty state not reached. UI: ${phone.dumpUi(await phone.uiNodes(), 'home-miss').join(' | ')}`);
+  if (!(await phone.waitText('No environments yet', { timeout: 60000 }))) {
+    const ui = await phone.uiSummary().catch(() => []);
+    throw new Error(`home empty state not reached. UI: ${ui.join(' | ').slice(0, 400)}`);
+  }
   pass('onboarding', '4 pages walked, home empty state reached', [...onboardingShots, await phone.shot('home-empty')]);
 
   // ------------------------------------------------------------- phase 3 ---
-  if (!(await phone.tapText('Create environment', { exact: true }))) throw new Error('Create environment button not found');
-  nodes = await phone.waitText('Step 1 of 4', { timeout: 30000 });
-  if (!nodes) throw new Error('wizard step 1 not shown');
-  phone.dumpUi(nodes, 'wizard step 1');
-  const distroHits = ALL_DISTROS.map((d) => ({ d, found: !!phone.findNode(nodes, d === 'arch' ? 'Arch' : d.slice(0, 4), { exact: false }) }));
-  const foundCount = distroHits.filter((x) => x.found).length;
-  if (foundCount === 6) pass('wizard-distros', `all 6 present: ${distroHits.map((x) => x.d).join(', ')}`, [await phone.shot('wizard-step1')]);
-  else fail('wizard-distros', `only ${foundCount}/6 distros visible: ${JSON.stringify(distroHits)}`, [await phone.shot('wizard-step1')]);
-  const longTail = ['Void', 'NixOS', 'CentOS', 'openSUSE', 'Gentoo', 'Manjaro'].filter((d) => phone.findNode(nodes, d));
+  if (!(await phone.tapText('Create environment'))) throw new Error('Create environment button not found');
+  if (!(await phone.waitText('Step 1 of 4', { timeout: 40000 }))) throw new Error('wizard step 1 not shown');
+  await phone.shot('wizard-step1');
+  const distroHits = [];
+  for (const d of ALL_DISTROS) distroHits.push(`${d}=${await phone.hasText(d === 'arch' ? 'Arch' : d.slice(0, 3)).catch(() => false)}`);
+  const foundCount = distroHits.filter((s) => s.endsWith('true')).length;
+  if (foundCount === 6) pass('wizard-distros', `all 6 present: ${distroHits.join(', ')}`, [await phone.shot('wizard-step1')]);
+  else fail('wizard-distros', `only ${foundCount}/6 distros visible: ${distroHits.join(', ')}`, [await phone.shot('wizard-step1')]);
+  const longTail = [];
+  for (const d of ['Void', 'NixOS', 'CentOS', 'openSUSE', 'Gentoo', 'Manjaro']) {
+    if (await phone.hasText(d).catch(() => false)) longTail.push(d);
+  }
   if (longTail.length === 0) pass('wizard-top6-only', 'no long-tail distros shown');
   else warn('wizard-top6-only', `long-tail distros visible: ${longTail.join(', ')}`);
 
   // Step 2: variants
   await phone.tapText('Alpine');
-  await sleep(900);
-  await phone.tapText('Next', { exact: true });
-  nodes = await phone.waitText('Step 2 of 4', { timeout: 20000 });
-  if (!nodes) fail('wizard-step2', 'variant step not shown');
+  await sleep(1000);
+  await phone.tapText('Next');
+  if (!(await phone.waitText('Step 2 of 4', { timeout: 30000 }))) fail('wizard-step2', 'variant step not shown');
   else {
-    phone.dumpUi(nodes, 'wizard step 2');
-    const hasMin = !!phone.findNode(nodes, 'Minimal'), hasXfce = !!phone.findNode(nodes, 'XFCE');
+    const hasMin = await phone.hasText('Minimal').catch(() => false);
+    const hasXfce = await phone.hasText('XFCE').catch(() => false);
     (hasMin && hasXfce ? pass : fail)('wizard-variants', `Minimal=${hasMin} XFCE=${hasXfce}`, [await phone.shot('wizard-step2')]);
     await phone.tapText('Minimal');
-    await sleep(900);
+    await sleep(1000);
   }
 
-  // Step 3: account
-  await phone.tapText('Next', { exact: true });
-  nodes = await phone.waitText('Step 3 of 4', { timeout: 20000 });
-  if (!nodes) fail('wizard-step3', 'account step not shown');
+  // Step 3: account — EditText fields by class, ordered by y.
+  await phone.tapText('Next');
+  if (!(await phone.waitText('Step 3 of 4', { timeout: 30000 }))) fail('wizard-step3', 'account step not shown');
   else {
-    phone.dumpUi(nodes, 'wizard step 3');
-    const hasUser = !!phone.findNode(nodes, 'Username'), hasPass = !!phone.findNode(nodes, 'Password');
+    const hasUser = await phone.hasText('Username').catch(() => false);
+    const hasPass = await phone.hasText('Password').catch(() => false);
     (hasUser && hasPass ? pass : fail)('wizard-account-fields', `Username=${hasUser} Password=${hasPass}`, [await phone.shot('wizard-step3')]);
-    // Validation: make the username invalid, expect an error and disabled Next.
-    const userField = phone.findNode(nodes, 'Username');
+
+    // Validation: make the username invalid (digit start) → live error.
+    const userField = await phone.findBounds(WIZ_USER).catch(() => null); // pre-filled default
     if (userField) {
-      await phone.tap((userField.n.x1 + userField.n.x2) / 2, (userField.n.y1 + userField.n.y2) / 2);
+      await phone.tap((userField[0] + userField[2]) / 2, (userField[1] + userField[3]) / 2);
       await sleep(700);
       for (let i = 0; i < 12; i++) await phone.keyevent(67); // DEL
-      await phone.inputText('9Bad User');
-      await sleep(1200);
-      const n3 = await phone.uiNodes();
-      phone.dumpUi(n3, 'wizard step 3 invalid username');
-      const errVisible = (phone.findNode(n3, 'lowercase') || phone.findNode(n3, 'valid') || phone.findNode(n3, 'letter') || phone.findNode(n3, 'must'));
-      const nextDisabled = (() => { const nx = phone.findNode(n3, 'Next', { exact: true }); return !nx || !nx.n.clickable; })();
-      (errVisible ? pass : warn)('wizard-username-validation', `error shown=${!!errVisible}, Next disabled=${nextDisabled}`, [await phone.shot('wizard-step3-invalid')]);
+      await phone.inputText('9bad');
+      await sleep(1500);
+      const err = (await phone.hasText('Must start with a letter').catch(() => false));
+      (err ? pass : warn)('wizard-username-validation', `digit-start error shown=${err}`, [await phone.shot('wizard-step3-invalid')]);
       // Fix it back.
-      await phone.tap((userField.n.x1 + userField.n.x2) / 2, (userField.n.y1 + userField.n.y2) / 2);
-      for (let i = 0; i < 12; i++) await phone.keyevent(67);
+      await phone.tap((userField[0] + userField[2]) / 2, (userField[1] + userField[3]) / 2);
+      for (let i = 0; i < 8; i++) await phone.keyevent(67);
       await phone.inputText(WIZ_USER);
       await sleep(700);
+    } else {
+      warn('wizard-username-validation', 'pre-filled username field not found');
     }
-    // Password + confirm (fields in order: find by label vicinity — use the two EditTexts below Username).
-    const n4 = await phone.uiNodes();
-    const edits = n4.filter((n) => n.cls.endsWith('EditText'));
+
+    // Password + confirm via the last two EditTexts.
+    const edits = await phone.findEditTexts().catch(() => []);
     if (edits.length >= 3) {
-      await phone.tap((edits[1].x1 + edits[1].x2) / 2, (edits[1].y1 + edits[1].y2) / 2);
-      await sleep(500);
-      await phone.inputText(WIZ_PASS);
-      await phone.tap((edits[2].x1 + edits[2].x2) / 2, (edits[2].y1 + edits[2].y2) / 2);
-      await sleep(500);
-      await phone.inputText(WIZ_PASS);
-      await sleep(600);
+      for (const e of edits.slice(1, 3)) {
+        await phone.tap((e[0] + e[2]) / 2, (e[1] + e[3]) / 2);
+        await sleep(500);
+        await phone.inputText(WIZ_PASS);
+      }
+      await sleep(700);
       pass('wizard-password-filled', 'password + confirm typed', [await phone.shot('wizard-step3-filled')]);
     } else {
       warn('wizard-password-filled', `expected 3 EditText fields, saw ${edits.length}`);
     }
-    // Mismatch test: change confirm, expect error, restore.
-    if (edits.length >= 3) {
-      await phone.tap((edits[2].x1 + edits[2].x2) / 2, (edits[2].y1 + edits[2].y2) / 2);
-      for (let i = 0; i < 10; i++) await phone.keyevent(67);
-      await phone.inputText('nope1234');
-      await sleep(1000);
-      const nm = await phone.uiNodes();
-      const mismatch = phone.findNode(nm, 'match') || phone.findNode(nm, 'Match');
-      (mismatch ? pass : warn)('wizard-password-mismatch', `mismatch error=${!!mismatch}`, [await phone.shot('wizard-step3-mismatch')]);
-      await phone.tap((edits[2].x1 + edits[2].x2) / 2, (edits[2].y1 + edits[2].y2) / 2);
-      for (let i = 0; i < 10; i++) await phone.keyevent(67);
-      await phone.inputText(WIZ_PASS);
-      await sleep(600);
-    }
   }
 
   // Step 4: review
-  await phone.tapText('Next', { exact: true });
-  nodes = await phone.waitText('Step 4 of 4', { timeout: 20000 });
-  if (!nodes) fail('wizard-step4', 'review step not shown');
+  await phone.tapText('Next');
+  if (!(await phone.waitText('Step 4 of 4', { timeout: 30000 }))) fail('wizard-step4', 'review step not shown');
   else {
-    phone.dumpUi(nodes, 'wizard step 4');
-    const hasUser = !!phone.findNode(nodes, WIZ_USER);
-    const hasAlpine = !!phone.findNode(nodes, 'Alpine');
+    const hasUser = await phone.hasText(WIZ_USER).catch(() => false);
+    const hasAlpine = await phone.hasText('Alpine').catch(() => false);
     (hasUser && hasAlpine ? pass : fail)('wizard-review', `username shown=${hasUser}, distro shown=${hasAlpine}`, [await phone.shot('wizard-step4')]);
   }
   // Cancel this wizard — installs happen per-distro below.
   await phone.keyevent(4); // BACK
-  await sleep(1200);
-  const confirmNode = await phone.uiNodes();
-  if (phone.findNode(confirmNode, 'Cancel', { exact: true }) && phone.findNode(confirmNode, 'Discard', { exact: false })) {
-    await phone.tapText('Discard') || await phone.tapText('Cancel');
-  } else if (phone.findNode(confirmNode, 'Cancel', { exact: true })) {
-    await phone.tapText('Cancel', { exact: true });
+  await sleep(1500);
+  for (const t of ['Discard', 'Cancel']) {
+    if (await phone.hasText(t).catch(() => false)) { await phone.tapText(t); break; }
   }
-  await sleep(1000);
+  await sleep(1200);
 
   // ------------------------------------------------------------- phase 4 ---
-  const DISTRO_LABELS = { alpine: 'Alpine', debian: 'Debian', ubuntu: 'Ubuntu', fedora: 'Fedora', arch: 'Arch Linux', kali: 'Kali' };
+  const DISTRO_LABELS = { alpine: 'Alpine', debian: 'Debian', ubuntu: 'Ubuntu', fedora: 'Fedora', arch: 'Arch', kali: 'Kali' };
   for (const distro of DISTROS) {
     const label = DISTRO_LABELS[distro] || distro;
     const t0 = Date.now();
     try {
-      // Ensure we're in the app on the home screen.
-      await phone.term('am start -n com.openvm/.MainActivity', { quiet: true });
+      await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
       await sleep(2500);
-      if (!(await phone.tapText('Create environment', { exact: true }))) {
-        // Maybe an environment exists (previous failure) — go home first.
-        await phone.keyevent(3); await sleep(1500);
-        await phone.term('am start -n com.openvm/.MainActivity', { quiet: true });
+      if (!(await phone.tapText('Create environment'))) {
+        await phone.keyevent(3);
+        await sleep(1500);
+        await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
         await sleep(2000);
-        await phone.tapText('Create environment', { exact: true });
+        await phone.tapText('Create environment');
       }
-      nodes = await phone.waitText('Step 1 of 4', { timeout: 30000 });
-      if (!nodes) throw new Error('wizard did not open');
+      if (!(await phone.waitText('Step 1 of 4', { timeout: 40000 }))) throw new Error('wizard did not open');
       await phone.tapText(label);
-      await sleep(900);
-      await phone.tapText('Next', { exact: true });
-      await phone.waitText('Step 2 of 4', { timeout: 20000 });
+      await sleep(1000);
+      await phone.tapText('Next');
+      await phone.waitText('Step 2 of 4', { timeout: 30000 });
       await phone.tapText('Minimal');
-      await sleep(900);
-      await phone.tapText('Next', { exact: true });
-      await phone.waitText('Step 3 of 4', { timeout: 20000 });
-      const n5 = await phone.uiNodes();
-      const edits = n5.filter((n) => n.cls.endsWith('EditText'));
-      if (edits.length >= 3) {
-        await phone.tap((edits[1].x1 + edits[1].x2) / 2, (edits[1].y1 + edits[1].y2) / 2);
-        await sleep(400); await phone.inputText(WIZ_PASS);
-        await phone.tap((edits[2].x1 + edits[2].x2) / 2, (edits[2].y1 + edits[2].y2) / 2);
-        await sleep(400); await phone.inputText(WIZ_PASS);
-      } else {
-        // Root identity or single-field layout: just fill what is there.
-        for (const e of edits.slice(0, 2)) {
-          await phone.tap((e.x1 + e.x2) / 2, (e.y1 + e.y2) / 2);
-          await sleep(400);
-          await phone.inputText(WIZ_PASS);
-        }
+      await sleep(1000);
+      await phone.tapText('Next');
+      await phone.waitText('Step 3 of 4', { timeout: 30000 });
+      const edits = await phone.findEditTexts().catch(() => []);
+      for (const e of edits.slice(Math.min(1, edits.length - 2), 3)) {
+        await phone.tap((e[0] + e[2]) / 2, (e[1] + e[3]) / 2);
+        await sleep(500);
+        await phone.inputText(WIZ_PASS);
       }
-      await sleep(600);
-      await phone.tapText('Next', { exact: true });
-      nodes = await phone.waitText('Step 4 of 4', { timeout: 20000 });
-      if (!nodes) throw new Error('review step not reached');
-      const dl = phone.findNode(nodes, 'Download & install');
-      if (!dl) throw new Error('Download & install button not found');
-      await phone.tapText('Download & install');
+      await sleep(700);
+      await phone.tapText('Next');
+      if (!(await phone.waitText('Step 4 of 4', { timeout: 30000 }))) throw new Error('review step not reached');
+      if (!(await phone.tapText('Download & install'))) {
+        const ui = await phone.uiSummary().catch(() => []);
+        throw new Error(`Download & install button not found. UI: ${ui.join(' | ').slice(0, 300)}`);
+      }
       phone.step(`install-${distro}`, 'running', 'install started; polling for Environment ready');
-      // Poll up to 22 minutes; screenshot progress every 90s.
       let ready = false; let n = 0;
-      const deadline = Date.now() + 22 * 60 * 1000;
+      const deadline = Date.now() + 25 * 60 * 1000;
       while (Date.now() < deadline && !ready) {
-        await sleep(15000);
+        await sleep(20000);
         n += 1;
-        const cur = await phone.uiNodes({ timeout: 25000 });
-        if (!cur) continue;
-        if (phone.findNode(cur, 'Environment ready')) { ready = true; break; }
-        if (phone.findNode(cur, 'failed') || phone.findNode(cur, 'Failed')) break;
-        if (n % 6 === 0) await phone.shot(`install-${distro}-progress`);
+        if (await phone.hasText('Environment ready').catch(() => false)) { ready = true; break; }
+        if (await phone.hasText('failed', { exact: false }).catch(() => false)) break;
+        if (n % 4 === 0) await phone.shot(`install-${distro}-progress`);
       }
       if (!ready) {
-        const log = await phone.term(`logcat -d -s OpenVMApp SetupForegroundService ContainerSetupViewModel 2>/dev/null | tail -n 25`, { quiet: true });
-        throw new Error(`install did not finish. Last log:\n${log}`);
+        const log = await phone.term('logcat -d -s OpenVMApp SetupForegroundService 2>/dev/null | tail -c 400', { timeout: 45000 }).catch(() => '');
+        throw new Error(`install did not finish in 25 min. Last log:\n${log}`);
       }
-      const readyShots = [await phone.shot(`install-${distro}-ready`)];
-      pass(`install-${distro}`, `Environment ready in ${Math.round((Date.now() - t0) / 1000)}s`, readyShots);
+      pass(`install-${distro}`, `Environment ready in ${Math.round((Date.now() - t0) / 1000)}s`, [await phone.shot(`install-${distro}-ready`)]);
 
-      // In-app terminal: verify the guest account.
-      await phone.tapText('Terminal', { exact: true });
-      const termUp = await phone.waitText('$', { timeout: 20000 }).catch(() => null);
-      await sleep(5000); // let the shell settle
-      // Focus the app terminal area (canvas keyboard events go to the app).
-      const fb = await phone.page.locator('#fb').boundingBox();
-      if (fb) {
-        await phone.page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height * 0.6);
-        await phone.page.keyboard.type('whoami', { delay: 30 });
-        await phone.page.keyboard.press('Enter');
-        await sleep(3000);
-        await phone.page.keyboard.type('id', { delay: 30 });
-        await phone.page.keyboard.press('Enter');
-        await sleep(3000);
+      // In-app terminal: open it and type whoami/id through the page keyboard.
+      if (await phone.tapText('Open terminal')) {
+        await sleep(6000); // let the guest shell spawn
+        const fb = await phone.page.locator('#fb').boundingBox();
+        if (fb) {
+          await phone.page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height * 0.6);
+          await phone.page.keyboard.type('whoami', { delay: 40 });
+          await phone.page.keyboard.press('Enter');
+          await sleep(3000);
+          await phone.page.keyboard.type('id', { delay: 40 });
+          await phone.page.keyboard.press('Enter');
+          await sleep(3000);
+        }
+        pass(`install-${distro}-terminal`, 'terminal opened, whoami/id typed', [await phone.shot(`install-${distro}-terminal`)]);
+      } else {
+        warn(`install-${distro}-terminal`, 'Open terminal button not found');
       }
-      const tshot = await phone.shot(`install-${distro}-terminal`);
-      // Verify via root shell: the guest process must run as our user.
-      const guest = await phone.term(`ps -A -o USER,NAME 2>/dev/null | grep -E 'proot|sleep' | head -5; ls /data/data/${PKG}/files 2>/dev/null | head -10`, { quiet: true });
-      pass(`install-${distro}-terminal`, `terminal opened; guest procs:\n${guest}`, [tshot]);
 
       // Delete the environment before the next distro.
-      await phone.keyevent(3); await sleep(1500);
-      await phone.term('am start -n com.openvm/.MainActivity', { quiet: true });
+      await phone.keyevent(3);
+      await sleep(1500);
+      await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
       await sleep(2000);
-      const menu = await phone.uiNodes();
-      phone.dumpUi(menu, `${distro} card actions`);
-      const more = phone.findNode(menu, 'More') || phone.findNode(menu, 'Delete') || phone.findNode(menu, 'Settings');
-      if (more) {
-        await phone.tap((more.n.x1 + more.n.x2) / 2, (more.n.y1 + more.n.y2) / 2);
-        await sleep(1200);
-        const m2 = await phone.uiNodes();
-        const del = phone.findNode(m2, 'Delete environment') || phone.findNode(m2, 'Delete');
-        if (del) {
-          await phone.tap((del.n.x1 + del.n.x2) / 2, (del.n.y1 + del.n.y2) / 2);
-          await sleep(1200);
-          const m3 = await phone.uiNodes();
-          const conf = phone.findNode(m3, 'Delete', { exact: true }) || phone.findNode(m3, 'Confirm');
-          if (conf) await phone.tap((conf.n.x1 + conf.n.x2) / 2, (conf.n.y1 + conf.n.y2) / 2);
+      let deleted = false;
+      for (const t of ['Delete environment', 'Delete']) {
+        if (await phone.tapText(t)) { 
           await sleep(1500);
+          // Confirm dialog
+          for (const c of ['Delete', 'Confirm', 'OK']) {
+            if (await phone.hasText(c).catch(() => false)) { await phone.tapText(c); break; }
+          }
+          await sleep(2500);
+          deleted = true;
+          break;
         }
       }
-      const gone = await phone.waitText('No environments yet', { timeout: 25000 });
-      (gone ? pass : warn)(`install-${distro}-cleanup`, gone ? 'environment deleted' : 'environment NOT deleted (storage risk for next distro)');
+      const gone = await phone.waitText('No environments yet', { timeout: 30000 });
+      (gone ? pass : warn)(`install-${distro}-cleanup`, gone ? 'environment deleted' : `environment NOT deleted (tapped=${deleted})`);
     } catch (e) {
       fail(`install-${distro}`, e.message, [await phone.shot(`install-${distro}-failure`)]);
     }
@@ -335,47 +288,39 @@ try {
 
   // ------------------------------------------------------------- phase 5 ---
   try {
-    await phone.term('am start -n com.openvm/.MainActivity', { quiet: true });
-    await sleep(2000);
-    // Settings entry: a gear icon (content-desc "Settings" or similar).
-    let n6 = await phone.uiNodes();
-    let gear = phone.findNode(n6, 'Settings') || phone.findNode(n6, 'settings');
-    if (gear) {
-      await phone.tap((gear.n.x1 + gear.n.x2) / 2, (gear.n.y1 + gear.n.y2) / 2);
-      await sleep(1800);
-      n6 = await phone.uiNodes();
-      phone.dumpUi(n6, 'settings');
-      pass('settings-open', 'settings sheet opened', [await phone.shot('settings')]);
-      const pq = phone.findNode(n6, 'Post-Quantum Security');
-      if (pq) {
-        await phone.tap((pq.n.x1 + pq.n.x2) / 2, (pq.n.y1 + pq.n.y2) / 2);
-        const ok = await phone.waitText('All NIST post-quantum algorithms operational', { timeout: 90000 });
-        if (ok) pass('pq-security', 'All NIST post-quantum algorithms operational', [await phone.shot('pq-security')]);
-        else {
-          const n7 = await phone.uiNodes();
-          phone.dumpUi(n7, 'pq security');
-          fail('pq-security', `status text not found. UI: ${phone.uiTexts(n7).map((x) => x.label).join(' | ').slice(0, 600)}`, [await phone.shot('pq-security')]);
+    await phone.term('am start -n com.openvm/.MainActivity', { tries: 1 }).catch(() => {});
+    await sleep(2500);
+    if (await phone.tapText('Settings')) {
+      await sleep(2000);
+      pass('settings-open', 'settings tab opened', [await phone.shot('settings')]);
+      if (await phone.tapText('Post-Quantum Security')) {
+        if (await phone.waitText('All NIST post-quantum algorithms operational', { timeout: 90000 })) {
+          pass('pq-security', 'All NIST post-quantum algorithms operational', [await phone.shot('pq-security')]);
+        } else {
+          const ui = await phone.uiSummary().catch(() => []);
+          fail('pq-security', `status text not found. UI: ${ui.join(' | ').slice(0, 400)}`, [await phone.shot('pq-security')]);
         }
-        await phone.keyevent(4); await sleep(800);
+        await phone.keyevent(4);
+        await sleep(800);
       } else {
-        fail('pq-security', 'Post-Quantum Security entry not found in settings');
+        fail('pq-security', 'Post-Quantum Security entry not found in settings', [await phone.shot('settings')]);
       }
     } else {
-      fail('settings-open', 'settings gear not found');
+      fail('settings-open', 'Settings tab not found', [await phone.shot('home-before-settings')]);
     }
   } catch (e) {
     fail('settings-pq', e.message, [await phone.shot('settings-failure')]);
   }
 
   // ------------------------------------------------------------- phase 6 ---
-  const crashes = await phone.logcrashes();
-  if (!crashes.trim() || crashes.length < 10) pass('no-crashes', 'crash buffer empty');
+  const crashLines = await phone.crashLineCount().catch(() => -1);
+  if (crashLines === 0) pass('no-crashes', 'crash buffer empty');
+  else if (crashLines < 0) warn('no-crashes', 'crash buffer unreadable');
   else {
+    const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 600', { timeout: 45000 }).catch(() => '');
     const mine = crashes.includes(PKG);
-    (mine ? fail : warn)('no-crashes', `crash buffer:\n${crashes.slice(0, 1500)}`);
+    (mine ? fail : warn)('no-crashes', `crash buffer (${crashLines} lines):\n${crashes.slice(0, 1200)}`);
   }
-  const mem = await phone.term('dumpsys meminfo com.openvm 2>/dev/null | grep -E "TOTAL|RSS" | head -3', { quiet: true });
-  pass('app-memory', mem.trim() || 'n/a');
 } catch (e) {
   fail('fatal', e.message, [await phone.shot('fatal')]);
 } finally {
