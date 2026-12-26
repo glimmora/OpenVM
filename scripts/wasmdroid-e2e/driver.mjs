@@ -155,7 +155,6 @@ export class Phone {
   async setupShell() {
     await this.term('svc power stayon true', { timeout: 30000 }).catch(() => {});
     await this.term('locksettings set-disabled true', { timeout: 30000 }).catch(() => {});
-    await this.term('f=/sdcard/u', { timeout: 30000 }).catch(() => {});
     await this.keyevent(224).catch(() => {});
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
   }
@@ -244,9 +243,11 @@ export class Phone {
         }
         if (hits.length === 1) {
           // clear wiped the typed echo: the single marker is the OUTPUT's, and
-          // everything above it (minus prompt remnants) is the command output.
+          // everything above it (minus echo/prompt remnants) is the output.
           let out = text.slice(0, hits[0].index);
-          out = out.replace(/root@wasmdroid:[^\n]*/g, '').replace(/clear;\s*/g, '');
+          const echoAt = fuzzyLastIndex(out, cmd);
+          if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
+          out = out.replace(/root@wasmdroid:[^\n]*/g, '').replace(/clear;?\s*/g, '');
           return out.trim();
         }
         await sleep(900);
@@ -276,7 +277,7 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -q '${shellEsc(q)}' $f 2>/dev/null && echo YYYESYY || echo YYNOYY`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
       { timeout: 60000 },
     ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
@@ -290,7 +291,7 @@ export class Phone {
       ? `${attr}="[^"]*${xmlEsc(what)}[^"]*"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
       : `${attr}="${xmlEsc(what)}"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`;
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE '${pat}' $f 2>/dev/null | head -4`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE '${pat}' /sdcard/u 2>/dev/null | head -4`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -307,7 +308,7 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/u 2>/dev/null`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -342,7 +343,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' $f 2>/dev/null | head -40 | tr '\\n' '~'`,
+      `rm -f /sdcard/u; uiautomator dump /sdcard/u >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/u 2>/dev/null | head -40 | tr '\\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
