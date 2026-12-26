@@ -110,22 +110,31 @@ export class Phone {
   }
 
   // ------------------------------------------------------------ terminal ----
-  /** Open the Terminal panel and locate its bounding box. */
+  /** Ensure the Terminal panel is open (idempotent — reopens if closed). */
   async openTerminal() {
-    if (this.termReady) return;
-    for (let i = 0; i < 480; i++) { // up to 40 min while the phone boots
-      const visible = await this.page.evaluate(() => {
-        const b = document.getElementById('row-term');
-        return !!(b && b.offsetParent);
-      }).catch(() => false);
-      if (visible) break;
+    const state = async () => this.page.evaluate(() => {
+      const rows = document.querySelectorAll('.term-row');
+      const b = document.getElementById('row-term');
+      return {
+        rowsVisible: !!(rows.length && rows[0].offsetParent),
+        btnVisible: !!(b && b.offsetParent),
+      };
+    }).catch(() => ({ rowsVisible: false, btnVisible: false }));
+
+    let s = await state();
+    if (s.rowsVisible) { this.termReady = true; return; }
+    for (let i = 0; i < 480 && !s.btnVisible; i++) { // up to 40 min while booting
       await sleep(5000);
+      s = await state();
+      if (s.rowsVisible) { this.termReady = true; return; }
     }
     await this.page.click('#row-term', { timeout: 10000 });
-    // Find the terminal panel: the closest thing that holds .term-row / .term-box.
-    await sleep(1500);
-    await this.refreshTermBox();
-    this.termReady = true;
+    for (let i = 0; i < 10; i++) {
+      await sleep(500);
+      s = await state();
+      if (s.rowsVisible) break;
+    }
+    this.termReady = s.rowsVisible;
   }
 
   async refreshTermBox() {
@@ -163,26 +172,30 @@ export class Phone {
     }
   }
 
-  /** Focus the terminal's hidden input textarea (wterm captures keys through it). */
-  async focusTerminal() {
-    const how = await this.page.evaluate(() => {
-      const row = document.querySelector('.term-row');
-      const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
-      if (host) {
-        const ta = host.querySelector('textarea');
-        if (ta) { ta.focus(); return 'textarea'; }
-        const r = row.getBoundingClientRect();
-        return { click: { x: r.x + r.width / 2, y: r.y + Math.min(30, r.height / 2) } };
-      }
-      return null;
-    }).catch(() => null);
-    if (how === 'textarea') return;
-    if (how && how.click) {
-      await this.page.mouse.click(how.click.x, how.click.y);
+  /** Focus the terminal input. Strategy 0: real click on the console rows.
+   *  1: run-2's working coordinate. 2: verified JS textarea focus. */
+  async focusTerminal(strategy = 0) {
+    if (strategy === 0) {
+      try {
+        const row = this.page.locator('.term-row').first();
+        if (await row.count()) {
+          await row.click({ timeout: 3000, force: true });
+          return;
+        }
+      } catch { /* fall through */ }
+    }
+    if (strategy <= 1) {
+      await this.page.mouse.click(960, 900);
       return;
     }
-    // Last resort: the right-hand panel area.
-    await this.page.mouse.click(960, 500);
+    const ok = await this.page.evaluate(() => {
+      const host = document.querySelector('[class*="term"]');
+      const ta = host && host.querySelector('textarea');
+      if (!ta) return false;
+      ta.focus();
+      return document.activeElement === ta;
+    }).catch(() => false);
+    if (!ok) await this.page.mouse.click(960, 900);
   }
 
   /**
@@ -195,13 +208,15 @@ export class Phone {
       const seq = ++this.termSeq;
       const marker = `RR${seq}KK`;
       const before = await this.termRead().catch(() => '');
-      // Focus the terminal, clear any leftover line, then type slowly.
-      await this.focusTerminal();
+      // Focus the terminal, clear any leftover line, then insert the text
+      // (wterm reads printable input from the textarea's input events, so
+      // insertText delivers whole runs reliably; Enter stays a key event).
+      await this.focusTerminal(attempt);
       await this.page.keyboard.press('Control+c');
       await this.page.keyboard.press('Enter');
       await sleep(400);
-      await this.page.keyboard.type(cmd, { delay: 25 });
-      await this.page.keyboard.type(`;echo ${marker}`, { delay: 25 });
+      await this.page.keyboard.insertText(cmd);
+      await this.page.keyboard.insertText(`;echo ${marker}`);
       await this.page.keyboard.press('Enter');
       const t0 = Date.now();
       let text = '';
