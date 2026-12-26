@@ -228,11 +228,16 @@ export class Phone {
         const hits = [...text.matchAll(fuzzyRe(marker))];
         if (hits.length) {
           let out = text.slice(0, hits[hits.length - 1].index);
-          const echoAt = fuzzyLastIndex(out, cmd);
-          if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
-          out = out.split('root@wasmdroid:').map((l) => l.replace(/^[^\n]*/, '')).join('');
-          out = out.trim();
-          return out;
+          // Cut at the newest prompt: everything before it is stale history.
+          const p = out.toLowerCase().lastIndexOf('wasmdroid');
+          if (p >= 0) {
+            out = out.slice(p);
+            out = out.replace(/^[^#\n]*#\s*/m, '');
+          } else {
+            const echoAt = fuzzyLastIndex(out, cmd);
+            if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
+          }
+          return out.trim();
         }
         await sleep(900);
       }
@@ -267,15 +272,26 @@ export class Phone {
     return fuzzyHas(out, 'YYYESYY');
   }
 
-  /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2]. */
-  async findBounds(what, { attr = 'text' } = {}) {
+  /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2].
+   *  Only nodes with plausible on-screen bounds are returned — the semantics
+   *  tree also contains invisible nodes at [0,0][0,0]. */
+  async findBounds(what, { attr = 'text', contains = false } = {}) {
+    const pat = contains
+      ? `${attr}="[^"]*${xmlEsc(what)}[^"]*"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
+      : `${attr}="${xmlEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`;
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null | head -1`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE '${pat}' $f 2>/dev/null | head -4`,
       { timeout: 60000 },
     ).catch(() => '');
-    const m = out.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (!m) return null;
-    return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
+    let m;
+    while ((m = re.exec(out))) {
+      const [x1, y1, x2, y2] = [+m[1], +m[2], +m[3], +m[4]];
+      if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) {
+        return [x1, y1, x2, y2];
+      }
+    }
+    return null;
   }
 
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
@@ -291,10 +307,10 @@ export class Phone {
     return list.sort((a, b) => a[1] - b[1]);
   }
 
-  /** Tap the center of the node with this text. */
-  async tapText(what, { attr = 'text', tries = 2 } = {}) {
+  /** Tap the center of the node with this text (exact or contains). */
+  async tapText(what, { attr = 'text', tries = 2, contains = false } = {}) {
     for (let i = 0; i < Math.max(1, tries); i++) {
-      const b = await this.findBounds(what, { attr });
+      const b = await this.findBounds(what, { attr, contains });
       if (b) {
         await this.tap((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
         return true;
@@ -374,6 +390,11 @@ function fuzzyLastIndex(text, literal) {
 
 function shellEsc(s) {
   return String(s).replace(/'/g, "'\\''");
+}
+
+/** Escape a literal for grepping inside uiautomator's XML (e.g. & → &amp;). */
+function xmlEsc(s) {
+  return shellEsc(String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'));
 }
 
 function logLine(outDir, file, line) {

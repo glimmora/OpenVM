@@ -155,10 +155,11 @@ try {
   else fail('wizard-distros', `only ${foundCount}/6 distros visible: ${distroHits.join(', ')}`, [await phone.shot('wizard-step1')]);
   const longTail = [];
   for (const d of ['Void', 'NixOS', 'CentOS', 'openSUSE', 'Gentoo', 'Manjaro']) {
-    if (await phone.hasText(d).catch(() => false)) longTail.push(d);
+    const b = await phone.findBounds(d, { contains: true }).catch(() => null);
+    if (b) longTail.push(d);
   }
-  if (longTail.length === 0) pass('wizard-top6-only', 'no long-tail distros shown');
-  else warn('wizard-top6-only', `long-tail distros visible: ${longTail.join(', ')}`);
+  if (longTail.length === 0) pass('wizard-top6-only', 'no visible long-tail distro cards');
+  else warn('wizard-top6-only', `long-tail distro cards visible: ${longTail.join(', ')}`);
 
   // Step 2: variants
   await phone.tapText('Alpine');
@@ -173,7 +174,7 @@ try {
     await sleep(1000);
   }
 
-  // Step 3: account — EditText fields by class, ordered by y.
+  // Step 3: account — fields by their labels (Compose TextFields, not EditText).
   await phone.tapText('Next');
   if (!(await phone.waitText('Step 3 of 4', { timeout: 30000 }))) fail('wizard-step3', 'account step not shown');
   else {
@@ -182,37 +183,34 @@ try {
     (hasUser && hasPass ? pass : fail)('wizard-account-fields', `Username=${hasUser} Password=${hasPass}`, [await phone.shot('wizard-step3')]);
 
     // Validation: make the username invalid (digit start) → live error.
-    const userField = await phone.findBounds(WIZ_USER).catch(() => null); // pre-filled default
-    if (userField) {
-      await phone.tap((userField[0] + userField[2]) / 2, (userField[1] + userField[3]) / 2);
+    if (await phone.tapText('Username')) {
       await sleep(700);
       for (let i = 0; i < 12; i++) await phone.keyevent(67); // DEL
       await phone.inputText('9bad');
       await sleep(1500);
       const err = (await phone.hasText('Must start with a letter').catch(() => false));
       (err ? pass : warn)('wizard-username-validation', `digit-start error shown=${err}`, [await phone.shot('wizard-step3-invalid')]);
-      // Fix it back.
-      await phone.tap((userField[0] + userField[2]) / 2, (userField[1] + userField[3]) / 2);
+      // Restore a valid username.
+      await phone.tapText('Username');
+      await sleep(500);
       for (let i = 0; i < 8; i++) await phone.keyevent(67);
       await phone.inputText(WIZ_USER);
       await sleep(700);
     } else {
-      warn('wizard-username-validation', 'pre-filled username field not found');
+      warn('wizard-username-validation', 'Username field not found');
     }
 
-    // Password + confirm via the last two EditTexts.
-    const edits = await phone.findEditTexts().catch(() => []);
-    if (edits.length >= 3) {
-      for (const e of edits.slice(1, 3)) {
-        await phone.tap((e[0] + e[2]) / 2, (e[1] + e[3]) / 2);
-        await sleep(500);
-        await phone.inputText(WIZ_PASS);
+    // Password + confirm via their labels.
+    let filled = 0;
+    for (const [label, value] of [['Password', WIZ_PASS], ['Confirm password', WIZ_PASS]]) {
+      if (await phone.tapText(label, { contains: label === 'Confirm password' })) {
+        await sleep(600);
+        await phone.inputText(value);
+        filled += 1;
+        await sleep(400);
       }
-      await sleep(700);
-      pass('wizard-password-filled', 'password + confirm typed', [await phone.shot('wizard-step3-filled')]);
-    } else {
-      warn('wizard-password-filled', `expected 3 EditText fields, saw ${edits.length}`);
     }
+    (filled === 2 ? pass : warn)('wizard-password-filled', `filled ${filled}/2 password fields`, [await phone.shot('wizard-step3-filled')]);
   }
 
   // Step 4: review
@@ -255,16 +253,17 @@ try {
       await sleep(1000);
       await phone.tapText('Next');
       await phone.waitText('Step 3 of 4', { timeout: 30000 });
-      const edits = await phone.findEditTexts().catch(() => []);
-      for (const e of edits.slice(Math.min(1, edits.length - 2), 3)) {
-        await phone.tap((e[0] + e[2]) / 2, (e[1] + e[3]) / 2);
-        await sleep(500);
-        await phone.inputText(WIZ_PASS);
+      for (const label of ['Password', 'Confirm password']) {
+        if (await phone.tapText(label, { contains: label === 'Confirm password' })) {
+          await sleep(600);
+          await phone.inputText(WIZ_PASS);
+          await sleep(400);
+        }
       }
       await sleep(700);
       await phone.tapText('Next');
       if (!(await phone.waitText('Step 4 of 4', { timeout: 30000 }))) throw new Error('review step not reached');
-      if (!(await phone.tapText('Download & install'))) {
+      if (!(await phone.tapText('Download & install', { contains: true }))) {
         const ui = await phone.uiSummary().catch(() => []);
         throw new Error(`Download & install button not found. UI: ${ui.join(' | ').slice(0, 300)}`);
       }
@@ -354,9 +353,11 @@ try {
   }
 
   // ------------------------------------------------------------- phase 6 ---
-  const crashLines = await phone.crashLineCount().catch(() => -1);
+  const crashOut = await phone.crashLineCount().catch(() => '');
+  const cm = String(crashOut).match(/\d+/);
+  const crashLines = cm ? Number(cm[0]) : -1;
   if (crashLines === 0) pass('no-crashes', 'crash buffer empty');
-  else if (crashLines < 0) warn('no-crashes', 'crash buffer unreadable');
+  else if (crashLines < 0) warn('no-crashes', `crash buffer unreadable: ${String(crashOut).slice(0, 120)}`);
   else {
     const crashes = await phone.term('logcat -d -b crash 2>/dev/null | tail -c 600', { timeout: 45000 }).catch(() => '');
     const mine = crashes.includes(PKG);
