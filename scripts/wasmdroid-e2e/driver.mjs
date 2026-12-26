@@ -309,7 +309,7 @@ export class Phone {
       : `${attr}=${xmlEsc2(what)}`;
     const dump = "rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
     const boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
-    const cmdA = `${dump}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | tail -4`;
+    const cmdA = `${dump}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
     const cmdB = `${dump}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
     let out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
     logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
@@ -322,10 +322,11 @@ export class Phone {
       logLine(this.out, 'bounds.log', `[diag] ${what}: ${diag.slice(0, 500)}`);
       return null;
     }
+    const flat = out.replace(/[\n\r]/g, ''); // console wrapping splits values
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
     const valid = [];
     let m;
-    while ((m = re.exec(out))) {
+    while ((m = re.exec(flat))) {
       const [x1, y1, x2, y2] = [+m[1], +m[2], +m[3], +m[4]];
       if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) valid.push([x1, y1, x2, y2]);
     }
