@@ -115,8 +115,14 @@ jobs:
         run: |
           cd scripts/wasmdroid-e2e
           npm init -y >/dev/null
-          npm install playwright@1.49.1 >/dev/null
+          # Latest Playwright bundles a current Chromium (>=137) — wasmdroid's
+          # kernel needs WebAssembly JSPI (WebAssembly.promising/Suspending),
+          # which ships in Chrome 137+. Old bundles (Chromium 131) fail with
+          # "no JSPI" and never show the Start button.
+          npm install playwright@latest >/dev/null
           npx playwright install --with-deps chromium
+          node -e "console.log('playwright', require('playwright/package.json').version)"
+          npx playwright --version
 
       - name: Run the E2E suite
         env:

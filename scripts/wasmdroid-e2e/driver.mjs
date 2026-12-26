@@ -49,7 +49,24 @@ export class Phone {
   // ---------------------------------------------------------------- page ----
   async goto() {
     await this.page.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await this.page.waitForSelector('#start', { timeout: 30000 });
+    // Either the Start button appears, or the page reports why it cannot run
+    // (e.g. "no JSPI" on a Chromium older than 137).
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      const state = await this.page.evaluate(() => {
+        const start = document.getElementById('start');
+        const visible = !!(start && start.offsetParent);
+        const bodyText = document.body.innerText || '';
+        const cannotRun = /cannot run wasmdroid/i.test(bodyText) ? bodyText.match(/.{0,80}cannot run wasmdroid.{0,200}/is)?.[0] : null;
+        return { visible, cannotRun, jspi: typeof WebAssembly.promising === 'function' };
+      }).catch(() => ({ visible: false, cannotRun: null, jspi: null }));
+      if (state.visible) return;
+      if (state.cannotRun) {
+        throw new Error(`wasmdroid page refuses this browser (JSPI=${state.jspi}): ${state.cannotRun.replace(/\s+/g, ' ').slice(0, 300)}`);
+      }
+      await sleep(1000);
+    }
+    throw new Error('#start never became visible (30s). See screenshot.');
   }
 
   async startPhone() {
