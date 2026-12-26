@@ -27,10 +27,17 @@ const pass = (name, detail = '', shots = []) => phone.step(name, 'pass', detail,
 const fail = (name, detail = '', shots = []) => { phone.step(name, 'fail', detail, shots); fails.push({ name, detail: String(detail).slice(0, 500) }); };
 const warn = (name, detail = '', shots = []) => phone.step(name, 'warn', detail, shots);
 
+/** Wake the phone + dismiss the keyguard (the lock re-engages aggressively). */
+async function ensureAwake() {
+  await phone.keyevent(224).catch(() => {});
+  await phone.term('wm dismiss-keyguard', { timeout: 30000, tries: 1 }).catch(() => {});
+}
+
 /** Launch OpenVM (idempotent) and verify it is up BY ITS UI — the app often
  *  auto-launches after install, and am start then just says "delivered to
  *  top-most instance", which is success. */
 async function launchApp() {
+  await ensureAwake();
   await phone.term('am start -n com.openvm/.MainActivity', { timeout: 60000, tries: 1 }).catch(() => {});
   await sleep(4500);
   for (const probe of ['Linux on your phone', 'No environments yet', 'Create environment', 'Next']) {
@@ -81,23 +88,39 @@ try {
   await phone.shot('unlocked');
 
   // ------------------------------------------------------------- phase 1 ---
-  // Install INSIDE the phone: curl the public release URL through the phone's
-  // own network, then pm install (deterministic, lock-screen independent).
-  const apkUrl = process.env.APK_PUBLIC_URL;
+  // Install path 1 (no network needed): push the APK through the page's
+  // "Add files" input into the phone's Download folder, then pm install.
   let installed = false;
-  if (apkUrl) {
-    phone.step('apk-install', 'running', `phone-side install: ${apkUrl}`);
-    await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => {});
-    const inst = await phone.term("pm install -r /data/local/tmp/o.apk 2>&1 | tail -1", { timeout: 420000, tries: 1 }).catch(() => '');
+  await ensureAwake();
+  try { await phone.page.setInputFiles('#filesinput', APK); } catch { /* panel may need opening */ }
+  await sleep(12000);
+  const dl = await phone.term('ls /sdcard/Download/ 2>/dev/null | tail -3', { timeout: 45000 }).catch(() => '');
+  phone.step('apk-install', 'running', `Download folder: ${dl.trim().slice(0, 150)}`);
+  const pushed = await phone.shellOK('[ -f /sdcard/Download/openvm.apk ]', { timeout: 45000 }).catch(() => ({ ok: false }));
+  if (pushed.ok) {
+    const inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
     const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
   }
+  // Install path 2: curl the public release URL inside the phone.
+  const apkUrl = process.env.APK_PUBLIC_URL;
+  if (!installed && apkUrl) {
+    await ensureAwake();
+    phone.step('apk-install', 'running', `phone-side curl install`);
+    await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => {});
+    const inst = await phone.term('pm install -r /data/local/tmp/o.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
+    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
+    installed = r.ok;
+    if (!installed) phone.step('apk-install', 'running', `curl pm install said: ${String(inst).slice(0, 200)}`);
+  }
+  // Install path 3: the page's own APK flow.
   if (!installed) {
-    // Fallback: the page's own APK flow.
+    await ensureAwake();
     await phone.page.setInputFiles('#apkfile', APK);
     phone.step('apk-install', 'running', 'page-side fallback: APK handed to wasmdroid');
-    for (let i = 0; i < 50 && !installed; i++) {
+    for (let i = 0; i < 40 && !installed; i++) {
+      await ensureAwake();
       const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 25000 }).catch(() => ({ ok: false }));
       installed = r.ok;
       if (!installed) await sleep(6000);
@@ -267,6 +290,7 @@ try {
       while (Date.now() < deadline && !ready) {
         await sleep(20000);
         n += 1;
+        if (n % 3 === 0) await ensureAwake(); // keep the phone's network alive
         if (await phone.hasText('Environment ready').catch(() => false)) { ready = true; break; }
         if (await phone.hasText('failed', { exact: false }).catch(() => false)) break;
         if (n % 4 === 0) await phone.shot(`install-${distro}-progress`);
