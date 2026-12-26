@@ -94,9 +94,13 @@ try {
   await ensureAwake();
   try { await phone.page.setInputFiles('#filesinput', APK); } catch { /* panel may need opening */ }
   await sleep(12000);
-  const dl = await phone.term('ls /sdcard/Download/ 2>/dev/null | tail -3', { timeout: 45000 }).catch(() => '');
-  phone.step('apk-install', 'running', `Download folder: ${dl.trim().slice(0, 150)}`);
-  const pushed = await phone.shellOK('[ -f /sdcard/Download/openvm.apk ]', { timeout: 45000 }).catch(() => ({ ok: false }));
+  let pushed = { ok: false };
+  for (let i = 0; i < 6 && !pushed.ok; i++) {
+    pushed = await phone.shellOK('[ -f /sdcard/Download/openvm.apk ]', { timeout: 45000 }).catch(() => ({ ok: false }));
+    if (!pushed.ok) await sleep(10000);
+  }
+  const dl = await phone.term('ls -l /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
+  phone.step('apk-install', 'running', `pushed file: ${dl.trim().slice(0, 160)}`);
   if (pushed.ok) {
     const inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
     const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));

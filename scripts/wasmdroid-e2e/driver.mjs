@@ -199,7 +199,9 @@ export class Phone {
       // Unique two-word marker: the echo line contains it once, the command's
       // output prints it once — completion = 2 hits (echo + output).
       const marker = `${WORDS[seq % WORDS.length]}-${WORDS[Math.floor(seq / WORDS.length) % WORDS.length]}`;
-      const full = `${cmd};echo ${marker}`;
+      // `clear` first: the console then holds only this command's echo and
+      // output — no stale markers from previous commands to pollute matching.
+      const full = `clear; ${cmd};echo ${marker}`;
       if (attempt > 0) {
         // Recover if a previous attempt killed the shell.
         const t = await this.termRead().catch(() => '');
