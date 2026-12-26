@@ -196,8 +196,10 @@ export class Phone {
     const maxAttempts = Math.max(1, tries) + 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
-      const marker = WORDS[(seq - 1) % WORDS.length];
-      const full = `${cmd};echo ${marker} ${marker}`;
+      // Unique two-word marker: the echo line contains it once, the command's
+      // output prints it once — completion = 2 hits (echo + output).
+      const marker = `${WORDS[seq % WORDS.length]}-${WORDS[Math.floor(seq / WORDS.length) % WORDS.length]}`;
+      const full = `${cmd};echo ${marker}`;
       if (attempt > 0) {
         // Recover if a previous attempt killed the shell.
         const t = await this.termRead().catch(() => '');
@@ -226,23 +228,11 @@ export class Phone {
       while (Date.now() - t0 < timeout) {
         text = await this.termRead().catch(() => '');
         const hits = [...text.matchAll(fuzzyRe(marker))];
-        if (hits.length) {
+        if (hits.length >= 2) {
+          // [prompt][echo ...;echo MARK][output][MARK]: keep what is between
+          // the echo's marker and the output's marker.
           let out = text.slice(0, hits[hits.length - 1].index);
-          if (hits.length >= 2) {
-            // [prompt][echo ...;echo MARK MARK][output][MARK]: keep between the
-            // echo's marker pair and the output's marker.
-            out = out.slice(hits[0].index + hits[0].length);
-          } else {
-            // Single marker seen: cut at the newest prompt instead.
-            const p = out.toLowerCase().lastIndexOf('wasmdroid');
-            if (p >= 0) {
-              out = out.slice(p);
-              out = out.replace(/^[^#\n]*#\s*/m, '');
-            } else {
-              const echoAt = fuzzyLastIndex(out, cmd);
-              if (echoAt >= 0) out = out.slice(echoAt + cmd.length);
-            }
-          }
+          out = out.slice(hits[0].index + hits[0].length);
           return out.trim();
         }
         await sleep(900);

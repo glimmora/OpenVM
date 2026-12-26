@@ -88,7 +88,7 @@ try {
   if (apkUrl) {
     phone.step('apk-install', 'running', `phone-side install: ${apkUrl}`);
     await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => {});
-    const inst = await phone.term('pm install -r /data/local/tmp/o.apk 2>&1 | tail -1', { timeout: 240000, tries: 1 }).catch(() => '');
+    const inst = await phone.term("pm install -r /data/local/tmp/o.apk 2>&1 | tail -1", { timeout: 420000, tries: 1 }).catch(() => '');
     const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
