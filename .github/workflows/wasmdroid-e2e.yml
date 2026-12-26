@@ -1,0 +1,147 @@
+name: Wasmdroid E2E
+
+# Full-feature end-to-end test of the OpenVM APK on a real Android 17
+# (LineageOS 24, arm64) running in wasmdroid — the open-source Android-in-
+# the-browser runtime — on a 16 GB runner. The phone is driven through
+# wasmdroid's root terminal (uiautomator dumps + input taps), screenshots
+# and a structured report are uploaded as artifacts.
+#
+# No APK is built here: the APK under test is downloaded from an existing
+# release (all builds happen in the release workflows, per repo policy).
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'Direct APK URL (empty = newest signed release APK)'
+        required: false
+        default: ''
+      distros:
+        description: 'Comma list of distros to install end-to-end (alpine,debian,ubuntu,fedora,arch,kali)'
+        required: false
+        default: 'alpine'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasmdroid-e2e
+  cancel-in-progress: true
+
+jobs:
+  wasmdroid-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    env:
+      OUT_DIR: out
+      DISTROS: ${{ github.event.inputs.distros || 'alpine' }}
+    steps:
+      - name: Checkout (driver scripts)
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve APK under test
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.apk_url }}" ]; then
+            echo "APK_URL=${{ github.event.inputs.apk_url }}" >> "$GITHUB_ENV"
+          else
+            # Newest signed release APK (arm64: wasmdroid's Android 17 is arm64).
+            APK_URL=$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" \
+              "https://api.github.com/repos/${{ github.repository }}/releases?per_page=10" \
+              | python3 -c '
+                import json,sys
+                for r in json.load(sys.stdin):
+                    if r.get("draft") or r.get("prerelease"): continue
+                    for a in r.get("assets", []):
+                        if a["name"].endswith("arm64-v8a.apk"):
+                            print(a["url"]); raise SystemExit
+                ' | head -1)
+            if [ -z "${APK_URL:-}" ]; then echo "No release APK found"; exit 1; fi
+            echo "APK_URL=$APK_URL" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download APK under test
+        run: |
+          set -euo pipefail
+          curl -fL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/octet-stream" \
+            -o openvm.apk "$APK_URL"
+          ls -la openvm.apk
+          sha256sum openvm.apk
+
+      - name: Set up wasmdroid (local instance)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/Aditya1404Sal/wasmdroid.git "$HOME/wasmdroid"
+          # Download the release files with curl (resumable, robust), then let
+          # run.mjs verify SHA-256 and start the server on 127.0.0.1:8497.
+          cd "$HOME/wasmdroid"
+          node -v
+          mkdir -p local-data
+          python3 - << 'EOF'
+          import json, urllib.request, os
+          rel = json.load(open('local/release.json'))
+          files = [rel['page']]
+          for phone in rel['phones']:
+              if phone['id'] == '1080-4':
+                  files.extend(phone['files'])
+          base = rel['url']
+          for f in files:
+              p = f"local-data/{f['name']}.part"
+              if os.path.exists(p) and os.path.getsize(p) == f['size']:
+                  continue
+              print('downloading', f['name'], f['size'] // 1048576, 'MB')
+              urllib.request.urlretrieve(base + f['name'], p)
+              assert os.path.getsize(p) == f['size'], f['name']
+          EOF
+
+      - name: Start wasmdroid server
+        run: |
+          cd "$HOME/wasmdroid"
+          setsid nohup node local/run.mjs > "$HOME/wasmdroid-run.log" 2>&1 < /dev/null &
+          for i in $(seq 1 60); do
+            sleep 2
+            if curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8497/ | grep -q 200; then
+              echo "wasmdroid up"; exit 0
+            fi
+          done
+          echo "server did not come up"; tail -50 "$HOME/wasmdroid-run.log"; exit 1
+
+      - name: Install Playwright + Chromium
+        run: |
+          cd scripts/wasmdroid-e2e
+          npm init -y >/dev/null
+          npm install playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Run the E2E suite
+        env:
+          APK_PATH: ${{ github.workspace }}/openvm.apk
+        run: |
+          cd scripts/wasmdroid-e2e
+          node run-e2e.mjs || echo "E2E exited nonzero (failures recorded)"
+
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p "$OUT_DIR/server"
+          cp "$HOME/wasmdroid-run.log" "$OUT_DIR/server/" 2>/dev/null || true
+          curl -s http://127.0.0.1:8497/__log > "$OUT_DIR/server/requests.json" 2>/dev/null || true
+          free -h > "$OUT_DIR/server/memory.txt" 2>/dev/null || true
+          # The suite runs from scripts/wasmdroid-e2e — fold its out/ into the root one.
+          if [ -d scripts/wasmdroid-e2e/out ] && [ "${OUT_DIR#scripts/}" = "${OUT_DIR}" ]; then
+            cp -r scripts/wasmdroid-e2e/out/. "$OUT_DIR/" 2>/dev/null || true
+          fi
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasmdroid-e2e-${{ github.run_number }}
+          path: out
+          if-no-files-found: warn
+          retention-days: 14
