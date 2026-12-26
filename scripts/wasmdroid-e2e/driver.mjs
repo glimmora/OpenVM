@@ -287,8 +287,8 @@ export class Phone {
    *  tree also contains invisible nodes at [0,0][0,0]. */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
     const pat = contains
-      ? `${attr}="[^"]*${xmlEsc(what)}[^"]*"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
-      : `${attr}="${xmlEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`;
+      ? `${attr}="[^"]*${xmlEsc(what)}[^"]*"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`
+      : `${attr}="${xmlEsc(what)}"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"`;
     const out = await this.term(
       `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE '${pat}' $f 2>/dev/null | head -4`,
       { timeout: 60000 },
@@ -307,7 +307,7 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;

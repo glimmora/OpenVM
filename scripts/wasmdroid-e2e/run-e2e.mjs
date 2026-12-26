@@ -156,7 +156,7 @@ try {
   const nextTexts = ['Next', 'Next', 'Next', 'Agree and continue'];
   for (let p = 0; p < 4; p++) {
     onboardingShots.push(await phone.shot(`onboarding-${p + 1}`));
-    if (!(await phone.tapText(nextTexts[p]))) warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found`, onboardingShots);
+    if (!(await phone.tapText(nextTexts[p], { contains: true }))) warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found`, onboardingShots);
     await sleep(1800);
   }
   if (!(await phone.waitText('No environments yet', { timeout: 60000 }))) {
