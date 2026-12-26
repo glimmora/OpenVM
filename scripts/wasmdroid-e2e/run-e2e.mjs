@@ -60,6 +60,18 @@ try {
   const rel = await phone.term('echo $(getprop ro.build.version.release) $(uname -m)', { quiet: true });
   pass('boot', `Android ${rel.trim()}`, [await phone.shot('phone-booted')]);
 
+  // Wake + dismiss the keyguard (the phone may have locked itself while idle
+  // after the snapshot restore; the lock is swipe-only, no PIN).
+  await phone.term('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82', { quiet: true, tries: 1 });
+  await sleep(2000);
+  // If still locked, swipe up.
+  const lockNodes = await phone.uiNodes().catch(() => null);
+  if (lockNodes && (phone.findNode(lockNodes, 'Swipe') || phone.findNode(lockNodes, 'Locked'))) {
+    await phone.term('input swipe 540 1500 540 400 250', { quiet: true, tries: 1 });
+    await sleep(1500);
+  }
+  await phone.shot('unlocked');
+
   // ------------------------------------------------------------- phase 1 ---
   await phone.page.setInputFiles('#apkfile', APK);
   phone.step('apk-install', 'running', 'APK handed to wasmdroid; waiting for package manager');

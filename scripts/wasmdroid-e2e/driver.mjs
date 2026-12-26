@@ -163,6 +163,28 @@ export class Phone {
     }
   }
 
+  /** Focus the terminal's hidden input textarea (wterm captures keys through it). */
+  async focusTerminal() {
+    const how = await this.page.evaluate(() => {
+      const row = document.querySelector('.term-row');
+      const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
+      if (host) {
+        const ta = host.querySelector('textarea');
+        if (ta) { ta.focus(); return 'textarea'; }
+        const r = row.getBoundingClientRect();
+        return { click: { x: r.x + r.width / 2, y: r.y + Math.min(30, r.height / 2) } };
+      }
+      return null;
+    }).catch(() => null);
+    if (how === 'textarea') return;
+    if (how && how.click) {
+      await this.page.mouse.click(how.click.x, how.click.y);
+      return;
+    }
+    // Last resort: the right-hand panel area.
+    await this.page.mouse.click(960, 500);
+  }
+
   /**
    * Type a command into the root terminal, wait for its OCR-friendly marker,
    * and return the OCR'd new output.
@@ -174,7 +196,7 @@ export class Phone {
       const marker = `RR${seq}KK`;
       const before = await this.termRead().catch(() => '');
       // Focus the terminal, clear any leftover line, then type slowly.
-      await this.page.mouse.click(this.termBox.x + this.termBox.width / 2, this.termBox.y + this.termBox.height / 2);
+      await this.focusTerminal();
       await this.page.keyboard.press('Control+c');
       await this.page.keyboard.press('Enter');
       await sleep(400);
