@@ -160,8 +160,8 @@ export class Phone {
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
   }
 
-  /** OCR the console area: the right-hand region past the phone canvas
-   *  (canvas spans x≈443..1010 at 1920x1080) — generous, never tiny. */
+  /** OCR the console's lower half — the newest lines live there; a full-panel
+   *  2x image makes tesseract time out on a busy runner. */
   async termRead() {
     let x = 1015;
     try {
@@ -175,12 +175,12 @@ export class Phone {
     x = Math.max(0, Math.min(x, 1900));
     const file = path.join(this.out, '_term.png');
     try {
-      await this.page.screenshot({ path: file, clip: { x, y: 0, width: 1920 - x, height: 1080 }, timeout: 15000 });
+      await this.page.screenshot({ path: file, clip: { x, y: 540, width: 1920 - x, height: 540 }, timeout: 15000 });
     } catch {
       return '';
     }
     try {
-      const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '6'], { timeout: 25000 });
+      const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '6'], { timeout: 60000 });
       return stdout;
     } catch {
       return '';
