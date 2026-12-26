@@ -36,14 +36,27 @@ try {
   phone.step('boot', 'running', 'Start pressed; waiting for Android (terminal probe)');
 
   let booted = false;
-  for (let i = 0; i < 100 && !booted; i++) {
+  const bootDeadline = Date.now() + 45 * 60 * 1000;
+  let lastProgressLog = 0;
+  while (Date.now() < bootDeadline && !booted) {
     try {
-      const out = await phone.term('echo __UP__', { timeout: 8000, quiet: true });
-      if (out.includes('__UP__')) booted = true;
-    } catch { /* terminal not ready yet */ }
-    if (!booted) await sleep(6000);
+      const out = await phone.term('echo BOOTPROBE', { timeout: 10000, quiet: true, tries: 1 });
+      if (out.toUpperCase().includes('BOOTPROBE') || out.includes('$') || out.includes('#')) booted = true;
+    } catch { /* shell not ready yet */ }
+    if (!booted) {
+      if (Date.now() - lastProgressLog > 5 * 60 * 1000) {
+        lastProgressLog = Date.now();
+        const p = await phone.serverProgress();
+        phone.step('boot', 'running', `still booting — image reads: ${p?.reads ?? '?'}, wisp connections: ${p?.wisp ?? '?'}`);
+        await phone.shot('boot-progress');
+      }
+      await sleep(20000);
+    }
   }
-  if (!booted) throw new Error('phone did not boot (terminal never answered)');
+  if (!booted) {
+    const p = await phone.serverProgress();
+    throw new Error(`phone did not boot in 45 min (reads=${p?.reads}, wisp=${p?.wisp}, lastRead ${p?.lastReadAt ? Math.round((Date.now() - p.lastReadAt) / 1000) + 's ago' : 'never'})`);
+  }
   const rel = await phone.term('echo $(getprop ro.build.version.release) $(uname -m)', { quiet: true });
   pass('boot', `Android ${rel.trim()}`, [await phone.shot('phone-booted')]);
 

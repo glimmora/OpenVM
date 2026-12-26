@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Wasmdroid E2E driver: drives the local wasmdroid page (http://127.0.0.1:8497)
 // with Playwright — boots the Android phone, installs an APK, taps the screen
-// through the root terminal (`input tap`), and reads the Android UI through
-// `uiautomator dump` (text + bounds of every node), also via the terminal.
+// through the root terminal (`input tap`), and reads both the Android UI
+// (uiautomator dump) and the terminal output (OCR of the terminal panel —
+// wterm paints its output onto a canvas, so there is no DOM text to read).
 //
-// Terminal mechanics (android-wterm): a hidden <textarea> captures keys, the
-// output renders into .term-row elements. We focus the terminal box, type with
-// the keyboard and read .term-row textContent. Command round-trips are guarded
-// with unique end-markers (echo __E<n>__).
+// Terminal mechanics (android-wterm): a hidden <textarea> captures keys while
+// the panel renders to canvas. We focus the panel by clicking it, clear any
+// leftover line with Ctrl+C + Enter, type with a per-key delay, and read the
+// panel by clipping a screenshot and running tesseract on it. Command
+// round-trips are guarded with OCR-friendly end-markers (RR<n>KK).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const SITE = process.env.WASMDROID_URL || 'http://127.0.0.1:8497/';
+const SERVER_LOG = new URL('__log', SITE).href;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const execFileP = promisify(execFile);
 
 export class Phone {
   constructor(page, outDir) {
@@ -22,6 +28,7 @@ export class Phone {
     this.shotNo = 0;
     this.termSeq = 0;
     this.termReady = false;
+    this.termBox = null; // bounding box of the terminal panel
     this.report = { steps: [], startedAt: new Date().toISOString() };
   }
 
@@ -89,11 +96,24 @@ export class Phone {
     logLine(this.out, 'steps.log', `[${status}] ${name} :: ${String(detail).slice(0, 300)}`);
   }
 
+  /** Server-side progress: how many erofs reads, wisp connections, last activity. */
+  async serverProgress() {
+    try {
+      const res = await this.page.request.get(SERVER_LOG, { timeout: 5000 });
+      const log = await res.json();
+      const erofs = log.filter((e) => e.url.includes('erofs'));
+      const wisp = log.filter((e) => e.url.includes('wisp'));
+      return { reads: erofs.length, lastReadAt: erofs.length ? erofs[erofs.length - 1].t : 0, wisp: wisp.length, last: log.length ? log[log.length - 1].t : 0 };
+    } catch {
+      return null;
+    }
+  }
+
   // ------------------------------------------------------------ terminal ----
+  /** Open the Terminal panel and locate its bounding box. */
   async openTerminal() {
     if (this.termReady) return;
-    // The Terminal button appears once the phone is up; retry while booting.
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 480; i++) { // up to 40 min while the phone boots
       const visible = await this.page.evaluate(() => {
         const b = document.getElementById('row-term');
         return !!(b && b.offsetParent);
@@ -102,68 +122,106 @@ export class Phone {
       await sleep(5000);
     }
     await this.page.click('#row-term', { timeout: 10000 });
-    // The terminal panel: an element holding .term-row children (or a textarea console).
-    await this.page.waitForFunction(
-      () => document.querySelectorAll('.term-row').length > 0 || document.querySelector('.wterm, [class*="term-box"]'),
-      { timeout: 20000 },
-    ).catch(() => {});
+    // Find the terminal panel: the closest thing that holds .term-row / .term-box.
+    await sleep(1500);
+    await this.refreshTermBox();
     this.termReady = true;
   }
 
-  async termText() {
-    return this.page.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll('.term-row'));
-      if (rows.length) return rows.map((r) => r.textContent).join('\n');
-      const box = document.querySelector('[class*="term-box"], .wterm');
-      return box ? box.textContent : '';
-    }).catch(() => '');
+  async refreshTermBox() {
+    this.termBox = await this.page.evaluate(() => {
+      const row = document.querySelector('.term-row');
+      const box = row
+        ? row.closest('section, aside, div')
+        : document.querySelector('[class*="term-box"]');
+      if (!box) return null;
+      const r = box.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    }).catch(() => null);
+    if (!this.termBox) {
+      // Fallback: right-hand panel area on a 1920x1080 page.
+      this.termBox = { x: 640, y: 60, width: 1240, height: 900 };
+    }
   }
 
-  /** Type a command into the root terminal, wait for its end-marker, return the new output. */
-  async term(cmd, { timeout = 45000, quiet = false } = {}) {
-    await this.openTerminal();
-    const before = await this.termText();
-    const marker = `__E${++this.termSeq}__`;
-    // Focus the terminal box, then type.
-    await this.page.mouse.click(960, 900); // terminal panel area (right side, lower half)
-    await this.page.keyboard.type(`${cmd}; echo ${marker}`, { delay: 8 });
-    await this.page.keyboard.press('Enter');
-    const t0 = Date.now();
-    let text = '';
-    while (Date.now() - t0 < timeout) {
-      text = await this.termText();
-      if (text.includes(marker)) break;
-      await sleep(700);
+  /** Screenshot the terminal panel and OCR it. */
+  async termRead() {
+    await this.refreshTermBox();
+    const clip = {
+      x: Math.max(0, this.termBox.x),
+      y: Math.max(0, this.termBox.y),
+      width: Math.min(this.termBox.width, 1920 - this.termBox.x),
+      height: Math.min(this.termBox.height, 1080 - this.termBox.y),
+    };
+    const file = path.join(this.out, '_term.png');
+    await this.page.screenshot({ path: file, clip, timeout: 15000 });
+    try {
+      const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '6'], { timeout: 20000 });
+      return stdout;
+    } catch (e) {
+      return '';
     }
-    const after = text.includes(marker) ? text : `${await this.termText()}\n[TIMEOUT waiting for ${marker}]`;
-    // Output = lines after the last occurrence of the echoed command line.
-    const cmdEcho = `${cmd}; echo ${marker}`;
-    let out = after;
-    const at = after.lastIndexOf(cmdEcho.slice(0, Math.min(40, cmdEcho.length)));
-    if (at >= 0) out = after.slice(at + cmdEcho.length);
-    out = out.replace(new RegExp(`${marker}\\s*$`), '').trim();
-    if (!quiet && out.length > 6000) out = `${out.slice(0, 3000)}\n…[truncated]…\n${out.slice(-2500)}`;
-    return out;
+  }
+
+  /**
+   * Type a command into the root terminal, wait for its OCR-friendly marker,
+   * and return the OCR'd new output.
+   */
+  async term(cmd, { timeout = 60000, quiet = false, tries = 2 } = {}) {
+    await this.openTerminal();
+    for (let attempt = 0; attempt < Math.max(1, tries); attempt++) {
+      const seq = ++this.termSeq;
+      const marker = `RR${seq}KK`;
+      const before = await this.termRead().catch(() => '');
+      // Focus the terminal, clear any leftover line, then type slowly.
+      await this.page.mouse.click(this.termBox.x + this.termBox.width / 2, this.termBox.y + this.termBox.height / 2);
+      await this.page.keyboard.press('Control+c');
+      await this.page.keyboard.press('Enter');
+      await sleep(400);
+      await this.page.keyboard.type(cmd, { delay: 25 });
+      await this.page.keyboard.type(`;echo ${marker}`, { delay: 25 });
+      await this.page.keyboard.press('Enter');
+      const t0 = Date.now();
+      let text = '';
+      while (Date.now() - t0 < timeout) {
+        text = await this.termRead().catch(() => '');
+        const m = fuzzyRe(marker);
+        const hits = [...text.matchAll(m)];
+        if (hits.length) {
+          let out = text.slice(0, hits[hits.length - 1].index);
+          // Trim the echoed command prefix when the OCR kept it readable.
+          const echo = cmd.slice(0, Math.min(20, cmd.length)).toLowerCase();
+          const at = out.toLowerCase().lastIndexOf(echo);
+          if (at >= 0) out = out.slice(at + echo.length);
+          out = out.trim();
+          if (!quiet && out.length > 6000) out = `${out.slice(0, 3000)}\n…[truncated]…\n${out.slice(-2500)}`;
+          return out;
+        }
+        await sleep(900);
+      }
+      logLine(this.out, 'term.log', `[attempt ${attempt + 1}] marker ${marker} not seen for: ${cmd}\n--- OCR ---\n${text.slice(0, 1500)}`);
+    }
+    throw new Error(`terminal command timed out: ${cmd.slice(0, 80)}`);
   }
 
   // ---------------------------------------------------------- phone input ---
   /** Tap phone screen coordinates through the root terminal (precise, no scaling). */
   async tap(x, y) {
-    return this.term(`input tap ${Math.round(x)} ${Math.round(y)}`, { timeout: 15000, quiet: true });
+    return this.term(`input tap ${Math.round(x)} ${Math.round(y)}`, { timeout: 20000, quiet: true, tries: 1 });
   }
 
   /** Type text into the focused Android field via the shell (spaces as %s). */
   async inputText(text) {
-    return this.term(`input text '${String(text).replace(/ /g, '%s')}'`, { timeout: 15000, quiet: true });
+    return this.term(`input text '${String(text).replace(/ /g, '%s')}'`, { timeout: 20000, quiet: true, tries: 1 });
   }
 
   async keyevent(code) {
-    return this.term(`input keyevent ${code}`, { timeout: 15000, quiet: true });
+    return this.term(`input keyevent ${code}`, { timeout: 20000, quiet: true, tries: 1 });
   }
 
   // --------------------------------------------------------------- UI dump --
   /** uiautomator dump → parsed node list [{text, desc, rid, cls, bounds, clickable}] */
-  async uiNodes({ timeout = 30000 } = {}) {
+  async uiNodes({ timeout = 40000 } = {}) {
     const out = await this.term('uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; cat /sdcard/uidump.xml 2>/dev/null', { timeout, quiet: true });
     if (!out.includes('<node')) return null;
     const nodes = [];
@@ -189,7 +247,7 @@ export class Phone {
   }
 
   /** Find a node by text/content-desc and tap its center. */
-  async tapText(what, { exact = false, timeout = 15000, from = null } = {}) {
+  async tapText(what, { exact = false, from = null } = {}) {
     const nodes = from || (await this.uiNodes());
     const hit = this.findNode(nodes, what, { exact });
     if (!hit) return false;
@@ -198,10 +256,10 @@ export class Phone {
   }
 
   /** Poll the UI until a text appears (or timeout). Returns nodes or null. */
-  async waitText(what, { timeout = 60000, exact = false, interval = 3500 } = {}) {
+  async waitText(what, { timeout = 60000, exact = false, interval = 4000 } = {}) {
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
-      const nodes = await this.uiNodes({ timeout: 25000 });
+      const nodes = await this.uiNodes({ timeout: 30000 });
       if (nodes && this.findNode(nodes, what, { exact })) return nodes;
       await sleep(interval);
     }
@@ -217,12 +275,12 @@ export class Phone {
 
   // ------------------------------------------------------------- shell io ---
   async shellOK(cmd, { timeout = 30000 } = {}) {
-    const out = await this.term(`${cmd} && echo __OK__ || echo __FAIL__`, { timeout, quiet: true });
-    return { ok: out.includes('__OK__'), out };
+    const out = await this.term(`${cmd} && echo ZZOKZZ || echo ZZFAILZZ`, { timeout, quiet: true, tries: 2 });
+    return { ok: ocrHas(out, 'ZZOKZZ'), out };
   }
 
   async logcrashes() {
-    return this.term('logcat -d -b crash 2>/dev/null | tail -n 80', { timeout: 30000, quiet: true });
+    return this.term('logcat -d -b crash 2>/dev/null | tail -n 80', { timeout: 45000, quiet: true });
   }
 
   async close() {
@@ -230,6 +288,27 @@ export class Phone {
     this.report.finishedAt = new Date().toISOString();
     fs.writeFileSync(path.join(this.out, 'report.json'), JSON.stringify(this.report, null, 2));
   }
+}
+
+/** Build a fuzzy regex for an OCR-expected literal (digit/letter confusions, optional spaces). */
+function fuzzyRe(s) {
+  const fuzzy = {
+    0: '[0OoQ]', 1: '[1lI|]', 2: '[2Zz]', 3: '[3]', 4: '[4]', 5: '[5Ss]', 6: '[6G]', 7: '[7]', 8: '[8B]', 9: '[9]',
+    R: '[Rr]', K: '[Kk]', Z: '[Zz2]', O: '[Oo0]',
+  };
+  const parts = String(s).split('').map((ch) => {
+    if (ch === ' ') return '\\s*';
+    if (/[a-z0-9]/i.test(ch)) {
+      const up = ch.toUpperCase();
+      return fuzzy[up] ?? ch;
+    }
+    return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  });
+  return new RegExp(parts.join('\\s*'), 'g');
+}
+
+function ocrHas(text, marker) {
+  return fuzzyRe(marker).test(String(text));
 }
 
 function logLine(outDir, file, line) {
