@@ -237,10 +237,16 @@ export class Phone {
         text = await this.termRead().catch(() => '');
         const hits = [...text.matchAll(fuzzyRe(marker))];
         if (hits.length >= 2) {
-          // [prompt][echo ...;echo MARK][output][MARK]: keep what is between
-          // the echo's marker and the output's marker.
+          // Echo survived (clear unsupported): [prompt][echo…MARK][output][MARK].
           let out = text.slice(0, hits[hits.length - 1].index);
           out = out.slice(hits[0].index + hits[0].length);
+          return out.trim();
+        }
+        if (hits.length === 1) {
+          // clear wiped the typed echo: the single marker is the OUTPUT's, and
+          // everything above it (minus prompt remnants) is the command output.
+          let out = text.slice(0, hits[0].index);
+          out = out.replace(/root@wasmdroid:[^\n]*/g, '').replace(/clear;\s*/g, '');
           return out.trim();
         }
         await sleep(900);
