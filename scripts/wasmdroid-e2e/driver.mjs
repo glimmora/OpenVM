@@ -302,6 +302,16 @@ export class Phone {
         return [x1, y1, x2, y2];
       }
     }
+    // Diagnostic: what does the raw node actually look like?
+    if (!out.trim()) {
+      const raw = await this.term(
+        `grep -oE '<node[^>]*${attr}="[^"]*${xmlEsc(what)}[^"]*"[^>]*>' /sdcard/u 2>/dev/null | head -2`,
+        { timeout: 45000 },
+      ).catch(() => '');
+      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: raw node: ${raw.slice(0, 400) || '(nothing — text absent from dump)'}`);
+    } else {
+      logLine(this.out, 'term.log', `[findBounds-miss] ${what}: matched but bounds rejected: ${out.slice(0, 300)}`);
+    }
     return null;
   }
 
