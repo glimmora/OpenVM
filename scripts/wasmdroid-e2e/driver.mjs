@@ -160,22 +160,28 @@ export class Phone {
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
   }
 
-  /** OCR the console's lower half — the newest lines live there; a full-panel
-   *  2x image makes tesseract time out on a busy runner. */
+  /** OCR the console text block: the union of the visible .term-row rects —
+   *  the console sits at the TOP during boot and grows downward when busy. */
   async termRead() {
-    let x = 1015;
-    try {
-      const r = await this.page.evaluate(() => {
-        const row = document.querySelector('.term-row');
-        const host = row ? row.closest('[class*="term"]') || row.parentElement : null;
-        return host ? host.getBoundingClientRect().x : null;
-      });
-      if (typeof r === 'number' && r > 0) x = Math.min(1015, r);
-    } catch { /* keep fixed region */ }
-    x = Math.max(0, Math.min(x, 1900));
+    const clip = await this.page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('.term-row'));
+      if (!rows.length) return null;
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const r of rows) {
+        const b = r.getBoundingClientRect();
+        if (b.width === 0 && b.height === 0) continue;
+        x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y);
+        x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height);
+      }
+      if (x2 < 0) return null;
+      return { x: Math.max(0, x1 - 12), y: Math.max(0, y1 - 12), width: Math.min(1920, x2 - x1 + 24), height: Math.min(1080, y2 - y1 + 24) };
+    }).catch(() => null);
+    const c = clip && clip.width > 50 && clip.height > 40
+      ? clip
+      : { x: 1015, y: 0, width: 905, height: 1080 };
     const file = path.join(this.out, '_term.png');
     try {
-      await this.page.screenshot({ path: file, clip: { x, y: 540, width: 1920 - x, height: 540 }, timeout: 15000 });
+      await this.page.screenshot({ path: file, clip: c, timeout: 15000 });
     } catch {
       return '';
     }
