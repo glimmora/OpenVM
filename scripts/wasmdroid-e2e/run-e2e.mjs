@@ -82,13 +82,32 @@ try {
   await phone.shot('unlocked');
 
   // ------------------------------------------------------------- phase 1 ---
-  await phone.page.setInputFiles('#apkfile', APK);
-  phone.step('apk-install', 'running', 'APK handed to wasmdroid; waiting for package manager');
+  // Install INSIDE the phone: curl the public release URL through the phone's
+  // own network, then pm install (deterministic, lock-screen independent).
+  const apkUrl = process.env.APK_PUBLIC_URL;
   let installed = false;
-  for (let i = 0; i < 50 && !installed; i++) {
-    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 25000 }).catch(() => ({ ok: false }));
-    installed = r.ok;
-    if (!installed) await sleep(6000);
+  if (apkUrl) {
+    phone.step('apk-install', 'running', `phone-side install: ${apkUrl}`);
+    const dl = await phone.term(`curl -sL -o /data/local/tmp/o.apk ${apkUrl}`, { timeout: 300000, tries: 1 }).catch(() => '');
+    const sz = await phone.term('wc -c < /data/local/tmp/o.apk 2>/dev/null', { timeout: 45000 }).catch(() => '');
+    if (/\d{6,}/.test(sz)) { // >99KB → downloaded
+      const inst = await phone.term('pm install -r /data/local/tmp/o.apk 2>&1 | tail -1', { timeout: 240000 }).catch(() => '');
+      const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
+      installed = r.ok;
+      if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
+    } else {
+      phone.step('apk-install', 'running', `download size OCR: ${sz}`);
+    }
+  }
+  if (!installed) {
+    // Fallback: the page's own APK flow.
+    await phone.page.setInputFiles('#apkfile', APK);
+    phone.step('apk-install', 'running', 'page-side fallback: APK handed to wasmdroid');
+    for (let i = 0; i < 50 && !installed; i++) {
+      const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 25000 }).catch(() => ({ ok: false }));
+      installed = r.ok;
+      if (!installed) await sleep(6000);
+    }
   }
   if (!installed) {
     const inst = await phone.term('pm list packages -3 | tail -8', { timeout: 30000 }).catch(() => '?');

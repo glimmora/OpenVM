@@ -22,6 +22,8 @@ const SITE = process.env.WASMDROID_URL || 'http://127.0.0.1:8497/';
 const SERVER_LOG = new URL('__log', SITE).href;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const execFileP = promisify(execFile);
+// Word markers OCR far better than digit strings (tesseract knows words).
+const WORDS = ['MANGO', 'PEACH', 'GRAPE', 'BERRY', 'LEMON', 'OLIVE', 'MELON', 'QUARK', 'WALNUT', 'CEDAR', 'MAPLE', 'BIRCH', 'CORAL', 'DELTA', 'FABLE', 'GHOST', 'TIGER', 'VIPER', 'ZEBRA', 'YACHT', 'ANCHOR', 'BEACON', 'CARGO', 'DINGO'];
 
 export class Phone {
   constructor(page, outDir) {
@@ -149,9 +151,13 @@ export class Phone {
     await this.page.mouse.click(960, 900);
   }
 
-  /** Define the shell helper (ud(): fresh uiautomator dump with retries). */
+  /** Keep the phone awake, disable the lock screen, set the dump path var. */
   async setupShell() {
-    await this.term("ud() { rm -f /sdcard/uidump.xml; for i in 1 2 3; do uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; [ -f /sdcard/uidump.xml ] && return 0; sleep 2; done; return 1; }", { timeout: 45000 }).catch(() => {});
+    await this.term('svc power stayon true', { timeout: 30000 }).catch(() => {});
+    await this.term('locksettings set-disabled true', { timeout: 30000 }).catch(() => {});
+    await this.term('f=/sdcard/u', { timeout: 30000 }).catch(() => {});
+    await this.keyevent(224).catch(() => {});
+    await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
   }
 
   /** OCR the console area: the right-hand region past the phone canvas
@@ -190,7 +196,7 @@ export class Phone {
     const maxAttempts = Math.max(1, tries) + 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const seq = ++this.termSeq;
-      const marker = `RR${seq}KK`;
+      const marker = WORDS[(seq - 1) % WORDS.length];
       const full = `${cmd};echo ${marker} ${marker}`;
       if (attempt > 0) {
         // Recover if a previous attempt killed the shell.
@@ -255,7 +261,7 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `ud; if grep -q '${shellEsc(q)}' /sdcard/uidump.xml 2>/dev/null; then echo YYYESYY; else echo YYNOYY; fi`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -q '${shellEsc(q)}' $f 2>/dev/null && echo YYYESYY || echo YYNOYY`,
       { timeout: 60000 },
     ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
@@ -264,7 +270,7 @@ export class Phone {
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2]. */
   async findBounds(what, { attr = 'text' } = {}) {
     const out = await this.term(
-      `ud; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null | head -1`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE '${attr}="${shellEsc(what)}"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null | head -1`,
       { timeout: 60000 },
     ).catch(() => '');
     const m = out.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
@@ -275,7 +281,7 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `ud; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' /sdcard/uidump.xml 2>/dev/null`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'class="[^"]*EditText"[^/>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' $f 2>/dev/null`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -310,7 +316,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `ud; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' /sdcard/uidump.xml 2>/dev/null | head -40 | tr '\\n' '~'`,
+      `rm -f $f; uiautomator dump $f >/dev/null 2>&1; grep -oE 'text="[^"]{1,40}"|content-desc="[^"]{1,40}"' $f 2>/dev/null | head -40 | tr '\\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
@@ -353,7 +359,7 @@ function fuzzyRe(s) {
     }
     return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   });
-  return new RegExp(parts.join('\\s*'), 'g');
+  return new RegExp(parts.join('\\s*'), 'gi');
 }
 
 function fuzzyHas(text, literal) {
