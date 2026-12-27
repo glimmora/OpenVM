@@ -135,13 +135,17 @@ try {
     installed = r.ok;
     if (!installed) {
       phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
+      // Stream the APK over pm's stdin (what adb install does): the SHELL
+      // reads the FUSE file (it can — only system_server gets the AVC
+      // denial) and hands PackageManager a byte stream. /data/local/tmp is
+      // read-only in wasmdroid, so a plain copy is not an option.
       inst = await phone.term(
-        'cp /sdcard/Download/openvm.apk /data/local/tmp/openvm.apk && pm install -r /data/local/tmp/openvm.apk 2>&1 | tail -1',
+        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | tail -1',
         { timeout: 420000, tries: 1 },
       ).catch(() => '');
       r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
       installed = r.ok;
-      if (!installed) phone.step('apk-install', 'running', `data-local-tmp install said: ${String(inst).slice(0, 200)}`);
+      if (!installed) phone.step('apk-install', 'running', `stdin-stream install said: ${String(inst).slice(0, 200)}`);
     }
   }
   // Install path 2: curl the public release URL inside the phone.
