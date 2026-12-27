@@ -190,7 +190,8 @@ try {
   }
   if (!onboardingShown) {
     const ui = await phone.uiSummary().catch(() => []);
-    throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
+    const dumpdiag = await phone.term('timeout 10 uiautomator dump /sdcard/ud 2>&1 | tail -2', { timeout: 45000 }).catch(() => '');
+    throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}\nrawdump: ${dumpdiag.slice(0, 300)}`);
   }
   // Runtime permission dialogs (notifications on 13+) — accept them wherever
   // they pop up. The notification prompt can appear mid-walk (observed in run

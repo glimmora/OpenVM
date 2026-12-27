@@ -44,14 +44,15 @@ const OQ_SCRIPT = `#!/system/bin/sh
 #   E          -> EditText bounds
 DUMP() {
   pkill -f uiautomator 2>/dev/null
-  rm -f /sdcard/u
+  rm -f /sdcard/u /sdcard/e
   i=0
   while [ "$i" -lt 3 ]; do
-    timeout 8 uiautomator dump /sdcard/u >/dev/null 2>&1
+    timeout 8 uiautomator dump /sdcard/u >/dev/null 2>/sdcard/e
     [ -f /sdcard/u ] && return 0
     sleep 1
     i=$((i+1))
   done
+  echo DUMPFAIL:$(tail -1 /sdcard/e 2>/dev/null)
   return 1
 }
 COORDS='\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]'
@@ -388,7 +389,28 @@ export class Phone {
           `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
           { timeout: 60000 },
         ).catch(() => '');
-    return fuzzyHas(out, 'YYYESYY');
+    if (fuzzyHas(out, 'YYYESYY')) return true;
+    // Dump engine broken (uiautomator hang/idle failure) — fall back to OCR
+    // of the phone canvas: independent of the accessibility pipeline.
+    if (/DUMPFAIL/.test(out)) return this.hasTextOcr(what);
+    return false;
+  }
+
+  /** OCR of the phone-canvas (left) region — independent of uiautomator. */
+  async phoneOcr() {
+    const file = path.join(this.out, '_phone.png');
+    await this.page.screenshot({ path: file, clip: { x: 0, y: 0, width: 1015, height: 1080 }, timeout: 15000 });
+    const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '3'], { timeout: 60000 });
+    return stdout;
+  }
+
+  /** OCR fallback for hasText when the dump engine is broken. */
+  async hasTextOcr(what) {
+    try {
+      const text = await this.phoneOcr();
+      logLine(this.out, 'ocr.log', `[hasText] ${what}: ${JSON.stringify(text.slice(0, 300))}`);
+      return text.includes(what);
+    } catch { return false; }
   }
 
   /** Bounds of the node whose text (or content-desc) matches: [x1,y1,x2,y2].
@@ -486,6 +508,12 @@ export class Phone {
           `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u 2>/dev/null | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~'`,
           { timeout: 60000 },
         ).catch(() => '');
+    if (/DUMPFAIL/.test(out)) {
+      try {
+        const text = await this.phoneOcr();
+        return text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      } catch { /* OCR unavailable */ }
+    }
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
   }
 
