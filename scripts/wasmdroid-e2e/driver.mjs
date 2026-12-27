@@ -22,11 +22,37 @@ const SITE = process.env.WASMDROID_URL || 'http://127.0.0.1:8497/';
 const SERVER_LOG = new URL('__log', SITE).href;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const execFileP = promisify(execFile);
-// Hardened uiautomator dump loop: a freshly-installed app's first launch can
-// wedge uiautomator's helper for minutes while the UI is fully rendered —
-// kill stale helpers first and retry 5x (observed in run 34: 120s of
-// consecutive dump failures with onboarding visible on screen).
-const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3 4 5; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
+// Hardened uiautomator dump loop — INLINE FALLBACK only, used when the
+// pushed oq.sh helper is unavailable. Typed lines garble above ~200 chars
+// (observed runs 34–36: spaces drop, shell shows a `>` continuation prompt),
+// so every UI query normally goes through the pushed helper instead.
+const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
+
+// oq.sh — device-side UI-query helper, PUSHED to /sdcard/Download (never
+// typed). Short typed invocations: `sh oq.sh q 'needle'`, `sh oq.sh S`, …
+// The dump loop pkills stale uiautomator helpers and retries 5x: a fresh
+// install can wedge uiautomator for minutes while the UI is fully rendered.
+const OQ_SCRIPT = `#!/system/bin/sh
+DUMP() {
+  pkill -f uiautomator 2>/dev/null
+  rm -f /sdcard/u
+  i=0
+  while [ \"\$i\" -lt 5 ]; do
+    uiautomator dump /sdcard/u >/dev/null 2>&1
+    [ -f /sdcard/u ] && return 0
+    sleep 2
+    i=\$((i+1))
+  done
+  return 1
+}
+case \"\$1\" in
+  q) DUMP || { echo YYNOYY; exit 0; }; grep -q \"\$2\" /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
+  A) DUMP || exit 0; grep -oE "\$2[^>]*bounds=\\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\\"" /sdcard/u 2>/dev/null | grep -o "\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]" | tail -4 ;;
+  B) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep \"\$2\" | grep -o 'bounds=\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\"' | tail -4 ;;
+  S) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep -o 'text=\"[^\"]*\"\\|content-desc=\"[^\"]*\"' | head -40 | tr '\\n' '~' ;;
+  E) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds=\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\"' | head -6 ;;
+esac
+`;
 // Word markers OCR far better than digit strings (tesseract knows words).
 const WORDS = ['MANGO', 'PEACH', 'GRAPE', 'BERRY', 'LEMON', 'OLIVE', 'MELON', 'QUARK', 'WALNUT', 'CEDAR', 'MAPLE', 'BIRCH', 'CORAL', 'DELTA', 'FABLE', 'GHOST', 'TIGER', 'VIPER', 'ZEBRA', 'YACHT', 'ANCHOR', 'BEACON', 'CARGO', 'DINGO'];
 
@@ -36,7 +62,26 @@ export class Phone {
     this.out = outDir;
     this.shotNo = 0;
     this.termSeq = 0;
+    /** Device path of the pushed oq.sh helper (null until pushed). */
+    this.oq = null;
     this.report = { steps: [], startedAt: new Date().toISOString() };
+  }
+
+  /** Push the oq.sh UI-query helper via the page's "Add files" input.
+   *  Typed lines garble above ~200 chars (dropped spaces → shell `>` prompt),
+   *  so every UI query becomes a ~25-char `sh oq.sh …` invocation instead.
+   *  Returns true when the helper is live; callers fall back to inline
+   *  commands otherwise. */
+  async pushQueryHelper() {
+    const local = path.join(this.out, 'oq.sh');
+    fs.writeFileSync(local, OQ_SCRIPT);
+    try { await this.page.setInputFiles('#filesinput', local); } catch { /* files panel may be closed */ }
+    for (let i = 0; i < 8; i++) {
+      await sleep(4000);
+      const r = await this.shellOK('[ -f /sdcard/Download/oq.sh ]', { timeout: 45000 }).catch(() => ({ ok: false }));
+      if (r.ok) { this.oq = '/sdcard/Download/oq.sh'; return true; }
+    }
+    return false;
   }
 
   static async launch(outDir) {
@@ -301,10 +346,12 @@ export class Phone {
   /** Does the UI contain this text? Word-marked answer — immune to digit noise. */
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
-    const out = await this.term(
-      `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
-      { timeout: 60000 },
-    ).catch(() => '');
+    const out = this.oq
+      ? await this.term(`sh ${this.oq} q '${shellEsc(q)}'`, { timeout: 60000 }).catch(() => '')
+      : await this.term(
+          `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
+          { timeout: 60000 },
+        ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
   }
 
@@ -313,22 +360,37 @@ export class Phone {
    *  raw-output logging; the LAST valid match wins (buttons under labels). */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
     const needle = contains
-      ? `${attr}=.[^\"]*${xmlEsc(what)}[^\"]*.`
+      ? `${attr}=.[^"]*${xmlEsc(what)}[^"]*.`
       : `${attr}=${xmlEsc2(what)}`;
-    const dump = UIDUMP;
     const boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
-    const cmdA = `${dump}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
-    const cmdB = `${dump}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
-    let out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
-    logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
-    if (!out.trim()) {
-      out = await this.term(cmdB, { timeout: 90000 }).catch(() => '');
-      logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
-    }
-    if (!out.trim()) {
-      const diag = await this.term(`${dump}; wc -c /sdcard/u; sed 's#><#>\\n<#g' /sdcard/u | head -2`, { timeout: 90000 }).catch(() => '');
-      logLine(this.out, 'bounds.log', `[diag] ${what}: ${diag.slice(0, 500)}`);
-      return null;
+    let out = '';
+    if (this.oq) {
+      // Pushed helper: tiny typed commands (long inline lines garble typing).
+      out = await this.term(`sh ${this.oq} A '${shellEsc(needle)}'`, { timeout: 90000 }).catch(() => '');
+      logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
+      if (!out.trim()) {
+        out = await this.term(`sh ${this.oq} B '${shellEsc(needle)}'`, { timeout: 90000 }).catch(() => '');
+        logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
+      }
+      if (!out.trim()) {
+        const diag = await this.term(`sh ${this.oq} S`, { timeout: 90000 }).catch(() => '');
+        logLine(this.out, 'bounds.log', `[diag-S] ${what}: ${diag.slice(0, 500)}`);
+        return null;
+      }
+    } else {
+      const cmdA = `${UIDUMP}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
+      const cmdB = `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
+      out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
+      logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
+      if (!out.trim()) {
+        out = await this.term(cmdB, { timeout: 90000 }).catch(() => '');
+        logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
+      }
+      if (!out.trim()) {
+        const diag = await this.term(`${UIDUMP}; wc -c /sdcard/u; sed 's#><#>\\n<#g' /sdcard/u | head -2`, { timeout: 90000 }).catch(() => '');
+        logLine(this.out, 'bounds.log', `[diag] ${what}: ${diag.slice(0, 500)}`);
+        return null;
+      }
     }
     const flat = out.replace(/[\n\r]/g, ''); // console wrapping splits values
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -344,10 +406,12 @@ export class Phone {
 
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
-    const out = await this.term(
-      `${UIDUMP}; sed 's#><#>\n<#g' /sdcard/u 2>/dev/null | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
-      { timeout: 60000 },
-    ).catch(() => '');
+    const out = this.oq
+      ? await this.term(`sh ${this.oq} E`, { timeout: 60000 }).catch(() => '')
+      : await this.term(
+          `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u 2>/dev/null | grep 'EditText' | grep -o 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"' | head -6`,
+          { timeout: 60000 },
+        ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
     const list = [];
     let m;
@@ -379,10 +443,12 @@ export class Phone {
 
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
-    const out = await this.term(
-      `${UIDUMP}; sed 's#><#>\n<#g' /sdcard/u 2>/dev/null | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
-      { timeout: 60000 },
-    ).catch(() => '');
+    const out = this.oq
+      ? await this.term(`sh ${this.oq} S`, { timeout: 60000 }).catch(() => '')
+      : await this.term(
+          `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u 2>/dev/null | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~'`,
+          { timeout: 60000 },
+        ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);
   }
 

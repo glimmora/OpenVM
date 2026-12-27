@@ -105,6 +105,13 @@ try {
   phone.step('framework', fwReady ? 'pass' : 'fail', fwReady ? 'PackageManager up' : 'PackageManager never came up');
   if (!fwReady) throw new Error('Android framework (PackageManager) not ready');
 
+  // Push the oq.sh UI-query helper FIRST: typed lines garble above ~200 chars
+  // (runs 34–36: dropped spaces, shell `>` prompts), so every later UI query
+  // must be a short `sh oq.sh …` invocation. Falls back to inline commands
+  // when the push fails.
+  const oqOk = await phone.pushQueryHelper().catch(() => false);
+  phone.step('ui-helper', oqOk ? 'pass' : 'warn', oqOk ? 'oq.sh pushed to /sdcard/Download' : 'helper push failed — inline fallback (slower, typing-sensitive)');
+
   // Install path 1 (no network needed): push the APK through the page's
   // "Add files" input into the phone's Download folder, then pm install.
   let installed = false;
