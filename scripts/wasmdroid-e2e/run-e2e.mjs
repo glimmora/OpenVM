@@ -126,10 +126,23 @@ try {
   const dl = await phone.term('ls -l /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
   phone.step('apk-install', 'running', `pushed file: ${dl.trim().slice(0, 160)}`);
   if (pushed.ok) {
-    const inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
-    const r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
+    // /sdcard is FUSE-backed: system_server intermittently cannot read the
+    // file (avc denied ... tclass=file → INSTALL_FAILED_INTERNAL_ERROR,
+    // "Failed to extract") — copy to /data/local/tmp (like adb install does)
+    // and install from there; retry the direct path first.
+    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
+    let r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
-    if (!installed) phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
+    if (!installed) {
+      phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
+      inst = await phone.term(
+        'cp /sdcard/Download/openvm.apk /data/local/tmp/openvm.apk && pm install -r /data/local/tmp/openvm.apk 2>&1 | tail -1',
+        { timeout: 420000, tries: 1 },
+      ).catch(() => '');
+      r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
+      installed = r.ok;
+      if (!installed) phone.step('apk-install', 'running', `data-local-tmp install said: ${String(inst).slice(0, 200)}`);
+    }
   }
   // Install path 2: curl the public release URL inside the phone.
   const apkUrl = process.env.APK_PUBLIC_URL;
