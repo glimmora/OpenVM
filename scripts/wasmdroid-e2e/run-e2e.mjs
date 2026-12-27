@@ -172,19 +172,32 @@ try {
     const ui = await phone.uiSummary().catch(() => []);
     throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}`);
   }
-  // Runtime permission dialogs (notifications on 13+) — accept them.
-  for (let i = 0; i < 3; i++) {
-    if (await phone.hasText('Allow').catch(() => false)) { await phone.tapText('Allow'); await sleep(1500); }
-    else break;
-  }
+  // Runtime permission dialogs (notifications on 13+) — accept them wherever
+  // they pop up. The notification prompt can appear mid-walk (observed in run
+  // 35: it covered "Agree and continue" and ate the tap), so dismiss before,
+  // after EVERY page tap, and again while waiting for the home screen.
+  const dismissPerms = async () => {
+    for (let i = 0; i < 3; i++) {
+      if (await phone.hasText('Allow').catch(() => false)) { await phone.tapText('Allow'); await sleep(1500); }
+      else break;
+    }
+  };
+  await dismissPerms();
   const onboardingShots = [];
   const nextTexts = ['Next', 'Next', 'Next', 'Agree and continue'];
   for (let p = 0; p < 4; p++) {
     onboardingShots.push(await phone.shot(`onboarding-${p + 1}`));
     if (!(await phone.tapText(nextTexts[p], { contains: true }))) warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found`, onboardingShots);
     await sleep(1800);
+    await dismissPerms();
   }
-  if (!(await phone.waitText('No environments yet', { timeout: 60000 }))) {
+  let homeOk = false;
+  for (let t = 0; t < 30 && !homeOk; t++) {
+    if (await phone.hasText('No environments yet').catch(() => false)) { homeOk = true; break; }
+    await dismissPerms();
+    await sleep(3000);
+  }
+  if (!homeOk) {
     const ui = await phone.uiSummary().catch(() => []);
     throw new Error(`home empty state not reached. UI: ${ui.join(' | ').slice(0, 400)}`);
   }
