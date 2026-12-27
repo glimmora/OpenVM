@@ -149,17 +149,18 @@ try {
     // file (avc denied ... tclass=file → INSTALL_FAILED_INTERNAL_ERROR,
     // "Failed to extract") — copy to /data/local/tmp (like adb install does)
     // and install from there; retry the direct path first.
-    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -12', { timeout: 420000, tries: 1 }).catch(() => '');
+    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | head -30', { timeout: 420000, tries: 1 }).catch(() => '');
     let r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) {
-      phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 200)}`);
+      const stage = await phone.term('ls -ld /data/app; touch /data/app/w && rm /data/app/w; echo W=$?; ls /data/app | head -5', { timeout: 45000 }).catch(() => '');
+      phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 800)}\nstaging: ${stage.trim().slice(0, 400)}`);
       // Stream the APK over pm's stdin (what adb install does): the SHELL
       // reads the FUSE file (it can — only system_server gets the AVC
       // denial) and hands PackageManager a byte stream. /data/local/tmp is
       // read-only in wasmdroid, so a plain copy is not an option.
       inst = await phone.term(
-        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | tail -12',
+        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | head -30',
         { timeout: 420000, tries: 1 },
       ).catch(() => '');
       r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
