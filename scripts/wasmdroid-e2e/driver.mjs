@@ -310,7 +310,17 @@ export class Phone {
       // The announcements publish EVERY render of the pending line — the LAST
       // non-empty chunk is its final wrap segment, a suffix of the full line.
       const chunks = rawPending.split('\n').filter((l) => l.replace(/<+\s*$/, '').trim());
-      const last = ((chunks[chunks.length - 1] || '')).replace(/<+\s*$/, '').replace(/\s+/g, '');
+      // Strip the shell prompt prefix: a SHORT line renders as ONE chunk that
+      // still carries "root@wasmdroid:/# " — without this strip the echo of a
+      // PERFECTLY typed short line never matched expected and every command
+      // was retyped into oblivion (runs 34-38: "echo BOOTPROBE" mismatched
+      // 3x per attempt while EXPECT and LAST CHUNK were identical modulo the
+      // prompt). Also strip a `> ` continuation prompt the same way.
+      const last = ((chunks[chunks.length - 1] || ''))
+        .replace(/<+\s*$/, '')
+        .replace(/^[^@\n]*@[^:\n]*:[^#\n]*[#$]\s?/, '')
+        .replace(/^>\s?/, '')
+        .replace(/\s+/g, '');
       const expected = full.replace(/\s+/g, '');
       const ok = last.length > 12 && (expected.endsWith(last) || last === expected || expected.includes(last));
       if (!ok) {
