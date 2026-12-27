@@ -206,10 +206,10 @@ try {
     // (the full-width "Create environment" pill sits right where the dialog's
     // Allow pill was) and open the install wizard — cancel it (the wizard is
     // a ModalBottomSheet, BACK dismisses it) and keep waiting for home.
-    if (await phone.hasText('Step 1 of 4').catch(() => false)) {
+    if (await phone.hasText('Step 1 of 4', { exact: false }).catch(() => false)) {
       await phone.keyevent(4).catch(() => {});
       await sleep(1600);
-      if (await phone.hasText('Step 1 of 4').catch(() => false)) {
+      if (await phone.hasText('Step 1 of 4', { exact: false }).catch(() => false)) {
         await phone.tap(90, 185).catch(() => {}); // wizard's X cancel region
         await sleep(1400);
       }
@@ -224,7 +224,7 @@ try {
 
   // ------------------------------------------------------------- phase 3 ---
   if (!(await phone.tapText('Create environment'))) throw new Error('Create environment button not found');
-  if (!(await phone.waitText('Step 1 of 4', { timeout: 40000 }))) throw new Error('wizard step 1 not shown');
+  if (!(await phone.waitText('Step 1 of 4', { timeout: 40000, exact: false }))) throw new Error('wizard step 1 not shown');
   await phone.shot('wizard-step1');
   const distroHits = [];
   for (const d of ALL_DISTROS) distroHits.push(`${d}=${await phone.hasText(d === 'arch' ? 'Arch' : d.slice(0, 3)).catch(() => false)}`);
@@ -243,7 +243,7 @@ try {
   await phone.tapText('Alpine');
   await sleep(1000);
   await phone.tapText('Next');
-  if (!(await phone.waitText('Step 2 of 4', { timeout: 30000 }))) fail('wizard-step2', 'variant step not shown');
+  if (!(await phone.waitText('Step 2 of 4', { timeout: 30000, exact: false }))) fail('wizard-step2', 'variant step not shown');
   else {
     const hasMin = await phone.hasText('Minimal').catch(() => false);
     const hasXfce = await phone.hasText('XFCE').catch(() => false);
@@ -254,7 +254,7 @@ try {
 
   // Step 3: account — fields by their labels (Compose TextFields, not EditText).
   await phone.tapText('Next');
-  if (!(await phone.waitText('Step 3 of 4', { timeout: 30000 }))) fail('wizard-step3', 'account step not shown');
+  if (!(await phone.waitText('Step 3 of 4', { timeout: 30000, exact: false }))) fail('wizard-step3', 'account step not shown');
   else {
     const hasUser = await phone.hasText('Username').catch(() => false);
     const hasPass = await phone.hasText('Password').catch(() => false);
@@ -293,7 +293,7 @@ try {
 
   // Step 4: review
   await phone.tapText('Next');
-  if (!(await phone.waitText('Step 4 of 4', { timeout: 30000 }))) fail('wizard-step4', 'review step not shown');
+  if (!(await phone.waitText('Step 4 of 4', { timeout: 30000, exact: false }))) fail('wizard-step4', 'review step not shown');
   else {
     const hasUser = await phone.hasText(WIZ_USER).catch(() => false);
     const hasAlpine = await phone.hasText('Alpine').catch(() => false);
@@ -322,15 +322,15 @@ try {
         await sleep(1500);
         await phone.tapText('Create environment');
       }
-      if (!(await phone.waitText('Step 1 of 4', { timeout: 40000 }))) throw new Error('wizard did not open');
+      if (!(await phone.waitText('Step 1 of 4', { timeout: 40000, exact: false }))) throw new Error('wizard did not open');
       await phone.tapText(label);
       await sleep(1000);
       await phone.tapText('Next');
-      await phone.waitText('Step 2 of 4', { timeout: 30000 });
+      await phone.waitText('Step 2 of 4', { timeout: 30000, exact: false });
       await phone.tapText('Minimal');
       await sleep(1000);
       await phone.tapText('Next');
-      await phone.waitText('Step 3 of 4', { timeout: 30000 });
+      await phone.waitText('Step 3 of 4', { timeout: 30000, exact: false });
       for (const label of ['Password', 'Confirm password']) {
         if (await phone.tapText(label, { contains: label === 'Confirm password' })) {
           await sleep(600);
@@ -340,7 +340,7 @@ try {
       }
       await sleep(700);
       await phone.tapText('Next');
-      if (!(await phone.waitText('Step 4 of 4', { timeout: 30000 }))) throw new Error('review step not reached');
+      if (!(await phone.waitText('Step 4 of 4', { timeout: 30000, exact: false }))) throw new Error('review step not reached');
       if (!(await phone.tapText('Download & install', { contains: true }))) {
         const ui = await phone.uiSummary().catch(() => []);
         throw new Error(`Download & install button not found. UI: ${ui.join(' | ').slice(0, 300)}`);
