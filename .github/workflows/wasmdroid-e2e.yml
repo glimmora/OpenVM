@@ -81,6 +81,7 @@ jobs:
             -o openvm.apk "$APK_URL"
           ls -la openvm.apk
           sha256sum openvm.apk
+          echo "APK_SHA256=$(sha256sum openvm.apk | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Set up wasmdroid (local instance)
         run: |
@@ -162,6 +163,7 @@ jobs:
         env:
           APK_PATH: ${{ github.workspace }}/openvm.apk
           APK_PUBLIC_URL: ${{ env.APK_PUBLIC_URL }}
+          APK_SHA256: ${{ env.APK_SHA256 }}
         run: |
           cd scripts/wasmdroid-e2e
           node run-e2e.mjs

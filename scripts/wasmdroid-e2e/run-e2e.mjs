@@ -125,12 +125,27 @@ try {
   }
   const dl = await phone.term('ls -l /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
   phone.step('apk-install', 'running', `pushed file: ${dl.trim().slice(0, 160)}`);
+  // The push lands on a FUSE mount that intermittently CORRUPTS large files
+  // under load ("Failed to extract" with a byte-exact local APK) — verify the
+  // pushed copy's sha256 and re-push until it matches.
+  const wantSha = (process.env.APK_SHA256 || '').trim();
+  if (pushed.ok && wantSha) {
+    for (let i = 0; i < 3; i++) {
+      const got = await phone.term(`sha256sum /sdcard/Download/openvm.apk 2>/dev/null | awk '{print $1}'`, { timeout: 120000, tries: 1 }).catch(() => '');
+      const gotClean = got.replace(/\s/g, '').toLowerCase();
+      if (gotClean === wantSha.toLowerCase()) { phone.step('apk-install', 'pass', `pushed APK sha256 verified (${wantSha.slice(0, 12)}…)`); break; }
+      phone.step('apk-install', 'running', `pushed APK sha mismatch (want ${wantSha.slice(0, 12)}…, got ${gotClean.slice(0, 200)}) — re-push ${i + 1}`);
+      try { await phone.page.setInputFiles('#filesinput', APK); } catch { /* ignore */ }
+      await sleep(12000);
+      if (i === 2) phone.step('apk-install', 'warn', 'pushed APK still mismatches after 3 attempts — install will likely fail');
+    }
+  }
   if (pushed.ok) {
     // /sdcard is FUSE-backed: system_server intermittently cannot read the
     // file (avc denied ... tclass=file → INSTALL_FAILED_INTERNAL_ERROR,
     // "Failed to extract") — copy to /data/local/tmp (like adb install does)
     // and install from there; retry the direct path first.
-    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 420000, tries: 1 }).catch(() => '');
+    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | tail -12', { timeout: 420000, tries: 1 }).catch(() => '');
     let r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) {
@@ -140,12 +155,15 @@ try {
       // denial) and hands PackageManager a byte stream. /data/local/tmp is
       // read-only in wasmdroid, so a plain copy is not an option.
       inst = await phone.term(
-        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | tail -1',
+        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | tail -12',
         { timeout: 420000, tries: 1 },
       ).catch(() => '');
       r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
       installed = r.ok;
-      if (!installed) phone.step('apk-install', 'running', `stdin-stream install said: ${String(inst).slice(0, 200)}`);
+      if (!installed) {
+        const df = await phone.term('df -h /data /data/app 2>&1 | tail -4', { timeout: 45000 }).catch(() => '');
+        phone.step('apk-install', 'running', `stdin-stream install said: ${String(inst).slice(0, 600)}\ndf: ${df.trim().slice(0, 300)}`);
+      }
     }
   }
   // Install path 2: curl the public release URL inside the phone.
