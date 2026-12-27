@@ -33,24 +33,44 @@ const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 
 // The dump loop pkills stale uiautomator helpers and retries 5x: a fresh
 // install can wedge uiautomator for minutes while the UI is fully rendered.
 const OQ_SCRIPT = `#!/system/bin/sh
+# oq.sh — OpenVM E2E UI-query helper (PUSHED, never typed: typed lines garble).
+# Modes (needle is built DEVICE-SIDE from raw text — typed commands carry no
+# double quotes; typing drops them, observed runs 34-37):
+#   t  <text>  -> YYYESYY/YYNOYY   exact text= match
+#   s  <text>  -> YYYESYY/YYNOYY   substring match (text= or content-desc=)
+#   bt <text>  -> bounds coords    exact text (strategy A, then B fallback)
+#   bc <text>  -> bounds coords    contains text (A, then B)
+#   S          -> visible texts summary
+#   E          -> EditText bounds
 DUMP() {
   pkill -f uiautomator 2>/dev/null
   rm -f /sdcard/u
   i=0
-  while [ \"\$i\" -lt 5 ]; do
+  while [ "$i" -lt 5 ]; do
     uiautomator dump /sdcard/u >/dev/null 2>&1
     [ -f /sdcard/u ] && return 0
     sleep 2
-    i=\$((i+1))
+    i=$((i+1))
   done
   return 1
 }
-case \"\$1\" in
-  q) DUMP || { echo YYNOYY; exit 0; }; grep -q \"\$2\" /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
-  A) DUMP || exit 0; grep -oE "\$2[^>]*bounds=\\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\\"" /sdcard/u 2>/dev/null | grep -o "\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]" | tail -4 ;;
-  B) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep \"\$2\" | grep -o 'bounds=\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\"' | tail -4 ;;
-  S) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep -o 'text=\"[^\"]*\"\\|content-desc=\"[^\"]*\"' | head -40 | tr '\\n' '~' ;;
-  E) DUMP || exit 0; sed 's#><#>\\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds=\"\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]\"' | head -6 ;;
+COORDS='\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]'
+BND='bounds="'
+case "$1" in
+  t) DUMP || { echo YYNOYY; exit 0; }
+     grep -q 'text="'"$2"'"' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
+  s) DUMP || { echo YYNOYY; exit 0; }
+     grep -q "$2" /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
+  bt|bc)
+     DUMP || exit 0
+     if [ "$1" = bt ]; then N='text="'"$2"'"'; else N='text=.[^"]*'"$2"'[^"]*.'; fi
+     o=$(grep -oE "$N"'[^>]*'"$BND""$COORDS"'"' /sdcard/u 2>/dev/null)
+     [ -n "$o" ] || o=$(sed 's#><#>\\n<#g' /sdcard/u | grep "$N" | grep -o "$BND""$COORDS"'"' | tail -4)
+     printf '%s\\n' "$o" | grep -o "$COORDS" | tail -4 ;;
+  S) DUMP || exit 0
+     sed 's#><#>\\n<#g' /sdcard/u | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~' ;;
+  E) DUMP || exit 0
+     sed 's#><#>\\n<#g' /sdcard/u | grep EditText | grep -o "$BND""$COORDS"'"' | head -6 ;;
 esac
 `;
 // Word markers OCR far better than digit strings (tesseract knows words).
@@ -261,7 +281,7 @@ export class Phone {
    *  rendered text (.term-announcements). The typed line echoes ";echo MARKER";
    *  the shell then prints the output followed by a standalone "MARKER" line —
    *  so completion = 2 occurrences, and the output is what lies between them. */
-  async term(cmd, { timeout = 60000, tries = 2 } = {}) {
+  async term(cmd, { timeout = 60000, tries = 3 } = {}) {
     await this.openTerminal();
     const maxAttempts = Math.max(1, tries) + 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -280,7 +300,9 @@ export class Phone {
       await this.focusTerminal();
       await this.page.keyboard.press('Enter'); // flush any pending junk
       await sleep(350);
-      await this.page.keyboard.type(full, { delay: 16 });
+      // 40 ms/char: 16 ms dropped spaces, quotes and whole chunks under
+      // load (runs 34-37) — the retype loop then ran garbled final attempts.
+      await this.page.keyboard.type(full, { delay: 40 });
       await sleep(600);
       // EXACT typing check: the pending console line must end with the marker
       // (a wrapped line may end with the marker's tail — accept both).
@@ -291,9 +313,13 @@ export class Phone {
       const last = ((chunks[chunks.length - 1] || '')).replace(/<+\s*$/, '').replace(/\s+/g, '');
       const expected = full.replace(/\s+/g, '');
       const ok = last.length > 12 && (expected.endsWith(last) || last === expected || expected.includes(last));
-      if (!ok && attempt < maxAttempts - 1) {
+      if (!ok) {
         logLine(this.out, 'term.log', `[retype ${attempt + 1}] typed line mismatch for: ${cmd}\n--- EXPECT(tail) ---\n${expected.slice(-70)}\n--- LAST CHUNK ---\n${last.slice(-90)}`);
-        continue;
+        if (attempt < maxAttempts - 1) continue;
+        // Never EXECUTE a garbled line: a wrong command is worse than a
+        // failed one (mis-taps, half-typed pipelines wedging the shell).
+        logLine(this.out, 'term.log', `[giveup] typing never verified for: ${cmd}`);
+        throw new Error(`typing never verified: ${cmd.slice(0, 60)}`);
       }
       await this.page.keyboard.press('Enter');
       const markerRe = marker.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
@@ -347,7 +373,7 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = this.oq
-      ? await this.term(`sh ${this.oq} q '${shellEsc(q)}'`, { timeout: 60000 }).catch(() => '')
+      ? await this.term(`sh ${this.oq} ${exact ? 't' : 's'} '${shellEsc(what)}'`, { timeout: 60000 }).catch(() => '')
       : await this.term(
           `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
           { timeout: 60000 },
@@ -359,25 +385,26 @@ export class Phone {
    *  Two grep strategies (compact bridging pattern, then sed-split), full
    *  raw-output logging; the LAST valid match wins (buttons under labels). */
   async findBounds(what, { attr = 'text', contains = false } = {}) {
-    const needle = contains
-      ? `${attr}=.[^"]*${xmlEsc(what)}[^"]*.`
-      : `${attr}=${xmlEsc2(what)}`;
-    const boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
     let out = '';
-    if (this.oq) {
-      // Pushed helper: tiny typed commands (long inline lines garble typing).
-      out = await this.term(`sh ${this.oq} A '${shellEsc(needle)}'`, { timeout: 90000 }).catch(() => '');
-      logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
-      if (!out.trim()) {
-        out = await this.term(`sh ${this.oq} B '${shellEsc(needle)}'`, { timeout: 90000 }).catch(() => '');
-        logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
-      }
+    let needle = '';
+    let boundsPat = '';
+    if (this.oq && attr === 'text') {
+      // Pushed helper, quote-free typed command: typing DROPS double-quote
+      // characters (runs 34-37), so the needle is built device-side from the
+      // raw text (bt = exact, bc = contains; A-then-B fallback is internal).
+      const mode = contains ? 'bc' : 'bt';
+      out = await this.term(`sh ${this.oq} ${mode} '${shellEsc(what)}'`, { timeout: 90000 }).catch(() => '');
+      logLine(this.out, 'bounds.log', `[${mode}] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
       if (!out.trim()) {
         const diag = await this.term(`sh ${this.oq} S`, { timeout: 90000 }).catch(() => '');
         logLine(this.out, 'bounds.log', `[diag-S] ${what}: ${diag.slice(0, 500)}`);
         return null;
       }
     } else {
+      needle = contains
+        ? `${attr}=.[^"]*${xmlEsc(what)}[^"]*.`
+        : `${attr}=${xmlEsc2(what)}`;
+      boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
       const cmdA = `${UIDUMP}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
       const cmdB = `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
       out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
