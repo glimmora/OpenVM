@@ -55,7 +55,9 @@ object ProotBinary {
         classicPreflight?.let { return it }
         if (Looper.myLooper() == Looper.getMainLooper()) return true
         return try {
-            val nativeLibDir = context.applicationInfo.nativeLibraryDir
+            // Null on Robolectric/local JVM (a real device always sets it) —
+            // fail-open there rather than crash on File(null).
+            val nativeLibDir = context.applicationInfo.nativeLibraryDir ?: return true
             val lib = File(nativeLibDir, "libproot.so")
             if (!lib.isFile) {
                 classicPreflight = false

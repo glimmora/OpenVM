@@ -135,9 +135,11 @@ class ProotBinaryTest {
     fun classicEngineHealthyFalseWhenProotLibMissing() {
         resetPreflight()
         val ctx = RuntimeEnvironment.getApplication()
-        val nativeDir = File(ctx.applicationInfo.nativeLibraryDir)
-        nativeDir.mkdirs()
-        File(nativeDir, "libproot.so").delete()
+        // Robolectric leaves nativeLibraryDir null — point it at a real temp
+        // dir without libproot.so.
+        val nativeDir = java.nio.file.Files.createTempDirectory("openvm-native")
+            .toFile()
+        ctx.applicationInfo.nativeLibraryDir = nativeDir.absolutePath
         // Off the main thread with no libproot.so on disk the engine cannot
         // possibly exec — the self-test must report unhealthy (and cache it).
         assertFalse(offMainThread { ProotBinary.classicEngineHealthy(ctx) })
@@ -148,9 +150,11 @@ class ProotBinaryTest {
     fun resolveAutoFallsBackToTawcrootWhenClassicCannotLink() {
         resetPreflight()
         val ctx = RuntimeEnvironment.getApplication()
-        val nativeDir = File(ctx.applicationInfo.nativeLibraryDir)
-        nativeDir.mkdirs()
-        File(nativeDir, "libproot.so").delete()
+        val nativeDir = java.nio.file.Files.createTempDirectory("openvm-native")
+            .toFile()
+        ctx.applicationInfo.nativeLibraryDir = nativeDir.absolutePath
+        // libproot.so absent (self-test fails) but libtawcroot.so present:
+        // resolve() must hand out the static tawcroot engine instead.
         File(nativeDir, "libtawcroot.so").writeText("presence marker")
         try {
             val rt = offMainThread { ProotBinary.resolve(ctx, ProotBinary.Purpose.TERMINAL) }
