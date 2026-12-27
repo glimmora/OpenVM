@@ -22,6 +22,11 @@ const SITE = process.env.WASMDROID_URL || 'http://127.0.0.1:8497/';
 const SERVER_LOG = new URL('__log', SITE).href;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const execFileP = promisify(execFile);
+// Hardened uiautomator dump loop: a freshly-installed app's first launch can
+// wedge uiautomator's helper for minutes while the UI is fully rendered —
+// kill stale helpers first and retry 5x (observed in run 34: 120s of
+// consecutive dump failures with onboarding visible on screen).
+const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3 4 5; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
 // Word markers OCR far better than digit strings (tesseract knows words).
 const WORDS = ['MANGO', 'PEACH', 'GRAPE', 'BERRY', 'LEMON', 'OLIVE', 'MELON', 'QUARK', 'WALNUT', 'CEDAR', 'MAPLE', 'BIRCH', 'CORAL', 'DELTA', 'FABLE', 'GHOST', 'TIGER', 'VIPER', 'ZEBRA', 'YACHT', 'ANCHOR', 'BEACON', 'CARGO', 'DINGO'];
 
@@ -297,7 +302,7 @@ export class Phone {
   async hasText(what, { exact = true } = {}) {
     const q = exact ? `text="${what}"` : what;
     const out = await this.term(
-      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
+      `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
       { timeout: 60000 },
     ).catch(() => '');
     return fuzzyHas(out, 'YYYESYY');
@@ -310,7 +315,7 @@ export class Phone {
     const needle = contains
       ? `${attr}=.[^\"]*${xmlEsc(what)}[^\"]*.`
       : `${attr}=${xmlEsc2(what)}`;
-    const dump = "rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
+    const dump = UIDUMP;
     const boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
     const cmdA = `${dump}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
     const cmdB = `${dump}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
@@ -340,7 +345,7 @@ export class Phone {
   /** All EditText field bounds on screen, ordered by y (top to bottom). */
   async findEditTexts() {
     const out = await this.term(
-      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; sed 's#><#>\n<#g' /sdcard/u | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
+      `${UIDUMP}; sed 's#><#>\n<#g' /sdcard/u 2>/dev/null | grep 'EditText' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -6`,
       { timeout: 60000 },
     ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -375,7 +380,7 @@ export class Phone {
   /** All visible texts (compact, device-side formatted) — for debugging. */
   async uiSummary() {
     const out = await this.term(
-      `rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done; sed 's#><#>\n<#g' /sdcard/u | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
+      `${UIDUMP}; sed 's#><#>\n<#g' /sdcard/u 2>/dev/null | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | head -40 | tr '\n' '~'`,
       { timeout: 60000 },
     ).catch(() => '');
     return out.split(/[~\n]/).map((s) => s.replace(/^text=|^content-desc=/, '').replace(/"/g, '')).filter(Boolean);

@@ -55,8 +55,13 @@ jobs:
               "https://api.github.com/repos/${{ github.repository }}/releases?per_page=10" \
               | python3 -c '
                 import json,sys
+                # Newest SHIPPED APK: drafts are excluded, but prereleases are
+                # NOT — the rolling "latest" prerelease is the primary
+                # distribution channel (what users get when they update), so
+                # it must be the default device under test. Official tag
+                # releases can be tested explicitly via the apk_url input.
                 for r in json.load(sys.stdin):
-                    if r.get("draft") or r.get("prerelease"): continue
+                    if r.get("draft"): continue
                     for a in r.get("assets", []):
                         if a["name"].endswith("arm64-v8a.apk"):
                             print(r["tag_name"], a["name"], a["url"]); raise SystemExit
@@ -159,7 +164,7 @@ jobs:
           APK_PUBLIC_URL: ${{ env.APK_PUBLIC_URL }}
         run: |
           cd scripts/wasmdroid-e2e
-          node run-e2e.mjs || echo "E2E exited nonzero (failures recorded)"
+          node run-e2e.mjs
 
       - name: Collect diagnostics
         if: always()
