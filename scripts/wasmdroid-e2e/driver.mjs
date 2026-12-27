@@ -26,7 +26,7 @@ const execFileP = promisify(execFile);
 // pushed oq.sh helper is unavailable. Typed lines garble above ~200 chars
 // (observed runs 34–36: spaces drop, shell shows a `>` continuation prompt),
 // so every UI query normally goes through the pushed helper instead.
-const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3; do uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 2; done";
+const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3; do timeout 8 uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 1; done";
 
 // oq.sh — device-side UI-query helper, PUSHED to /sdcard/Download (never
 // typed). Short typed invocations: `sh oq.sh q 'needle'`, `sh oq.sh S`, …
@@ -46,10 +46,10 @@ DUMP() {
   pkill -f uiautomator 2>/dev/null
   rm -f /sdcard/u
   i=0
-  while [ "$i" -lt 5 ]; do
-    uiautomator dump /sdcard/u >/dev/null 2>&1
+  while [ "$i" -lt 3 ]; do
+    timeout 8 uiautomator dump /sdcard/u >/dev/null 2>&1
     [ -f /sdcard/u ] && return 0
-    sleep 2
+    sleep 1
     i=$((i+1))
   done
   return 1
