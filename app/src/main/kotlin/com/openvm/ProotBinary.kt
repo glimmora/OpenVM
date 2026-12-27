@@ -2,8 +2,10 @@ package com.openvm
 
 import android.content.Context
 import androidx.preference.PreferenceManager
+import android.os.Looper
 import android.util.Log
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Resolves which rootless runtime binary to exec:
@@ -23,6 +25,61 @@ object ProotBinary {
 
     /** Legacy boolean; still written false so older readers cannot re-enable ProRoot. */
     const val PREF_ENABLE_PROROOT = "enableProroot"
+
+    /**
+     * One-shot host self-test for the classic engine, cached for the process
+     * lifetime. libproot.so is a dynamically linked ELF: when any DT_NEEDED
+     * entry cannot be satisfied on this device, exec() dies with
+     * `CANNOT LINK EXECUTABLE … library "…" is needed by main executable and
+     * not found` and every classic session is stillborn (this exact failure
+     * shipped in v1.6.0: AGP never packages a versioned libtalloc.so.2).
+     * Running `libproot.so --version` once (~10 ms) detects it and lets
+     * [resolve] fall back to the statically linked tawcroot engine.
+     *
+     * Null = not yet tested; false = self-test failed; true = healthy.
+     */
+    @Volatile
+    private var classicPreflight: Boolean? = null
+
+    /** Last preflight outcome for diagnostics (null = never run / skipped). */
+    val classicPreflightResult: Boolean?
+        get() = classicPreflight
+
+    /**
+     * Whether the classic engine binary can actually exec on this device.
+     * Never blocks the main thread (resolve() is also called for UI
+     * summaries) and fails OPEN on any doubt — the session spawn error path
+     * then reports the linker message verbatim to the user.
+     */
+    fun classicEngineHealthy(context: Context): Boolean {
+        classicPreflight?.let { return it }
+        if (Looper.myLooper() == Looper.getMainLooper()) return true
+        return try {
+            val nativeLibDir = context.applicationInfo.nativeLibraryDir
+            val lib = File(nativeLibDir, "libproot.so")
+            if (!lib.isFile) {
+                classicPreflight = false
+                return false
+            }
+            val pb = ProcessBuilder(lib.absolutePath, "--version").redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = nativeLibDir
+            val proc = pb.start()
+            val ok = try {
+                proc.waitFor(3, TimeUnit.SECONDS) && proc.exitValue() == 0
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                true // fail-open: interruption is not evidence of a broken lib
+            } finally {
+                proc.destroyForcibly()
+            }
+            classicPreflight = ok
+            if (!ok) Log.e(TAG, "classic engine self-test FAILED (CANNOT LINK EXECUTABLE?) for $lib")
+            ok
+        } catch (t: Throwable) {
+            Log.w(TAG, "classic engine self-test could not run (fail-open): ${t.message}")
+            true
+        }
+    }
 
     /**
      * classic | tawcroot | tawcroot_hybrid
@@ -122,6 +179,23 @@ object ProotBinary {
     }
 
     fun resolve(context: Context, purpose: Purpose = Purpose.GENERAL): Runtime {
+        val resolved = resolveByMode(context, purpose)
+        // Auto-heal: if the classic engine cannot even link on this device
+        // (dangling DT_NEEDED — see classicEngineHealthy), transparently run
+        // this session on the static tawcroot engine instead of dying with
+        // CANNOT LINK EXECUTABLE.
+        if (resolved.engine == Engine.CLASSIC && !classicEngineHealthy(context)) {
+            val fallback = tawcrootOrNull(context, resolved.mode, purpose)
+            if (fallback != null) {
+                Log.w(TAG, "classic engine failed its self-test — falling back to tawcroot for purpose=$purpose")
+                return fallback
+            }
+            Log.e(TAG, "classic engine failed its self-test and libtawcroot.so is absent — staying classic; the session will report the linker error")
+        }
+        return resolved
+    }
+
+    private fun resolveByMode(context: Context, purpose: Purpose): Runtime {
         val mode = getMode(context)
         when (mode) {
             Mode.CLASSIC -> return classic(context, mode, purpose)

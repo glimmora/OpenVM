@@ -16,7 +16,9 @@ import java.nio.ByteOrder
  *    (escape hatch for local forks that build without the native pipeline);
  *  - when jniLibs is populated, the REQUIRED engines MUST be there:
  *    libproot.so, libprootloader.so, libtoybox.so
- *    (libtalloc.so.2 ships next to them but does not match the *.so filter);
+ *    (talloc is linked STATICALLY into libproot.so — a versioned
+ *    libtalloc.so.2 can never be packaged by AGP, which is exactly how the
+ *    v1.6.0 CANNOT LINK EXECUTABLE bug shipped);
  *  - OPTIONAL engines (libtawcroot.so, libpulseaudio_exec.so, libdbus-1.so,
  *    libapk.so, ...) are NOT asserted — the app degrades them gracefully.
  */

@@ -11,9 +11,18 @@
 #   OPTIONAL (missing => warning only; with --allow-missing a fetch error is
 #   skipped gracefully, without it an optional fetch error is fatal):
 #     <out>/jniLibs/arm64-v8a/libpulseaudio_exec.so   Termux pulseaudio 17 daemon
+#     <out>/jniLibs/arm64-v8a/libpulse.so             PA client lib (daemon dep)
+#     <out>/jniLibs/arm64-v8a/libpulsecore-17.0.so    PA core (daemon dep)
 #     <out>/jniLibs/arm64-v8a/libprotocol-native.so    PulseAudio native protocol lib
 #     <out>/jniLibs/arm64-v8a/libpulsecommon-*.so      PulseAudio common helpers
 #     <out>/jniLibs/arm64-v8a/libdbus-1.so             D-Bus client lib (PA dep)
+#     <out>/jniLibs/arm64-v8a/{libltdl,libiconv,libsndfile,libsoxr,libspeexdsp,
+#         libFLAC,libogg,libopus,libvorbis,libvorbisenc,libmp3lame,libmpg123,
+#         libandroid-execinfo}.so                      full DT_NEEDED closure of the
+#                                                       host PA daemon (readelf-
+#                                                       verified; without it the
+#                                                       daemon dies with CANNOT
+#                                                       LINK EXECUTABLE on-device)
 #     <out>/assets/module-native-protocol-tcp.so      PA TCP module (guest audio)
 #     <out>/assets/module-aaudio-sink.so              PA Android sink module
 #
@@ -25,8 +34,14 @@
 #     and extends toybox's android_miniconfig with the xzcat applet the app's
 #     .tar.xz restore path needs (ExtractionUtils). termux-main has NO toybox
 #     package (verified in the aarch64 Packages index), hence the source build.
-#   • pulseaudio 17.0-5 / dbus 1.16.6: pinned Termux aarch64 .debs (16 KB
-#     aligned, extracted with ar(1)+tar(1)).
+#   • pulseaudio 17.0-5 / dbus 1.16.6 + the PA runtime closure (libltdl,
+#     libiconv, libsndfile, libsoxr, speexdsp, libFLAC, libogg, libopus,
+#     libvorbis, libmp3lame, libmpg123, libandroid-execinfo): pinned Termux
+#     aarch64 .debs (16 KB aligned, extracted with ar(1)+tar(1)). The closure
+#     is the exact DT_NEEDED set of bin/pulseaudio + libpulsecore +
+#     libpulsecommon + module-native-protocol-tcp + module-aaudio-sink;
+#     scripts/verify-apk-native.sh enforces no shipped ELF has a dangling
+#     DT_NEEDED entry.
 #   • apk-tools: NOT packaged in termux-main and no other pinned binary source
 #     exists => always SKIP + warning (TawcrootAlpineSupport degrades
 #     gracefully when libapk.so is absent).
@@ -58,6 +73,25 @@ PULSE_DEB_SHA256="4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8
 DBUS_VERSION="1.16.6"
 DBUS_DEB_URL="https://packages.termux.dev/apt/termux-main/pool/main/d/dbus/dbus_1.16.6_aarch64.deb"
 DBUS_DEB_SHA256="7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b"
+
+# PulseAudio runtime-dependency closure — each line stages the listed libs
+# from $PREFIX/lib of the pinned .deb (format: label|url|sha256|lib,lib,...).
+# Versions + sha256 from the termux-main aarch64 Packages index (verified
+# 2026-12-27; every entry 16 KB LOAD-aligned).
+PA_RUNTIME_DEPS="
+libltdl|https://packages.termux.dev/apt/termux-main/pool/main/libl/libltdl/libltdl_2.6.2_aarch64.deb|7b4643fe9d0ab42c0c3c8a1018640816bdb43d422f2268a5e4ea80675624f539|libltdl.so
+libiconv|https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb|a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1|libiconv.so
+libsndfile|https://packages.termux.dev/apt/termux-main/pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb|1e1fb77b14ec26f3ff6ded069e9ec816ab7535ae5d074122c6727b0f59d8aff3|libsndfile.so
+libsoxr|https://packages.termux.dev/apt/termux-main/pool/main/libs/libsoxr/libsoxr_0.1.3-8_aarch64.deb|a1c5f66aae3b9900e9a492b43901b2b98586870c7905feb9f3c835cc9af464be|libsoxr.so
+speexdsp|https://packages.termux.dev/apt/termux-main/pool/main/s/speexdsp/speexdsp_1.2.1-1_aarch64.deb|21cd5d122a8d24dffb9b2926dff7059f8f42cde7c5a91f27ea5c9b4f40356be0|libspeexdsp.so
+libflac|https://packages.termux.dev/apt/termux-main/pool/main/libf/libflac/libflac_1.5.0-1_aarch64.deb|d1d6fcac6fd6d15c36f34464cb01d5e2140e321d8448dfc396cd7eb1536b1f6c|libFLAC.so
+libogg|https://packages.termux.dev/apt/termux-main/pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb|4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d|libogg.so
+libopus|https://packages.termux.dev/apt/termux-main/pool/main/libo/libopus/libopus_1.6.1_aarch64.deb|005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0|libopus.so
+libvorbis|https://packages.termux.dev/apt/termux-main/pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb|6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e|libvorbis.so,libvorbisenc.so
+libmp3lame|https://packages.termux.dev/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb|a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d|libmp3lame.so
+libmpg123|https://packages.termux.dev/apt/termux-main/pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb|883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3|libmpg123.so
+libandroid-execinfo|https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-execinfo/libandroid-execinfo_0.1-3_aarch64.deb|725dd2c6da7fc96e860fcc928e18aa9fb0e85e0bdcaf4f8ce0f0654ca6860fc2|libandroid-execinfo.so
+"
 
 # ── args ─────────────────────────────────────────────────────────────────────
 OUT=""
@@ -199,6 +233,32 @@ build_toybox() {
 # ════════════════════════════════════════════════════════════════════════════
 # OPTIONAL: Termux pulseaudio 17 (daemon + modules) and D-Bus, from pinned .debs.
 # ════════════════════════════════════════════════════════════════════════════
+# Generic: download a pinned .deb, verify sha256, stage the listed libs from
+# $PREFIX/lib into jniLibs. Used for the PA runtime closure (each entry is
+# OPTIONAL: a fetch failure skips with a warning under --allow-missing).
+stage_deb_libs() {
+    # stage_deb_libs <label> <url> <sha256> <lib>[,<lib>...]
+    local label="$1" url="$2" want="$3" libs="$4"
+    local deb="$WORK/${label}.deb" ext="$WORK/${label}"
+    if ! download "$deb" "$url" || ! sha_ok "$deb" "$want" || ! extract_deb "$deb" "$ext"; then
+        optional_fail "${label}: download/verify/extract failed"; return 0
+    fi
+    local prefix="$ext/data/data/com.termux/files/usr" f staged=0
+    local IFS=','
+    for f in $libs; do
+        if [ -f "$prefix/lib/$f" ]; then
+            cp -f "$prefix/lib/$f" "$JNILIBS/$f"
+            report_align "$JNILIBS/$f"
+            log "  + jniLibs/arm64-v8a/$f"
+            staged=$((staged + 1))
+        else
+            warn "  $f not found in $label deb"
+        fi
+    done
+    unset IFS
+    [ "$staged" -gt 0 ] || optional_fail "${label}: no libs staged"
+}
+
 fetch_pulseaudio() {
     log "pulseaudio ${PULSE_VERSION} (optional)"
     local deb="$WORK/pulseaudio.deb" ext="$WORK/pulse"
@@ -223,6 +283,18 @@ fetch_pulseaudio() {
     else
         warn "  pulseaudio daemon binary not found in deb (mapping uncertain)"
     fi
+    # The daemon's own DT_NEEDED siblings from the SAME deb — libpulse.so and
+    # libpulsecore-17.0.so were previously NOT staged, so the daemon died with
+    # CANNOT LINK EXECUTABLE on-device and audio silently never started.
+    for f in libpulse.so libpulsecore-17.0.so; do
+        if [ -f "$prefix/lib/$f" ]; then
+            cp -f "$prefix/lib/$f" "$JNILIBS/$f"
+            report_align "$JNILIBS/$f"
+            log "  + jniLibs/arm64-v8a/$f"
+        else
+            warn "  $f not found in deb"
+        fi
+    done
     f="$prefix/lib/libprotocol-native.so"
     if [ -f "$f" ]; then
         cp -f "$f" "$JNILIBS/libprotocol-native.so"
@@ -249,7 +321,20 @@ fetch_pulseaudio() {
     else
         warn "  module-aaudio-sink.so not found in deb"
     fi
-    warn "pulseaudio runtime deps NOT staged (libc++, libsndfile, libsoxr, speexdsp, libltdl, libandroid-*): host PulseAudio may not start; the app degrades audio gracefully (HostPulseAudioServer.startDaemon -> false)"
+}
+
+# Full DT_NEEDED closure of the host PA daemon (readelf-verified against the
+# pinned debs): without these the daemon cannot link, and half-shipping it is
+# exactly the class of bug verify-apk-native.sh now gates at APK level.
+fetch_pa_runtime_deps() {
+    log "pulseaudio runtime dependency closure (optional)"
+    local entry label url sha libs
+    while IFS='|' read -r label url sha libs; do
+        [ -n "$label" ] || continue
+        stage_deb_libs "$label" "$url" "$sha" "$libs"
+    done <<EOF
+$PA_RUNTIME_DEPS
+EOF
 }
 
 fetch_dbus() {
@@ -285,6 +370,7 @@ fetch_apk_tools() {
 
 build_toybox
 fetch_pulseaudio
+fetch_pa_runtime_deps
 fetch_dbus
 fetch_apk_tools
 

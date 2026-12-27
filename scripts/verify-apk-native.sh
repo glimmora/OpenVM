@@ -11,9 +11,21 @@
 #     assets/openvm_uid_spoof.so         GUI uid-spoof shim
 #     assets/xbps_extract_shim.so        Void xbps shim
 #   OPTIONAL entries missing only produce a WARNING:
-#     lib/arm64-v8a/{libtawcroot.so, libpulseaudio_exec.so, libapk.so,
-#                     libdbus-1.so, libprotocol-native.so, libtalloc.so.2}
+#     lib/arm64-v8a/{libtawcroot.so, libpulseaudio_exec.so, libpulse.so,
+#                     libpulsecore-17.0.so, libapk.so, libdbus-1.so,
+#                     libprotocol-native.so, libtalloc.so.2 (see note below)}
 #     assets/{module-native-protocol-tcp.so, module-aaudio-sink.so}
+#
+# DT_NEEDED gate (readelf): every lib/arm64-v8a/*.so shipped in the APK must
+# only depend on Android system (bionic) libraries or on another lib/arm64-v8a
+# entry in the SAME APK. A dangling DT_NEEDED is an on-device guarantee that
+# the engine dies with `CANNOT LINK EXECUTABLE … library "X" is needed by
+# main executable and not found` — this exact bug shipped as v1.6.0
+# (libproot.so needed libtalloc.so.2; AGP only packages lib*.so names, so the
+# versioned soname was silently dropped from the APK). proot now links talloc
+# STATICALLY (app/src/main/cpp/CMakeLists.txt, make-talloc-static.sh), and the
+# host PulseAudio daemon stages its full readelf-verified dependency closure
+# (scripts/fetch-native-deps.sh, PA_RUNTIME_DEPS).
 #
 # 16 KB page alignment: when readelf(1) is available, every REQUIRED native
 # entry is extracted and its ELF PT_LOAD p_align must be >= 16384 (0x4000) —
@@ -31,7 +43,8 @@ usage() {
 Usage: bash scripts/$SCRIPT_NAME <path.apk>
 
 Verifies REQUIRED native engines (hard fail) and OPTIONAL ones (warning),
-plus 16 KB ELF LOAD alignment for REQUIRED libs when readelf is available.
+plus 16 KB ELF LOAD alignment for REQUIRED libs and a dangling-DT_NEEDED
+gate for every shipped lib/arm64-v8a/*.so when readelf is available.
 EOF
 }
 
@@ -51,12 +64,52 @@ REQUIRED=(
 OPTIONAL=(
     "lib/arm64-v8a/libtawcroot.so"
     "lib/arm64-v8a/libpulseaudio_exec.so"
+    "lib/arm64-v8a/libpulse.so"
+    "lib/arm64-v8a/libpulsecore-17.0.so"
+    "lib/arm64-v8a/libpulsecommon-17.0.so"
     "lib/arm64-v8a/libapk.so"
     "lib/arm64-v8a/libdbus-1.so"
     "lib/arm64-v8a/libprotocol-native.so"
-    "lib/arm64-v8a/libtalloc.so.2"
+    "lib/arm64-v8a/libltdl.so"
+    "lib/arm64-v8a/libiconv.so"
+    "lib/arm64-v8a/libsndfile.so"
+    "lib/arm64-v8a/libsoxr.so"
+    "lib/arm64-v8a/libspeexdsp.so"
+    "lib/arm64-v8a/libFLAC.so"
+    "lib/arm64-v8a/libogg.so"
+    "lib/arm64-v8a/libopus.so"
+    "lib/arm64-v8a/libvorbis.so"
+    "lib/arm64-v8a/libvorbisenc.so"
+    "lib/arm64-v8a/libmp3lame.so"
+    "lib/arm64-v8a/libmpg123.so"
+    "lib/arm64-v8a/libandroid-execinfo.so"
     "assets/module-native-protocol-tcp.so"
     "assets/module-aaudio-sink.so"
+)
+
+# Android system (bionic/NDK) libs a shipped ELF may depend on without the
+# APK carrying them.
+BIONIC_LIBS=(
+    "libc.so"
+    "libm.so"
+    "libdl.so"
+    "librt.so"
+    "liblog.so"
+    "libz.so"
+    "libandroid.so"
+    "libEGL.so"
+    "libGLESv1_CM.so"
+    "libGLESv2.so"
+    "libGLESv3.so"
+    "libOpenSLES.so"
+    "libAAudio.so"
+    "libaaudio.so"
+    "libmediandk.so"
+    "libnativewindow.so"
+    "libbinder_ndk.so"
+    "libjnigraphics.so"
+    "libstdc++.so"
+    "libc++_shared.so"
 )
 
 # Print the minimum PT_LOAD p_align of an ELF as a decimal number.
@@ -137,8 +190,37 @@ if command -v readelf >/dev/null 2>&1; then
         fi
     done
     [ "$align_fail" = "0" ] || die "REQUIRED native libs failed the 16 KB alignment gate"
+
+    # ── dangling DT_NEEDED gate ────────────────────────────────────────────
+    # Every lib/arm64-v8a/*.so actually shipped in the APK must resolve each
+    # DT_NEEDED entry either to a bionic system lib or to another lib shipped
+    # in the SAME APK. Guest-side shims under assets/ are excluded (they load
+    # inside the rootfs against the guest's glibc, not the host linker).
+    dangling_fail=0
+    shipped_libs="$TMP/all-libs"
+    mkdir -p "$shipped_libs"
+    unzip -o -q "$APK" "lib/arm64-v8a/*" -d "$shipped_libs" 2>/dev/null || true
+    for f in "$shipped_libs"/lib/arm64-v8a/*.so; do
+        [ -f "$f" ] || continue
+        lib="$(basename "$f")"
+        while read -r needed; do
+            [ -n "$needed" ] || continue
+            ok=0
+            for b in "${BIONIC_LIBS[@]}"; do
+                [ "$needed" = "$b" ] && { ok=1; break; }
+            done
+            [ "$ok" = "1" ] && continue
+            if [ -f "$shipped_libs/lib/arm64-v8a/$needed" ]; then
+                continue
+            fi
+            warn "DANGLING DT_NEEDED: $lib needs \"$needed\" — not in the APK and not a bionic system lib (this engine dies with CANNOT LINK EXECUTABLE on-device)"
+            dangling_fail=1
+        done < <(readelf -d "$f" 2>/dev/null | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')
+    done
+    [ "$dangling_fail" = "0" ] || die "APK ships native libs with dangling DT_NEEDED entries (see above)"
+    log "DT_NEEDED gate ok: every shipped lib/arm64-v8a/*.so resolves its dependencies (in-APK or bionic)"
 else
-    warn "readelf not available — 16 KB alignment NOT verified (install binutils on the runner)"
+    warn "readelf not available — 16 KB alignment and DT_NEEDED resolution NOT verified (install binutils on the runner)"
 fi
 
 log "OK — all REQUIRED native engines present"

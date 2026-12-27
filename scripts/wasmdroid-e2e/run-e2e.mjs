@@ -330,7 +330,10 @@ try {
       }
       pass(`install-${distro}`, `Environment ready in ${Math.round((Date.now() - t0) / 1000)}s`, [await phone.shot(`install-${distro}-ready`)]);
 
-      // In-app terminal: open it and type whoami/id through the page keyboard.
+      // In-app terminal: open it and type whoami/id through the page keyboard,
+      // then VERIFY THE OUTPUT — a session that dies instantly with
+      // "CANNOT LINK EXECUTABLE" (v1.6.0: libproot.so needed libtalloc.so.2,
+      // which AGP never packages) still "passes" a typing-only check.
       if (await phone.tapText('Open terminal')) {
         await sleep(6000); // let the guest shell spawn
         const fb = await phone.page.locator('#fb').boundingBox();
@@ -343,7 +346,18 @@ try {
           await phone.page.keyboard.press('Enter');
           await sleep(3000);
         }
-        pass(`install-${distro}-terminal`, 'terminal opened, whoami/id typed', [await phone.shot(`install-${distro}-terminal`)]);
+        const shot = [await phone.shot(`install-${distro}-terminal`)];
+        const text = await phone.termRead().catch(() => '');
+        const linkerDead = /CANNOT LINK EXECUTABLE/i.test(text) || /Process completed \(code/i.test(text);
+        if (linkerDead) {
+          fail(`install-${distro}-terminal`, `session died on spawn (linker error):\n${text.slice(-500)}`, shot);
+        } else if (text.includes(`uid=`) && text.includes(WIZ_USER)) {
+          pass(`install-${distro}-terminal`, `guest shell alive: whoami=${WIZ_USER}, id reported uid=`, shot);
+        } else if (/New shell|signal/i.test(text)) {
+          fail(`install-${distro}-terminal`, `terminal showed a dead-shell prompt, no guest output:\n${text.slice(-500)}`, shot);
+        } else {
+          fail(`install-${distro}-terminal`, `no guest shell output found (uid=/whoami missing):\n${text.slice(-500)}`, shot);
+        }
       } else {
         warn(`install-${distro}-terminal`, 'Open terminal button not found');
       }

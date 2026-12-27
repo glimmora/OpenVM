@@ -13,8 +13,15 @@ include(ExternalProject)
 #   termux/proot  @ 313522956f1b189a231ae26e06b345c323eb8f44   (REQUIRED engine)
 #     → libproot.so        ptrace rootless runtime (classic engine)
 #     → libprootloader.so  guest ELF loader proot pokes in (app sets PROOT_LOADER)
-#     → libtalloc.so.2     proot's only external dependency (hierarchical alloc)
-#   samba talloc @ 2.4.2/2.5.0 tarball, pinned by sha256 below.
+#     libtalloc is STATICALLY linked into libproot.so (see make-talloc-static.sh)
+#     — AGP only packages lib*.so files from the build output, so a versioned
+#     libtalloc.so.2 staged next to them is silently DROPPED from the APK and
+#     every classic session dies on-device with
+#       CANNOT LINK EXECUTABLE "…/lib/arm64/libproot.so":
+#         library "libtalloc.so.2" is needed by main executable and not found
+#     (verified against the shipped v1.6.0 APK: DT_NEEDED present, lib absent).
+#     scripts/verify-apk-native.sh now enforces that no shipped ELF has a
+#     dangling DT_NEEDED entry, so this class of bug cannot ship again.
 #
 # 16 KB page alignment (Android 15+ on aarch64 kernels): every shared object we
 # produce here is linked with -z max-page-size=16384. The bundled loader
@@ -102,9 +109,17 @@ endif()
 # source dir itself and the build is in-source, so `-I.` covers it) plus the
 # talloc headers dir and the exec-args bound. No quotes anywhere in the value.
 set(OPENVM_PROOT_CPPFLAGS "-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -DARG_MAX=131072 -I. -I${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/include")
-# Full link line: -ltalloc/-noexecstack are what the makefile would have added,
-# plus the prefix we installed talloc into and the 16 KB alignment flags.
-set(OPENVM_PROOT_LDFLAGS "-L${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/lib -ltalloc -Wl,-z,noexecstack ${OPENVM_ALIGN_LDFLAGS}")
+# Full link line: the static talloc archive (built by make-talloc-static.sh
+# from talloc's own waf objects — see the talloc step below) instead of
+# -ltalloc. proot's GNUmakefile links with `LD -o $@ $^ $(LDFLAGS)`, i.e.
+# LDFLAGS comes AFTER the objects, so the archive is scanned once every
+# talloc_* reference is already undefined and its members are pulled.
+# Archive lazy-load semantics also make the duplicate talloc.c.*.o members
+# harmless: the linker pulls the first member that resolves the symbols and
+# never pulls the second (verified locally: talloc-2.5.0 waf objects are all
+# PIC and an archive of talloc.c.{5,6}.o + replace.c.{1,2}.o links and runs).
+set(OPENVM_TALLOC_STATIC ${CMAKE_CURRENT_BINARY_DIR}/talloc/libtalloc_static.a)
+set(OPENVM_PROOT_LDFLAGS "${OPENVM_TALLOC_STATIC} -Wl,-z,noexecstack ${OPENVM_ALIGN_LDFLAGS}")
 
 # ─── talloc (proot dependency, built first) ─────────────────────────────────
 
@@ -144,6 +159,34 @@ Checking getconf large file support flags work: OK
 # jniLibs/arm64-v8a mis-compiled) and wasteful; gate the whole engine build.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
 
+# Helper: archive talloc's waf build objects so proot can link talloc
+# STATICALLY. waf builds talloc only as a shared lib (no --enable-static), but
+# the compiled objects sit in <src>/bin/default after `make` — all PIC, all
+# that is needed. Globs (not fixed names) so waf's object numbering can shift
+# between talloc versions without breaking the build; fails loudly when the
+# expected layout is missing.
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/make-talloc-static.sh
+"#!/usr/bin/env bash
+# make-talloc-static.sh — archive talloc's waf build objects for static
+# linking into libproot.so (AGP never packages a versioned libtalloc.so.2).
+# Called by CMake (talloc ExternalProject INSTALL step):
+#   bash make-talloc-static.sh <llvm-ar> <archive-out> <talloc-source-dir>
+set -euo pipefail
+AR=\"\$1\"; OUT=\"\$2\"; SRC=\"\$3\"
+objects=()
+for pat in \"\$SRC\"/bin/default/talloc.c.*.o \"\$SRC\"/bin/default/lib/replace/replace.c.*.o; do
+    for f in \$pat; do
+        if [ -f \"\$f\" ]; then objects+=(\"\$f\"); fi
+    done
+done
+if [ \"\${#objects[@]}\" -eq 0 ]; then
+    echo \"make-talloc-static: no talloc objects under \$SRC/bin/default — layout changed?\" >&2
+    exit 1
+fi
+\"\$AR\" rcs \"\$OUT\" \"\${objects[@]}\"
+echo \"make-talloc-static: \$(basename \"\$OUT\") <- \${#objects[@]} object(s)\"
+")
+
 ExternalProject_Add(talloc
     URL               ${OPENVM_TALLOC_URL}
     URL_HASH          SHA256=${OPENVM_TALLOC_SHA256}
@@ -166,6 +209,10 @@ ExternalProject_Add(talloc
                           --cross-answers=${CMAKE_CURRENT_BINARY_DIR}/talloc-cross-answers.txt
     BUILD_COMMAND     ${OPENVM_HOST_MAKE}
     INSTALL_COMMAND  ${OPENVM_HOST_MAKE} install
+              COMMAND bash ${CMAKE_CURRENT_BINARY_DIR}/make-talloc-static.sh
+                          ${OPENVM_LLVM_BIN}/llvm-ar
+                          ${OPENVM_TALLOC_STATIC}
+                          <SOURCE_DIR>
 )
 
 # ─── proot + loader ──────────────────────────────────────────────────────────
@@ -213,17 +260,17 @@ ExternalProject_Add(termux_proot
                           HAS_LOADER_32BIT=
                           proot
     # Stage into the CMake library output dir (packaged by AGP as build output).
+    # NOTE: libtalloc.so.2 is deliberately NOT staged — AGP only packages
+    # lib*.so names, so a versioned .so.2 never enters the APK (that exact
+    # gap shipped the broken v1.6.0). proot links talloc statically via
+    # ${OPENVM_TALLOC_STATIC} instead; verify-apk-native.sh asserts libproot.so
+    # carries no dangling DT_NEEDED entry.
     INSTALL_COMMAND   ${CMAKE_COMMAND} -E copy_if_different
                           <SOURCE_DIR>/src/proot
                           ${OPENVM_ENGINE_OUT}/libproot.so
     COMMAND           ${CMAKE_COMMAND} -E copy_if_different
                           <SOURCE_DIR>/src/loader/loader
                           ${OPENVM_ENGINE_OUT}/libprootloader.so
-    # proot DT_NEEDED=libtalloc.so.2 — the app puts nativeLibraryDir on
-    # LD_LIBRARY_PATH, so shipping the real (versioned) soname there resolves.
-    COMMAND           ${CMAKE_COMMAND} -E copy_if_different
-                          ${CMAKE_CURRENT_BINARY_DIR}/talloc-prefix/lib/libtalloc.so.2
-                          ${OPENVM_ENGINE_OUT}/libtalloc.so.2
 )
 
 endif()

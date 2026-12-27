@@ -128,6 +128,31 @@ object DiagnosticsCenter {
             )
         }
 
+        // Classic engine self-test (ProotBinary preflight): can libproot.so
+        // actually exec on this device? A dangling DT_NEEDED (the
+        // libtalloc.so.2 gap shipped in v1.6.0) kills every classic session
+        // with CANNOT LINK EXECUTABLE before any guest output appears.
+        val preflight = ProotBinary.classicPreflightResult
+        out += when (preflight) {
+            null -> CheckResult(
+                "Classic engine self-test",
+                Status.WARN,
+                "Not run yet in this session — it executes with the first session start."
+            )
+            true -> CheckResult(
+                "Classic engine self-test",
+                Status.OK,
+                "libproot.so --version ran successfully — the classic engine links and execs."
+            )
+            else -> CheckResult(
+                "Classic engine self-test",
+                Status.FAIL,
+                "libproot.so failed to exec (CANNOT LINK EXECUTABLE — dangling DT_NEEDED " +
+                    "or ABI mismatch). Sessions fall back to tawcroot when packaged; " +
+                    "otherwise reinstall the app."
+            )
+        }
+
         // Mandatory asset shims (package-manager hardlink/uid shims + xbps helper).
         for (asset in listOf("link_shim.so", "openvm_uid_spoof.so", "openvm_xbps_materialize.py")) {
             out += if (assetExists(context, asset)) {
