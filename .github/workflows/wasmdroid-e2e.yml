@@ -139,6 +139,9 @@ jobs:
           # 1. debug on  → globalThis.__wterm = the terminal instance
           # 2. output announcements on → rendered lines land in .term-announcements
           # 3. accumulate instead of replace → the div keeps the last 50 chunks
+          # 4. never pause: wterm stops announcing after 20 lines / 4000 chars
+          #    ("Output announcements paused because there is too much output")
+          #    — pm install stack traces trip it and every later read goes dark.
           cd "$HOME/wasmdroid/local-data/site/assets"
           python3 - << 'EOF'
           import glob
@@ -148,6 +151,7 @@ jobs:
               js = js.replace('this._debugEnabled=t.debug??!1', 'this._debugEnabled=!0')
               js = js.replace('this._outputAnnouncements.setEnabled(t.announceOutput??!1)', 'this._outputAnnouncements.setEnabled(!0)')
               js = js.replace('t.textContent=e,this.live.replaceChildren(t)}limit()', 't.textContent=e,this.live.appendChild(t),this.live.children.length>50&&this.live.firstChild.remove()}limit()')
+              js = js.replace('Vt=20,Ht=4e3', 'Vt=1e9,Ht=1e9')
               if js != orig:
                   open(f, 'w').write(js)
                   print('patched', f)
