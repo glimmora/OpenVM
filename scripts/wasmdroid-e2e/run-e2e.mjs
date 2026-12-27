@@ -202,6 +202,18 @@ try {
   for (let t = 0; t < 30 && !homeOk; t++) {
     if (await phone.hasText('No environments yet').catch(() => false)) { homeOk = true; break; }
     await dismissPerms();
+    // A permission-dialog tap can fall through to the home CTA beneath it
+    // (the full-width "Create environment" pill sits right where the dialog's
+    // Allow pill was) and open the install wizard — cancel it (the wizard is
+    // a ModalBottomSheet, BACK dismisses it) and keep waiting for home.
+    if (await phone.hasText('Step 1 of 4').catch(() => false)) {
+      await phone.keyevent(4).catch(() => {});
+      await sleep(1600);
+      if (await phone.hasText('Step 1 of 4').catch(() => false)) {
+        await phone.tap(90, 185).catch(() => {}); // wizard's X cancel region
+        await sleep(1400);
+      }
+    }
     await sleep(3000);
   }
   if (!homeOk) {
