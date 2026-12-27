@@ -234,15 +234,56 @@ export class Phone {
     await this.term('wm dismiss-keyguard', { timeout: 30000 }).catch(() => {});
   }
 
-  /** Read the terminal: the patched wterm publishes rendered lines into
-   *  .term-announcements (exact DOM text — no OCR); OCR is the fallback. */
+  /** Read the terminal — PRIMARY SOURCE: a direct snapshot of the wterm core
+   *  (globalThis.__wterm.bridge, exposed by the debug patch). The announcements
+   *  DOM channel is focus-sensitive, pause-prone and loses history on
+   *  invalidation (runs 13-15); the bridge always reflects the live screen +
+   *  scrollback. Mirrors wterm's own snapshot() logic (scrollback index is
+   *  core.getScrollbackCount() - absolute - 1). */
   async termRead() {
+    const snap = await this.page.evaluate(() => {
+      const w = globalThis.__wterm;
+      const c = w && w.bridge;
+      if (!c || typeof c.getCols !== 'function') return '';
+      try {
+        const cols = c.getCols();
+        const rows = c.getRows();
+        const o = (c.getScrollbackCount ? c.getScrollbackCount() : 0) || 0;
+        const disc = (c.getScrollbackDiscardedCount ? c.getScrollbackDiscardedCount() : 0) || 0;
+        const from = Math.max(0, o - 30);
+        const lines = [];
+        for (let t = from; t < o + rows; t++) {
+          let line = '';
+          if (t < o) {
+            const r = o - t - 1;
+            const len = c.getScrollbackLineLen ? c.getScrollbackLineLen(r) : 0;
+            for (let x = 0; x < len; x++) {
+              const cell = c.getScrollbackCell(r, x);
+              if (!cell || cell.width === 0 || cell.spacerHead) continue;
+              line += cell.chars ?? String.fromCodePoint(cell.char || 32);
+            }
+          } else {
+            const row = t - o;
+            for (let x = 0; x < cols; x++) {
+              const cell = c.getCell(row, x);
+              if (!cell || cell.width === 0 || cell.spacerHead) continue;
+              line += cell.chars ?? String.fromCodePoint(cell.char || 32);
+            }
+          }
+          lines.push(line.replace(/\s+$/, ''));
+        }
+        return `\n${lines.join('\n')}\n`;
+      } catch (e) { return ''; }
+    }).catch(() => '');
+    if (snap.trim()) return snap;
+    // Fallback 1: the patched announcements DOM.
     const dom = await this.page.evaluate(() => {
       const live = document.querySelector('.term-announcements');
       if (!live || !live.children.length) return '';
       return Array.from(live.children).map((c) => c.textContent).join('\n');
     }).catch(() => '');
     if (dom.trim()) return dom;
+    // Fallback 2: OCR of the console region.
     return this.termReadOcr();
   }
 
