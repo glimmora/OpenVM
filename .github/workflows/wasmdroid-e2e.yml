@@ -152,6 +152,10 @@ jobs:
               js = js.replace('this._outputAnnouncements.setEnabled(t.announceOutput??!1)', 'this._outputAnnouncements.setEnabled(!0)')
               js = js.replace('t.textContent=e,this.live.replaceChildren(t)}limit()', 't.textContent=e,this.live.appendChild(t),this.live.children.length>50&&this.live.firstChild.remove()}limit()')
               js = js.replace('Vt=20,Ht=4e3', 'Vt=1e9,Ht=1e9')
+              # limit() also fires when (scrollback+rows)*cols exceeds zt
+              # (32768 chars ~ 700 lines at 45 cols) — cumulative output
+              # would kill announcements mid-run even without a flood.
+              js = js.replace('zt=32768,Bt=65536', 'zt=1e9,Bt=1e9')
               if js != orig:
                   open(f, 'w').write(js)
                   print('patched', f)

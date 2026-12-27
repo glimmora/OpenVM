@@ -132,7 +132,11 @@ try {
   if (pushed.ok && wantSha) {
     for (let i = 0; i < 3; i++) {
       const got = await phone.term(`sha256sum /sdcard/Download/openvm.apk 2>/dev/null | awk '{print $1}'`, { timeout: 120000, tries: 1 }).catch(() => '');
-      const gotClean = got.replace(/\s/g, '').toLowerCase();
+      // Match the FIRST 64-char hex run only — term output carries leading
+      // '<' artifacts AND the echo marker word (BERRY/PEACH contain hex
+      // letters), both of which broke the naive whitespace strip.
+      const shaMatch = got.match(/[a-f0-9]{64}/i);
+      const gotClean = shaMatch ? shaMatch[0].toLowerCase() : '';
       if (gotClean === wantSha.toLowerCase()) { phone.step('apk-install', 'pass', `pushed APK sha256 verified (${wantSha.slice(0, 12)}…)`); break; }
       phone.step('apk-install', 'running', `pushed APK sha mismatch (want ${wantSha.slice(0, 12)}…, got ${gotClean.slice(0, 200)}) — re-push ${i + 1}`);
       try { await phone.page.setInputFiles('#filesinput', APK); } catch { /* ignore */ }
