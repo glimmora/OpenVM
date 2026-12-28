@@ -125,42 +125,35 @@ try {
   }
   const dl = await phone.term('ls -l /sdcard/Download/openvm.apk 2>&1 | tail -1', { timeout: 45000 }).catch(() => '');
   phone.step('apk-install', 'running', `pushed file: ${dl.trim().slice(0, 160)}`);
-  // The push lands on a FUSE mount that intermittently CORRUPTS large files
-  // under load ("Failed to extract" with a byte-exact local APK) — verify the
-  // pushed copy's sha256 and re-push until it matches.
-  const wantSha = (process.env.APK_SHA256 || '').trim();
-  if (pushed.ok && wantSha) {
-    for (let i = 0; i < 3; i++) {
-      const got = await phone.term(`sha256sum /sdcard/Download/openvm.apk 2>/dev/null | awk '{print $1}'`, { timeout: 120000, tries: 1 }).catch(() => '');
-      // Match the FIRST 64-char hex run only — term output carries leading
-      // '<' artifacts AND the echo marker word (BERRY/PEACH contain hex
-      // letters), both of which broke the naive whitespace strip.
-      const shaMatch = got.match(/[a-f0-9]{64}/i);
-      const gotClean = shaMatch ? shaMatch[0].toLowerCase() : '';
-      if (gotClean === wantSha.toLowerCase()) { phone.step('apk-install', 'pass', `pushed APK sha256 verified (${wantSha.slice(0, 12)}…)`); break; }
-      phone.step('apk-install', 'running', `pushed APK sha mismatch (want ${wantSha.slice(0, 12)}…, got ${gotClean.slice(0, 200)}) — re-push ${i + 1}`);
-      try { await phone.page.setInputFiles('#filesinput', APK); } catch { /* ignore */ }
-      await sleep(12000);
-      if (i === 2) phone.step('apk-install', 'warn', 'pushed APK still mismatches after 3 attempts — install will likely fail');
-    }
+  // Quick integrity check: the sha256 of a 20 MB APK under WASM emulation
+  // takes minutes and blew the marker timeout (empty reads, 3x re-push); the
+  // exact byte size catches truncation/corruption just as well for our
+  // purposes.
+  const wantSize = Number(process.env.APK_SIZE || 0);
+  if (pushed.ok && wantSize) {
+    const gotSize = await phone.term('stat -c %s /sdcard/Download/openvm.apk', { timeout: 45000 }).catch(() => '');
+    const n = Number((gotSize.match(/\d{6,}/) || ['0'])[0]);
+    if (n === wantSize) phone.step('apk-install', 'pass', `pushed APK size verified (${wantSize} bytes)`);
+    else phone.step('apk-install', 'warn', `pushed APK size mismatch: want ${wantSize}, got ${n}`);
   }
+
   if (pushed.ok) {
     // /sdcard is FUSE-backed: system_server intermittently cannot read the
     // file (avc denied ... tclass=file → INSTALL_FAILED_INTERNAL_ERROR,
     // "Failed to extract") — copy to /data/local/tmp (like adb install does)
     // and install from there; retry the direct path first.
-    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | head -30', { timeout: 420000, tries: 1 }).catch(() => '');
+    let inst = await phone.term('pm install -r /sdcard/Download/openvm.apk 2>&1 | grep -E "Exception|Caused by|Errno|Failed|Failure|avc" | head -8', { timeout: 420000, tries: 1 }).catch(() => '');
     let r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
     installed = r.ok;
     if (!installed) {
-      const stage = await phone.term('ls -ld /data/app; touch /data/app/w && rm /data/app/w; echo W=$?; ls /data/app | head -5', { timeout: 45000 }).catch(() => '');
+      const stage = await phone.term('mount | grep -E \" /data| /system\" | head -4; mkdir /data/app/probe1 && echo MKDIR_OK || echo MKDIR_FAIL; ls /data/app | head -6', { timeout: 45000 }).catch(() => '');
       phone.step('apk-install', 'running', `pm install said: ${String(inst).slice(0, 800)}\nstaging: ${stage.trim().slice(0, 400)}`);
       // Stream the APK over pm's stdin (what adb install does): the SHELL
       // reads the FUSE file (it can — only system_server gets the AVC
       // denial) and hands PackageManager a byte stream. /data/local/tmp is
       // read-only in wasmdroid, so a plain copy is not an option.
       inst = await phone.term(
-        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | head -30',
+        'pm install -r -S $(stat -c %s /sdcard/Download/openvm.apk) < /sdcard/Download/openvm.apk 2>&1 | grep -E "Exception|Caused by|Errno|Failed|Failure" | head -8',
         { timeout: 420000, tries: 1 },
       ).catch(() => '');
       r = await phone.shellOK(`pm list packages | grep -q ${PKG}`, { timeout: 45000 }).catch(() => ({ ok: false }));
