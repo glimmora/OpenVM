@@ -85,6 +85,8 @@ export class Phone {
     this.termSeq = 0;
     /** Device path of the pushed oq.sh helper (null until pushed). */
     this.oq = null;
+    /** Cached #fb canvas rect + intrinsic size (page->phone mapping). */
+    this._fbBox = null;
     this.report = { steps: [], startedAt: new Date().toISOString() };
   }
 
@@ -438,9 +440,29 @@ export class Phone {
   }
 
   /** OCR of the phone-canvas (left) region — independent of uiautomator. */
+  /** The phone framebuffer canvas (#fb): page rect + intrinsic (phone)
+   *  resolution — OCR coordinates transform from page to phone pixels. */
+  async phoneCanvasBox() {
+    if (this._fbBox) return this._fbBox;
+    const box = await this.page.locator('#fb').boundingBox();
+    if (!box) throw new Error('#fb canvas not found');
+    const [cw, ch] = await this.page.evaluate(() => {
+      const c = document.querySelector('#fb');
+      return [c ? c.width : 0, c ? c.height : 0];
+    });
+    if (!cw || !ch) throw new Error('#fb canvas has no intrinsic size');
+    this._fbBox = { box, cw, ch };
+    return this._fbBox;
+  }
+
   async phoneOcr() {
+    let clip = { x: 0, y: 0, width: 1015, height: 1080 };
+    try {
+      const { box } = await this.phoneCanvasBox();
+      clip = { x: Math.max(0, box.x - 6), y: Math.max(0, box.y - 6), width: box.width + 12, height: box.height + 12 };
+    } catch { /* fall back to the left region */ }
     const file = path.join(this.out, '_phone.png');
-    await this.page.screenshot({ path: file, clip: { x: 0, y: 0, width: 1015, height: 1080 }, timeout: 15000 });
+    await this.page.screenshot({ path: file, clip, timeout: 15000 });
     const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '3'], { timeout: 60000 });
     return stdout;
   }
@@ -449,18 +471,29 @@ export class Phone {
    *  word of the label (buttons render their full text; tapping a word hits
    *  the button). Last match wins, mirroring the uiautomator path. */
   async findBoundsOcr(what) {
+    const { box, cw, ch } = await this.phoneCanvasBox();
     const file = path.join(this.out, '_phone.png');
-    await this.page.screenshot({ path: file, clip: { x: 0, y: 0, width: 1015, height: 1080 }, timeout: 15000 });
+    const clip = { x: Math.max(0, box.x - 6), y: Math.max(0, box.y - 6), width: box.width + 12, height: box.height + 12 };
+    await this.page.screenshot({ path: file, clip, timeout: 15000 });
     const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '3', 'tsv'], { timeout: 60000 });
     const words = new Set(String(what).toLowerCase().split(/\s+/).filter((w) => w.length > 2));
+    // TSV coords are clip-relative page pixels; map them to PHONE pixels
+    // (what `input tap` expects) through the #fb canvas rect.
+    const sx = cw / box.width;
+    const sy = ch / box.height;
     const hits = [];
     for (const line of stdout.split('\n').slice(1)) {
       const c = line.split('\t');
       if (c.length < 12) continue;
       const text = c[11].trim();
       if (!text || !words.has(text.toLowerCase())) continue;
-      const x1 = +c[6], y1 = +c[7], x2 = x1 + +c[8], y2 = y1 + +c[9];
-      if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= 1015 && y2 <= 1080) hits.push([x1, y1, x2, y2]);
+      const px1 = +c[6] + clip.x - box.x;
+      const py1 = +c[7] + clip.y - box.y;
+      const x1 = Math.round(px1 * sx);
+      const y1 = Math.round(py1 * sy);
+      const x2 = Math.round((px1 + +c[8]) * sx);
+      const y2 = Math.round((py1 + +c[9]) * sy);
+      if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) hits.push([x1, y1, x2, y2]);
     }
     return hits.length ? hits[hits.length - 1] : null;
   }
@@ -488,17 +521,15 @@ export class Phone {
       const mode = contains ? 'bc' : 'bt';
       out = await this.term(`sh ${this.oq} ${mode} '${shellEsc(what)}'`, { timeout: 90000 }).catch(() => '');
       logLine(this.out, 'bounds.log', `[${mode}] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
-      if (!out.trim()) {
-        // Dump engine dead (DUMPFAIL / read-only scratch) — OCR the phone
-        // canvas and tap by word bounding boxes instead.
+      const dumpDead = !out.trim() || /DUMPFAIL/.test(out);
+      if (dumpDead) {
+        // Dump engine dead (DUMPFAIL diagnostics make out NON-empty) — OCR
+        // the phone canvas and tap by word bounding boxes instead.
         const ocrBox = await this.findBoundsOcr(what).catch(() => null);
         if (ocrBox) {
           logLine(this.out, 'bounds.log', `[ocr] ${what}: ${JSON.stringify(ocrBox)}`);
           return ocrBox;
         }
-        const diag = await this.term(`sh ${this.oq} S`, { timeout: 90000 }).catch(() => '');
-        logLine(this.out, 'bounds.log', `[diag-S] ${what}: ${diag.slice(0, 500)}`);
-        return null;
       }
     } else {
       needle = contains
@@ -527,7 +558,16 @@ export class Phone {
       const [x1, y1, x2, y2] = [+m[1], +m[2], +m[3], +m[4]];
       if (x2 > x1 + 10 && y2 > y1 + 10 && x1 >= 0 && y1 >= 0 && x2 <= 1080 && y2 <= 1920) valid.push([x1, y1, x2, y2]);
     }
-    if (!valid.length) return null;
+    if (!valid.length) {
+      // No parseable coords (dump garbage / text not in the tree) — last
+      // chance: OCR word boxes over the phone canvas.
+      const ocrBox = await this.findBoundsOcr(what).catch(() => null);
+      if (ocrBox) {
+        logLine(this.out, 'bounds.log', `[ocr-late] ${what}: ${JSON.stringify(ocrBox)}`);
+        return ocrBox;
+      }
+      return null;
+    }
     return valid[valid.length - 1];
   }
 
