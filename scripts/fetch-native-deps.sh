@@ -10,21 +10,21 @@
 #     <out>/jniLibs/arm64-v8a/libtoybox.so   host-side busybox-style toolbox
 #   OPTIONAL (missing => warning only; with --allow-missing a fetch error is
 #   skipped gracefully, without it an optional fetch error is fatal):
-#     <out>/jniLibs/arm64-v8a/libpulseaudio_exec.so   Termux pulseaudio 17 daemon
-#     <out>/jniLibs/arm64-v8a/libpulse.so             PA client lib (daemon dep)
-#     <out>/jniLibs/arm64-v8a/libpulsecore-17.0.so    PA core (daemon dep)
-#     <out>/jniLibs/arm64-v8a/libprotocol-native.so    PulseAudio native protocol lib
-#     <out>/jniLibs/arm64-v8a/libpulsecommon-*.so      PulseAudio common helpers
-#     <out>/jniLibs/arm64-v8a/libdbus-1.so             D-Bus client lib (PA dep)
-#     <out>/jniLibs/arm64-v8a/{libltdl,libiconv,libsndfile,libsoxr,libspeexdsp,
+#     <out>/assets/pulse/libpulseaudio_exec.so        Termux pulseaudio 17 daemon (runtime-extracted)
+#     <out>/assets/pulse/libpulse.so                  PA client lib (daemon dep)
+#     <out>/assets/pulse/libpulsecore-17.0.so          PA core (daemon dep)
+#     <out>/assets/pulse/libprotocol-native.so         PA native protocol lib
+#     <out>/assets/pulse/libpulsecommon-*.so           PA common helpers
+#     <out>/assets/pulse/libdbus-1.so                  D-Bus client lib (PA dep)
+#     <out>/assets/pulse/{libltdl,libiconv,libsndfile,libsoxr,libspeexdsp,
 #         libFLAC,libogg,libopus,libvorbis,libvorbisenc,libmp3lame,libmpg123,
 #         libandroid-execinfo}.so                      full DT_NEEDED closure of the
 #                                                       host PA daemon (readelf-
 #                                                       verified; without it the
 #                                                       daemon dies with CANNOT
 #                                                       LINK EXECUTABLE on-device)
-#     <out>/assets/module-native-protocol-tcp.so      PA TCP module (guest audio)
-#     <out>/assets/module-aaudio-sink.so              PA Android sink module
+#     <out>/assets/pulse/module-native-protocol-tcp.so PA TCP module (guest audio)
+#     <out>/assets/pulse/module-aaudio-sink.so         PA Android sink module
 #
 # Everything below is PINNED (version + sha256) — no "latest release" lookups
 # at run time; bump pins deliberately. Verified against upstream on 2026-12-09.
@@ -109,7 +109,7 @@ done
 
 JNILIBS="$OUT/jniLibs/arm64-v8a"
 ASSETS="$OUT/assets"
-mkdir -p "$JNILIBS" "$ASSETS"
+mkdir -p "$JNILIBS" "$ASSETS/pulse"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Optional fetch failure policy: skip (or die in strict mode).
@@ -247,9 +247,9 @@ stage_deb_libs() {
     local IFS=','
     for f in $libs; do
         if [ -f "$prefix/lib/$f" ]; then
-            cp -f "$prefix/lib/$f" "$JNILIBS/$f"
-            report_align "$JNILIBS/$f"
-            log "  + jniLibs/arm64-v8a/$f"
+            cp -f "$prefix/lib/$f" "$ASSETS/pulse/$f"
+            report_align "$ASSETS/pulse/$f"
+            log "  + assets/pulse/$f"
             staged=$((staged + 1))
         else
             warn "  $f not found in $label deb"
@@ -275,11 +275,16 @@ fetch_pulseaudio() {
     local f
 
     # Explicit mapping (must match HostPulseAudioServer.kt expectations).
+    # The whole pulse stack ships under assets/pulse/ and is extracted at
+    # RUNTIME by HostPulseAudioServer: a 5.6 MB lib/arm64-v8a set made
+    # installd's install-time native-lib extraction time out on slow devices
+    # (INSTALL_FAILED_INTERNAL_ERROR: Failed to extract native libraries,
+    # res=-110) — the exec-able engines alone extract in a fraction of it.
     f="$prefix/bin/pulseaudio"
     if [ -f "$f" ]; then
-        cp -f "$f" "$JNILIBS/libpulseaudio_exec.so" && chmod 755 "$JNILIBS/libpulseaudio_exec.so"
-        report_align "$JNILIBS/libpulseaudio_exec.so"
-        log "  + jniLibs/arm64-v8a/libpulseaudio_exec.so"
+        cp -f "$f" "$ASSETS/pulse/libpulseaudio_exec.so" && chmod 755 "$ASSETS/pulse/libpulseaudio_exec.so"
+        report_align "$ASSETS/pulse/libpulseaudio_exec.so"
+        log "  + assets/pulse/libpulseaudio_exec.so"
     else
         warn "  pulseaudio daemon binary not found in deb (mapping uncertain)"
     fi
@@ -288,36 +293,36 @@ fetch_pulseaudio() {
     # CANNOT LINK EXECUTABLE on-device and audio silently never started.
     for f in libpulse.so libpulsecore-17.0.so; do
         if [ -f "$prefix/lib/$f" ]; then
-            cp -f "$prefix/lib/$f" "$JNILIBS/$f"
-            report_align "$JNILIBS/$f"
-            log "  + jniLibs/arm64-v8a/$f"
+            cp -f "$prefix/lib/$f" "$ASSETS/pulse/$f"
+            report_align "$ASSETS/pulse/$f"
+            log "  + assets/pulse/$f"
         else
             warn "  $f not found in deb"
         fi
     done
     f="$prefix/lib/libprotocol-native.so"
     if [ -f "$f" ]; then
-        cp -f "$f" "$JNILIBS/libprotocol-native.so"
-        log "  + jniLibs/arm64-v8a/libprotocol-native.so"
+        cp -f "$f" "$ASSETS/pulse/libprotocol-native.so"
+        log "  + assets/pulse/libprotocol-native.so"
     else
         warn "  libprotocol-native.so not found in deb"
     fi
     for f in "$prefix"/lib/libpulsecommon-*.so; do
         [ -f "$f" ] || continue
-        cp -f "$f" "$JNILIBS/"
-        log "  + jniLibs/arm64-v8a/$(basename "$f")"
+        cp -f "$f" "$ASSETS/pulse/"
+        log "  + assets/pulse/$(basename "$f")"
     done
     f="$prefix/lib/pulseaudio/modules/module-native-protocol-tcp.so"
     if [ -f "$f" ]; then
-        cp -f "$f" "$ASSETS/module-native-protocol-tcp.so"
-        log "  + assets/module-native-protocol-tcp.so"
+        cp -f "$f" "$ASSETS/pulse/module-native-protocol-tcp.so"
+        log "  + assets/pulse/module-native-protocol-tcp.so"
     else
         warn "  module-native-protocol-tcp.so not found in deb"
     fi
     f="$prefix/lib/pulseaudio/modules/module-aaudio-sink.so"
     if [ -f "$f" ]; then
-        cp -f "$f" "$ASSETS/module-aaudio-sink.so"
-        log "  + assets/module-aaudio-sink.so"
+        cp -f "$f" "$ASSETS/pulse/module-aaudio-sink.so"
+        log "  + assets/pulse/module-aaudio-sink.so"
     else
         warn "  module-aaudio-sink.so not found in deb"
     fi
@@ -351,9 +356,9 @@ fetch_dbus() {
     fi
     local f="$ext/data/data/com.termux/files/usr/lib/libdbus-1.so"
     if [ -f "$f" ]; then
-        cp -f "$f" "$JNILIBS/libdbus-1.so"
-        report_align "$JNILIBS/libdbus-1.so"
-        log "  + jniLibs/arm64-v8a/libdbus-1.so"
+        cp -f "$f" "$ASSETS/pulse/libdbus-1.so"
+        report_align "$ASSETS/pulse/libdbus-1.so"
+        log "  + assets/pulse/libdbus-1.so"
     else
         warn "  libdbus-1.so not found in deb (mapping uncertain)"
     fi

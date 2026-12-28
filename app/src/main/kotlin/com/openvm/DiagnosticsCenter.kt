@@ -171,19 +171,20 @@ object DiagnosticsCenter {
             }
         }
 
-        // Optional audio (host PulseAudio daemon) + GPU (libhybris) packs.
-        val pulse = File(nativeDir, "libpulseaudio_exec.so")
-        out += if (pulse.isFile) {
+        // Optional audio (host PulseAudio daemon, shipped under assets/pulse/
+        // and runtime-extracted — see HostPulseAudioServer) + GPU (libhybris).
+        val pulseBundled = assetExists(context, "pulse/libpulseaudio_exec.so")
+        out += if (pulseBundled) {
             CheckResult(
                 "Audio: host PulseAudio",
                 Status.OK,
-                "libpulseaudio_exec.so bundled — desktop audio bridge available."
+                "PulseAudio stack bundled in assets/pulse/ — desktop audio bridge available."
             )
         } else {
             CheckResult(
                 "Audio: host PulseAudio",
                 Status.WARN,
-                "libpulseaudio_exec.so not packaged — desktop audio will be unavailable."
+                "PulseAudio stack not packaged — desktop audio will be unavailable."
             )
         }
 

@@ -13,9 +13,17 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Host-side PulseAudio for proot guests (same model as Wayland [pulse_server.rs]).
  *
- * - Daemon: `nativeLibraryDir/libpulseaudio_exec.so` (Termux pulseaudio 17)
+ * - Daemon: runtime-extracted from `assets/pulse/` into `filesDir/pulse/lib`
+ *   (Termux pulseaudio 17 + its full DT_NEEDED closure)
  * - Guest: `PULSE_SERVER=tcp:127.0.0.1:14713` (native protocol, auth-anonymous)
  * - Output: `module-aaudio-sink` → Android audio
+ *
+ * The whole stack ships as ASSETS instead of lib/arm64-v8a: a 5.6 MB native
+ * lib set made installd's install-time extraction time out on slow devices
+ * (`INSTALL_FAILED_INTERNAL_ERROR: Failed to extract native libraries,
+ * res=-110`) — the exec-able engines in lib/ alone extract in a fraction of
+ * the time. HostPulseAudioServer extracts the stack once (cached by size)
+ * before the first daemon start.
  *
  * Used for **X11** so audio does not depend on a fragile guest null-sink +
  * simple-protocol-tcp → AudioTrack bridge.
@@ -24,11 +32,35 @@ object HostPulseAudioServer {
     private const val TAG = "HostPulseAudio"
     const val TCP_PORT = 14713
     private const val TCP_HOST = "127.0.0.1"
+    private const val PULSE_ASSET_DIR = "pulse"
 
     private val daemonLib = "libpulseaudio_exec.so"
     private val protocolModule = "module-native-protocol-tcp.so"
     private val aaudioModule = "module-aaudio-sink.so"
     private val protocolHelper = "libprotocol-native.so"
+
+    /** The full runtime stack staged from assets/pulse/ (daemon + closure). */
+    private val pulseRuntimeLibs = listOf(
+        daemonLib,
+        protocolHelper,
+        "libpulse.so",
+        "libpulsecommon-17.0.so",
+        "libpulsecore-17.0.so",
+        "libdbus-1.so",
+        "libltdl.so",
+        "libiconv.so",
+        "libsndfile.so",
+        "libsoxr.so",
+        "libspeexdsp.so",
+        "libFLAC.so",
+        "libogg.so",
+        "libopus.so",
+        "libvorbis.so",
+        "libvorbisenc.so",
+        "libmp3lame.so",
+        "libmpg123.so",
+        "libandroid-execinfo.so"
+    )
 
     private val processRef = AtomicReference<Process?>(null)
     private val ready = AtomicBoolean(false)
@@ -106,24 +138,8 @@ object HostPulseAudioServer {
         } catch (_: InterruptedException) {
         }
 
-        val libDir = File(context.applicationInfo.nativeLibraryDir)
         val dataDir = context.filesDir
-        val binary = File(libDir, daemonLib)
-        if (!binary.isFile) {
-            val msg = "Host PA: missing $daemonLib in ${libDir.absolutePath}"
-            Log.e(TAG, msg)
-            lastError.set(msg)
-            onLog("! $msg")
-            return false
-        }
-        val helper = File(libDir, protocolHelper)
-        if (!helper.isFile) {
-            val msg = "Host PA: missing $protocolHelper"
-            Log.e(TAG, msg)
-            lastError.set(msg)
-            onLog("! $msg")
-            return false
-        }
+        val pulseLibDir = File(dataDir, "pulse/lib")
 
         val configDir = File(dataDir, "pulse/config")
         val runtimeDir = File(dataDir, "pulse/runtime")
@@ -143,11 +159,33 @@ object HostPulseAudioServer {
         runtimeDir.mkdirs()
 
         try {
-            extractAsset(context, protocolModule, File(modulesDir, protocolModule))
-            extractAsset(context, aaudioModule, File(modulesDir, aaudioModule))
+            // Stage the whole runtime stack (daemon + dependency closure) from
+            // assets/pulse/. Cached by size — re-extraction only fills gaps.
+            for (name in pulseRuntimeLibs) {
+                extractAsset(context, "$PULSE_ASSET_DIR/$name", File(pulseLibDir, name))
+            }
+            extractAsset(context, "$PULSE_ASSET_DIR/$protocolModule", File(modulesDir, protocolModule))
+            extractAsset(context, "$PULSE_ASSET_DIR/$aaudioModule", File(modulesDir, aaudioModule))
         } catch (e: Exception) {
-            val msg = "Host PA: module extract failed: ${e.message}"
+            val msg = "Host PA: asset extract failed: ${e.message}"
             Log.e(TAG, msg, e)
+            lastError.set(msg)
+            onLog("! $msg")
+            return false
+        }
+
+        val binary = File(pulseLibDir, daemonLib)
+        val helper = File(pulseLibDir, protocolHelper)
+        if (!binary.isFile) {
+            val msg = "Host PA: missing $daemonLib after staging"
+            Log.e(TAG, msg)
+            lastError.set(msg)
+            onLog("! $msg")
+            return false
+        }
+        if (!helper.isFile) {
+            val msg = "Host PA: missing $protocolHelper after staging"
+            Log.e(TAG, msg)
             lastError.set(msg)
             onLog("! $msg")
             return false
@@ -183,7 +221,7 @@ object HostPulseAudioServer {
             """.trimIndent() + "\n"
         )
 
-        val ldPath = "${libDir.absolutePath}:${modulesDir.absolutePath}"
+        val ldPath = "${pulseLibDir.absolutePath}:${modulesDir.absolutePath}"
         val pb = ProcessBuilder(
             binary.absolutePath,
             "-n",
