@@ -59,19 +59,19 @@ COORDS='\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]'
 BND='bounds="'
 case "$1" in
   t) DUMP || { echo YYNOYY; exit 0; }
-     grep -q 'text="'"$2"'"' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
+     grep -q 'text="'"$2"'"' "$U" 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
   s) DUMP || { echo YYNOYY; exit 0; }
-     grep -q "$2" /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
+     grep -q "$2" "$U" 2>/dev/null && echo YYYESYY || echo YYNOYY ;;
   bt|bc)
      DUMP || exit 0
      if [ "$1" = bt ]; then N='text="'"$2"'"'; else N='text=.[^"]*'"$2"'[^"]*.'; fi
-     o=$(grep -oE "$N"'[^>]*'"$BND""$COORDS"'"' /sdcard/u 2>/dev/null)
-     [ -n "$o" ] || o=$(sed 's#><#>\\n<#g' /sdcard/u | grep "$N" | grep -o "$BND""$COORDS"'"' | tail -4)
+     o=$(grep -oE "$N"'[^>]*'"$BND""$COORDS"'"' "$U" 2>/dev/null)
+     [ -n "$o" ] || o=$(sed 's#><#>\\n<#g' "$U" | grep "$N" | grep -o "$BND""$COORDS"'"' | tail -4)
      printf '%s\\n' "$o" | grep -o "$COORDS" | tail -4 ;;
   S) DUMP || exit 0
-     sed 's#><#>\\n<#g' /sdcard/u | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~' ;;
+     sed 's#><#>\\n<#g' "$U" | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~' ;;
   E) DUMP || exit 0
-     sed 's#><#>\\n<#g' /sdcard/u | grep EditText | grep -o "$BND""$COORDS"'"' | head -6 ;;
+     sed 's#><#>\\n<#g' "$U" | grep EditText | grep -o "$BND""$COORDS"'"' | head -6 ;;
 esac
 `;
 // Word markers OCR far better than digit strings (tesseract knows words).
@@ -445,6 +445,26 @@ export class Phone {
     return stdout;
   }
 
+  /** OCR bounds: tesseract TSV word boxes over the phone canvas. Matches any
+   *  word of the label (buttons render their full text; tapping a word hits
+   *  the button). Last match wins, mirroring the uiautomator path. */
+  async findBoundsOcr(what) {
+    const file = path.join(this.out, '_phone.png');
+    await this.page.screenshot({ path: file, clip: { x: 0, y: 0, width: 1015, height: 1080 }, timeout: 15000 });
+    const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '3', 'tsv'], { timeout: 60000 });
+    const words = new Set(String(what).toLowerCase().split(/\s+/).filter((w) => w.length > 2));
+    const hits = [];
+    for (const line of stdout.split('\n').slice(1)) {
+      const c = line.split('\t');
+      if (c.length < 12) continue;
+      const text = c[11].trim();
+      if (!text || !words.has(text.toLowerCase())) continue;
+      const x1 = +c[6], y1 = +c[7], x2 = x1 + +c[8], y2 = y1 + +c[9];
+      if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= 1015 && y2 <= 1080) hits.push([x1, y1, x2, y2]);
+    }
+    return hits.length ? hits[hits.length - 1] : null;
+  }
+
   /** OCR fallback for hasText when the dump engine is broken. */
   async hasTextOcr(what) {
     try {
@@ -469,6 +489,13 @@ export class Phone {
       out = await this.term(`sh ${this.oq} ${mode} '${shellEsc(what)}'`, { timeout: 90000 }).catch(() => '');
       logLine(this.out, 'bounds.log', `[${mode}] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
       if (!out.trim()) {
+        // Dump engine dead (DUMPFAIL / read-only scratch) — OCR the phone
+        // canvas and tap by word bounding boxes instead.
+        const ocrBox = await this.findBoundsOcr(what).catch(() => null);
+        if (ocrBox) {
+          logLine(this.out, 'bounds.log', `[ocr] ${what}: ${JSON.stringify(ocrBox)}`);
+          return ocrBox;
+        }
         const diag = await this.term(`sh ${this.oq} S`, { timeout: 90000 }).catch(() => '');
         logLine(this.out, 'bounds.log', `[diag-S] ${what}: ${diag.slice(0, 500)}`);
         return null;
