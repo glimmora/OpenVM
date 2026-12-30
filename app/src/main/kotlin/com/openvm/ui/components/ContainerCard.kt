@@ -7,7 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -73,6 +73,25 @@ internal fun formatStorageUsedCompact(sizeMB: Int): String {
     val formatted = String.format(java.util.Locale.US, "%.1f", sizeGB)
     val trimmed = if (formatted.endsWith(".0")) formatted.dropLast(2) else formatted
     return "${trimmed}GB"
+}
+
+/** Distro brand accent used for the console-row edge strip. */
+internal fun distroAccentFor(distro: String, fallback: Color): Color = when (distro) {
+    "alpine" -> DistroAlpine
+    "archlinux" -> DistroArch
+    "debian" -> DistroDebian
+    "ubuntu" -> DistroUbuntu
+    "kali" -> DistroKali
+    "fedora" -> DistroFedora
+    "opensuse", "opensuse-tumbleweed" -> DistroOpenSuse
+    "void" -> DistroVoid
+    "artix" -> DistroArtix
+    "manjaro" -> DistroManjaro
+    "rocky" -> DistroRocky
+    "alma" -> DistroAlma
+    "parrot" -> DistroParrot
+    "gentoo" -> DistroGentoo
+    else -> fallback
 }
 
 @Composable
@@ -148,6 +167,7 @@ fun ContainerCard(
     } else {
         null
     }
+    val distroAccent = distroAccentFor(container.distro, mutedAccent)
 
     val logsFromCard = FeatureGates.installLogsVisible()
     Card(
@@ -160,7 +180,7 @@ fun ContainerCard(
             }
         },
         enabled = true,
-        shape = RoundedCornerShape(24.dp),
+        shape = CutCornerShape(18.dp),
         border = activeBorder,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -180,402 +200,426 @@ fun ContainerCard(
                 }
             }
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            // Header: distro icon + name; stop at top-right when session is live.
-            Row(
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            // Console-row edge strip: distro brand accent down the left side.
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (isInstalling || (container.isInstalled && stats != null)) 12.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(distroAccent.copy(alpha = 0.85f))
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(16.dp)
             ) {
-                val iconBg = if (isDarkTheme) IconBgDark else DividerLight
-                Box(
+                // Header: distro icon + name; stop at top-right when session is live.
+                Row(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(bottom = if (isInstalling || (container.isInstalled && stats != null)) 12.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = distroIconRes),
-                        contentDescription = null,
-                        // Slightly larger than before so marks (esp. Kali dragon) read clearly.
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = container.name,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = DisplayFamily,
-                        letterSpacing = 0.2.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    // Username · distro · DE under the title (e.g. openvm · Debian · XFCE4).
-                    val subtitle = when {
-                        isInstalling -> "Installing…"
-                        !container.isInstalled -> "Not installed"
-                        else -> {
-                            val deText = if (container.de.lowercase() == "none" || container.de.isEmpty()) {
-                                "PRoot"
-                            } else {
-                                container.de.uppercase()
-                            }
-                            val distroText = when (container.distro.lowercase()) {
-                                "alpine" -> "Alpine"
-                                "archlinux" -> "Arch"
-                                "debian" -> "Debian"
-                                "ubuntu" -> "Ubuntu"
-                                "kali" -> "Kali"
-                                else -> container.distro.replaceFirstChar {
-                                    if (it.isLowerCase()) it.titlecase() else it.toString()
-                                }
-                            }
-                            "${container.username}  •  $distroText  •  $deText"
-                        }
-                    }
-                    Text(
-                        text = subtitle,
-                        color = secondaryTextColor,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Default,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                // Stop — top right of the card while desktop/terminal is live.
-                if (sessionLive) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    val iconBg = if (isDarkTheme) IconBgDark else DividerLight
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(RedAlpha15)
-                            .border(1.dp, Red.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                            .semantics { contentDescription = "Stop session" }
-                            .clickable {
-                                view.performClickHaptic()
-                                onTerminate()
-                            },
+                            .size(52.dp)
+                            .clip(CutCornerShape(12.dp))
+                            .background(iconBg)
+                            .border(1.dp, distroAccent.copy(alpha = 0.35f), CutCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Stop,
+                        Image(
+                            painter = painterResource(id = distroIconRes),
                             contentDescription = null,
-                            tint = Red,
-                            modifier = Modifier.size(22.dp)
+                            // Slightly larger than before so marks (esp. Kali dragon) read clearly.
+                            modifier = Modifier.size(34.dp)
                         )
                     }
-                } else if (!container.isInstalled && !isInstalling) {
-                    // Pending chip only when not yet installed.
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(statusColor.copy(alpha = 0.12f))
-                            .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = statusText,
-                            color = statusColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            text = container.name,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = DisplayFamily,
-                            letterSpacing = 0.18.sp,
-                            maxLines = 1
+                            letterSpacing = 0.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
-            }
 
-            // Storage utilisation (installed, not installing)
-            if (container.isInstalled && !isInstalling && stats != null) {
-                val storageTotal = maxOf(1, stats.storageTotalMB)
-                val storageFree = maxOf(0, storageTotal - stats.systemUsedStorageMB)
-                val deviceExistingStorage = maxOf(0, stats.systemUsedStorageMB - stats.storageUsedMB)
-                val systemStorageProgress = deviceExistingStorage.toFloat() / storageTotal.toFloat()
-                val containerStorageProgress = stats.storageUsedMB.toFloat() / storageTotal.toFloat()
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = if (sessionLive) 10.dp else 12.dp)
-                ) {
-                    Text(
-                        text = buildString {
-                            append("Used ${formatStorageUsedCompact(stats.storageUsedMB)}")
-                            append("  ·  Free ${formatStorageUsedCompact(storageFree)}")
-                            append("  ·  Total ${formatStorageUsedCompact(storageTotal)}")
-                        },
-                        color = if (isDarkTheme) TextWhite else TextLightPrimary,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    DualProgressBar(
-                        systemProgress = systemStorageProgress,
-                        containerProgress = containerStorageProgress,
-                        systemColor = DeviceProgressGray,
-                        containerColor = mutedAccent,
-                        isDarkTheme = isDarkTheme
-                    )
-                }
-            }
-
-            // Live session: RAM timeseries (same card background; label top-left).
-            if (sessionLive && stats != null) {
-                val freeRamMb = if (stats.ramTotalMB > 0) {
-                    (stats.ramTotalMB - stats.systemUsedRamMB).coerceAtLeast(0)
-                } else {
-                    -1
-                }
-                // Match low-RAM pill: yellowish warning when free ≤ 500 MB.
-                val graphColor = if (freeRamMb in 0..LOW_RAM_WARN_MB) {
-                    Yellow
-                } else {
-                    mutedAccent
-                }
-                RamUsageTimeseries(
-                    samplesMb = stats.ramHistoryMB.ifEmpty {
-                        if (stats.ramUsedMB > 0) listOf(stats.ramUsedMB) else emptyList()
-                    },
-                    currentMb = stats.ramUsedMB,
-                    freeMb = freeRamMb,
-                    accentColor = graphColor,
-                    isDarkTheme = isDarkTheme,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                )
-            }
-
-            // Installation progress section
-            if (isInstalling) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp)
-                ) {
-                    val progressFraction = if (installProgressPercent in 0..100) {
-                        installProgressPercent / 100f
-                    } else {
-                        0f
-                    }
-                    // Status below the bar: phase + download size in MB only.
-                    // Percent is shown solely above the progress bar (never duplicated here).
-                    val statusLabel = installProgressMessage
-                        .ifBlank { "Preparing..." }
-                        .substringBefore(" - Storage:")
-                        .substringBefore(" | Storage:")
-                        .let { label ->
-                            // Defensive: drop any leftover "N%" the service may still embed.
-                            label
-                                .replace(Regex(""":\s*\d+%\s*·\s*"""), ": ")
-                                .replace(Regex(""":\s*\d+%\s*$"""), "")
-                                .replace(Regex("""\s+\d+%\s*·\s*"""), " ")
-                                .replace(Regex("""\s+\d+%\s*$"""), "")
-                                .trim()
-                                .trimEnd(':', ' ', '·')
-                                .trim()
-                                .ifBlank { "Preparing..." }
+                        // Username · distro · DE under the title (e.g. openvm · Debian · XFCE4).
+                        val subtitle = when {
+                            isInstalling -> "Installing…"
+                            !container.isInstalled -> "Not installed"
+                            else -> {
+                                val deText = if (container.de.lowercase() == "none" || container.de.isEmpty()) {
+                                    "PRoot"
+                                } else {
+                                    container.de.uppercase()
+                                }
+                                val distroText = when (container.distro.lowercase()) {
+                                    "alpine" -> "Alpine"
+                                    "archlinux" -> "Arch"
+                                    "debian" -> "Debian"
+                                    "ubuntu" -> "Ubuntu"
+                                    "kali" -> "Kali"
+                                    else -> container.distro.replaceFirstChar {
+                                        if (it.isLowerCase()) it.titlecase() else it.toString()
+                                    }
+                                }
+                                "${container.username}  •  $distroText  •  $deText"
+                            }
                         }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "INSTALLING",
-                            color = secondaryTextColor,
-                            fontSize = 11.sp,
-                            fontFamily = DisplayFamily,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.18.sp
-                        )
-                        Text(
-                            text = if (installProgressPercent in 0..100) {
-                                "$installProgressPercent%"
-                            } else {
-                                "…"
-                            },
-                            color = if (isDarkTheme) TextWhite else TextLightPrimary,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Normal
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            // Status LED: small beveled square that glows with the status color.
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(statusColor, CutCornerShape(2.dp))
+                            )
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = subtitle,
+                                color = secondaryTextColor,
+                                fontSize = 12.sp,
+                                fontFamily = MonoFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    DualProgressBar(
-                        systemProgress = 0f,
-                        containerProgress = progressFraction,
-                        systemColor = DeviceProgressGray,
-                        containerColor = mutedAccent,
-                        isDarkTheme = isDarkTheme
-                    )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    // Stop — top right of the card while desktop/terminal is live.
+                    if (sessionLive) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CutCornerShape(10.dp))
+                                .background(RedAlpha15)
+                                .border(1.dp, Red.copy(alpha = 0.65f), CutCornerShape(10.dp))
+                                .semantics { contentDescription = "Stop session" }
+                                .clickable {
+                                    view.performClickHaptic()
+                                    onTerminate()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = null,
+                                tint = Red,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else if (!container.isInstalled && !isInstalling) {
+                        // Pending chip only when not yet installed.
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CutCornerShape(6.dp))
+                                .background(statusColor.copy(alpha = 0.12f))
+                                .border(1.dp, statusColor.copy(alpha = 0.22f), CutCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = statusText,
+                                color = statusColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = MonoFamily,
+                                letterSpacing = 0.25.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
 
-                    Text(
-                        text = statusLabel,
-                        color = secondaryTextColor,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Default,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Safe to leave — install continues in the background.",
-                        color = secondaryTextColor.copy(alpha = 0.9f),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Default,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                // Storage utilisation (installed, not installing)
+                if (container.isInstalled && !isInstalling && stats != null) {
+                    val storageTotal = maxOf(1, stats.storageTotalMB)
+                    val storageFree = maxOf(0, storageTotal - stats.systemUsedStorageMB)
+                    val deviceExistingStorage = maxOf(0, stats.systemUsedStorageMB - stats.storageUsedMB)
+                    val systemStorageProgress = deviceExistingStorage.toFloat() / storageTotal.toFloat()
+                    val containerStorageProgress = stats.storageUsedMB.toFloat() / storageTotal.toFloat()
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            view.performClickHaptic()
-                            onAbortInstall()
-                        },
-                        border = BorderStroke(1.dp, if (isDarkTheme) TrackColor else DividerLight),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
-                        ),
-                        shape = RoundedCornerShape(22.dp),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
-                            .semantics { contentDescription = "Abort installation" },
-                        contentPadding = PaddingValues(0.dp)
+                            .padding(bottom = if (sessionLive) 10.dp else 12.dp)
                     ) {
                         Text(
-                            text = "Abort installation",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default
+                            text = buildString {
+                                append("Used ${formatStorageUsedCompact(stats.storageUsedMB)}")
+                                append("  ·  Free ${formatStorageUsedCompact(storageFree)}")
+                                append("  ·  Total ${formatStorageUsedCompact(storageTotal)}")
+                            },
+                            color = if (isDarkTheme) TextWhite else TextLightPrimary,
+                            fontSize = 11.sp,
+                            fontFamily = MonoFamily,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        DualProgressBar(
+                            systemProgress = systemStorageProgress,
+                            containerProgress = containerStorageProgress,
+                            systemColor = DeviceProgressGray,
+                            containerColor = mutedAccent,
+                            isDarkTheme = isDarkTheme
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
-            // Action Buttons or Install Button
-            if (container.isInstalled && !isInstalling) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val guiLabel = when {
-                        isActive && isGuiActive -> "Resume desktop"
-                        else -> "Launch desktop"
+                // Live session: RAM timeseries (same card background; label top-left).
+                if (sessionLive && stats != null) {
+                    val freeRamMb = if (stats.ramTotalMB > 0) {
+                        (stats.ramTotalMB - stats.systemUsedRamMB).coerceAtLeast(0)
+                    } else {
+                        -1
                     }
-                    val shellLabel = when {
-                        isActive && isShellActive -> "Resume terminal"
-                        else -> "Open terminal"
+                    // Match low-RAM pill: amber warning when free ≤ 500 MB.
+                    val graphColor = if (freeRamMb in 0..LOW_RAM_WARN_MB) {
+                        Yellow
+                    } else {
+                        mutedAccent
                     }
+                    RamUsageTimeseries(
+                        samplesMb = stats.ramHistoryMB.ifEmpty {
+                            if (stats.ramUsedMB > 0) listOf(stats.ramUsedMB) else emptyList()
+                        },
+                        currentMb = stats.ramUsedMB,
+                        freeMb = freeRamMb,
+                        accentColor = graphColor,
+                        isDarkTheme = isDarkTheme,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    )
+                }
+
+                // Installation progress section
+                if (isInstalling) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                    ) {
+                        val progressFraction = if (installProgressPercent in 0..100) {
+                            installProgressPercent / 100f
+                        } else {
+                            0f
+                        }
+                        // Status below the bar: phase + download size in MB only.
+                        // Percent is shown solely above the progress bar (never duplicated here).
+                        val statusLabel = installProgressMessage
+                            .ifBlank { "Preparing..." }
+                            .substringBefore(" - Storage:")
+                            .substringBefore(" | Storage:")
+                            .let { label ->
+                                // Defensive: drop any leftover "N%" the service may still embed.
+                                label
+                                    .replace(Regex(""":\s*\d+%\s*·\s*"""), ": ")
+                                    .replace(Regex(""":\s*\d+%\s*$"""), "")
+                                    .replace(Regex("""\s+\d+%\s*·\s*"""), " ")
+                                    .replace(Regex("""\s+\d+%\s*$"""), "")
+                                    .trim()
+                                    .trimEnd(':', ' ', '·')
+                                    .trim()
+                                    .ifBlank { "Preparing..." }
+                            }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "INSTALLING",
+                                color = secondaryTextColor,
+                                fontSize = 11.sp,
+                                fontFamily = MonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.35.sp
+                            )
+                            Text(
+                                text = if (installProgressPercent in 0..100) {
+                                    "$installProgressPercent%"
+                                } else {
+                                    "…"
+                                },
+                                color = if (isDarkTheme) TextWhite else TextLightPrimary,
+                                fontSize = 12.sp,
+                                fontFamily = MonoFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        DualProgressBar(
+                            systemProgress = 0f,
+                            containerProgress = progressFraction,
+                            systemColor = DeviceProgressGray,
+                            containerColor = mutedAccent,
+                            isDarkTheme = isDarkTheme
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = statusLabel,
+                            color = secondaryTextColor,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Default,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Safe to leave — install continues in the background.",
+                            color = secondaryTextColor.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Default,
+                            lineHeight = 14.sp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                view.performClickHaptic()
+                                onAbortInstall()
+                            },
+                            border = BorderStroke(1.dp, if (isDarkTheme) TrackColor else DividerLight),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
+                            ),
+                            shape = CutCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .semantics { contentDescription = "Abort installation" },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(
+                                text = "Abort installation",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = DisplayFamily
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                // Action Buttons or Install Button
+                if (container.isInstalled && !isInstalling) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val guiLabel = when {
+                            isActive && isGuiActive -> "Resume desktop"
+                            else -> "Launch desktop"
+                        }
+                        val shellLabel = when {
+                            isActive && isShellActive -> "Resume terminal"
+                            else -> "Open terminal"
+                        }
+                        Button(
+                            onClick = {
+                                view.performClickHaptic()
+                                onLaunchGui()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = mutedAccent,
+                                contentColor = TextOnAccent
+                            ),
+                            shape = CutCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .padding(end = 6.dp)
+                                .semantics { contentDescription = guiLabel },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = guiLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = DisplayFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                view.performClickHaptic()
+                                onLaunchShell()
+                            },
+                            border = BorderStroke(1.dp, mutedAccent.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
+                            ),
+                            shape = CutCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .padding(start = 6.dp)
+                                .semantics { contentDescription = shellLabel },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = shellLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = DisplayFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else if (!container.isInstalled && !isInstalling) {
                     Button(
                         onClick = {
                             view.performClickHaptic()
-                            onLaunchGui()
+                            onInstall()
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = mutedAccent,
-                            contentColor = if (isDarkTheme) TextWhite else TextOnAccent
+                            containerColor = accentColor,
+                            contentColor = TextOnAccent
                         ),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = CutCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(44.dp)
-                            .padding(end = 6.dp)
-                            .semantics { contentDescription = guiLabel },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            .semantics { contentDescription = "Start installation" },
+                        contentPadding = PaddingValues(0.dp)
                     ) {
                         Text(
-                            text = guiLabel,
-                            fontSize = 13.sp,
+                            text = "Start installation",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontFamily = DisplayFamily
                         )
                     }
-
-                    OutlinedButton(
-                        onClick = {
-                            view.performClickHaptic()
-                            onLaunchShell()
-                        },
-                        border = BorderStroke(1.dp, if (isDarkTheme) TrackColor else DividerLight),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
-                        ),
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .padding(start = 6.dp)
-                            .semantics { contentDescription = shellLabel },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            text = shellLabel,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            } else if (!container.isInstalled && !isInstalling) {
-                Button(
-                    onClick = {
-                        view.performClickHaptic()
-                        onInstall()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = if (isDarkTheme) TextWhite else TextOnAccent
-                    ),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .semantics { contentDescription = "Start installation" },
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text(
-                        text = "Start installation",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Default
-                    )
                 }
             }
         }
@@ -693,9 +737,10 @@ private fun RamUsageTimeseries(
         Text(
             text = ramLabel,
             color = labelColor,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Default,
+            fontSize = 11.sp,
+            fontFamily = MonoFamily,
             fontWeight = FontWeight.Medium,
+            letterSpacing = 0.15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -720,24 +765,7 @@ private fun DualProgressBar(
     val systemFillColor = if (isDarkTheme) systemColor else systemColor.copy(alpha = 0.35f)
     val containerFillColor = if (isDarkTheme) containerColor else containerColor.copy(alpha = 0.5f)
     val barHeight = 12.dp
-    val cornerRadius = 6.dp
-
-    val systemCornerSize = if (containerProgress > 0f) 0.dp else cornerRadius
-    val containerCornerSize = if (systemProgress > 0f) 0.dp else cornerRadius
-
-    val systemShape = RoundedCornerShape(
-        topStart = cornerRadius,
-        topEnd = systemCornerSize,
-        bottomEnd = systemCornerSize,
-        bottomStart = cornerRadius
-    )
-
-    val containerShape = RoundedCornerShape(
-        topStart = containerCornerSize,
-        topEnd = cornerRadius,
-        bottomEnd = cornerRadius,
-        bottomStart = containerCornerSize
-    )
+    val cornerCut = 4.dp
 
     BoxWithConstraints(
         modifier = modifier
@@ -746,12 +774,12 @@ private fun DualProgressBar(
         contentAlignment = Alignment.CenterStart
     ) {
         val width = maxWidth
-        // Track (empty background)
+        // Track (empty background) — beveled to match the console chassis.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                .background(trackColor, shape = RoundedCornerShape(cornerRadius))
+                .background(trackColor, shape = CutCornerShape(cornerCut))
         )
         // System usage (grey) - drawn first as base layer
         if (systemProgress > 0f) {
@@ -760,7 +788,7 @@ private fun DualProgressBar(
                 modifier = Modifier
                     .fillMaxWidth(clampedProgress)
                     .height(barHeight)
-                    .background(systemFillColor, shape = systemShape)
+                    .background(systemFillColor, shape = CutCornerShape(cornerCut))
             )
         }
         // Container usage (accent) - drawn on top
@@ -773,7 +801,7 @@ private fun DualProgressBar(
                     .offset(x = systemWidth)
                     .width(containerWidth)
                     .height(barHeight)
-                    .background(containerFillColor, shape = containerShape)
+                    .background(containerFillColor, shape = CutCornerShape(cornerCut))
             )
         }
     }

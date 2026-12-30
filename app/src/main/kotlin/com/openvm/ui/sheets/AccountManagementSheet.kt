@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -216,7 +217,7 @@ fun AccountManagementSheet(
                     modifier = Modifier
                         .width(40.dp)
                         .height(4.dp)
-                        .background(dividerColor, shape = RoundedCornerShape(2.dp))
+                        .background(dividerColor, shape = CutCornerShape(2.dp))
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -274,9 +275,9 @@ fun AccountManagementSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CutCornerShape(8.dp))
                             .background(rowBg)
-                            .border(1.dp, strokeColor, RoundedCornerShape(10.dp))
+                            .border(1.dp, strokeColor, CutCornerShape(8.dp))
                             .padding(12.dp)
                     ) {
                         Text(
@@ -339,12 +340,12 @@ fun AccountManagementSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CutCornerShape(8.dp))
                                 .background(if (selected) accentColor.copy(alpha = 0.12f) else rowBg)
                                 .border(
                                     1.dp,
                                     if (selected) accentColor.copy(alpha = 0.6f) else strokeColor,
-                                    RoundedCornerShape(10.dp)
+                                    CutCornerShape(8.dp)
                                 )
                                 .clickable(enabled = !busy && !selected) {
                                     view.performClickHaptic()
@@ -432,12 +433,12 @@ fun AccountManagementSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 10.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CutCornerShape(8.dp))
                                 .background(rowBg)
                                 .border(
                                     1.dp,
                                     if (isDefault) accentColor.copy(alpha = 0.6f) else strokeColor,
-                                    RoundedCornerShape(10.dp)
+                                    CutCornerShape(8.dp)
                                 )
                                 .padding(12.dp)
                         ) {
@@ -458,7 +459,7 @@ fun AccountManagementSheet(
                                         fontWeight = FontWeight.Bold,
                                         color = accentColor,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(CutCornerShape(4.dp))
                                             .background(accentColor.copy(alpha = 0.16f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
@@ -720,7 +721,7 @@ private fun AddUserDialog(
                     },
                     singleLine = true,
                     textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimaryColor),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = strokeColor,
@@ -740,7 +741,7 @@ private fun AddUserDialog(
                     },
                     singleLine = true,
                     textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimaryColor),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = strokeColor,
@@ -775,7 +776,7 @@ private fun AddUserDialog(
             }
         },
         containerColor = dialogBg,
-        shape = RoundedCornerShape(8.dp)
+        shape = CutCornerShape(8.dp)
     )
 }
 
@@ -823,7 +824,7 @@ private fun ChangePasswordDialog(
                     singleLine = true,
                     isError = mismatch,
                     textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimaryColor),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = strokeColor,
@@ -854,7 +855,7 @@ private fun ChangePasswordDialog(
                         null
                     },
                     textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimaryColor),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = strokeColor,
@@ -906,7 +907,7 @@ private fun ChangePasswordDialog(
             }
         },
         containerColor = dialogBg,
-        shape = RoundedCornerShape(8.dp)
+        shape = CutCornerShape(8.dp)
     )
 }
 
@@ -983,6 +984,6 @@ private fun DeleteUserDialog(
             }
         },
         containerColor = dialogBg,
-        shape = RoundedCornerShape(8.dp)
+        shape = CutCornerShape(8.dp)
     )
 }

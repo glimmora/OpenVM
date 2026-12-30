@@ -16,8 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ContainerConfig
-import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.MonoFamily
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.TextTertiary
 import com.openvm.ui.theme.TrackColor
@@ -218,7 +217,7 @@ private fun GridCellContent(
     }
 }
 
-/** Dashed "add container" cell — same rounded size language as [ContainerCard]. */
+/** Dashed "add container" cell — beveled console tile matching [ContainerCard]. */
 @Composable
 fun AddContainerDashedTile(
     onAddContainer: () -> Unit,
@@ -231,7 +230,7 @@ fun AddContainerDashedTile(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(CutCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.background)
             .drawBehind {
                 drawRoundRect(
@@ -239,11 +238,11 @@ fun AddContainerDashedTile(
                     style = Stroke(
                         width = 2.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(8.dp.toPx(), 4.dp.toPx()),
+                            floatArrayOf(10.dp.toPx(), 6.dp.toPx()),
                             0f
                         )
                     ),
-                    cornerRadius = CornerRadius(24.dp.toPx())
+                    cornerRadius = CornerRadius(18.dp.toPx())
                 )
             }
             .clickable(onClick = onAddContainer)
@@ -255,7 +254,7 @@ fun AddContainerDashedTile(
             modifier = Modifier
                 .padding(bottom = 12.dp)
                 .size(36.dp)
-                .border(2.dp, accentColor, CircleShape),
+                .border(2.dp, accentColor, CutCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -270,10 +269,10 @@ fun AddContainerDashedTile(
         Text(
             text = label,
             color = TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = DisplayFamily,
-            letterSpacing = 0.18.sp
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.4.sp
         )
     }
 }

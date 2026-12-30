@@ -26,7 +26,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -81,7 +81,6 @@ import com.openvm.ui.theme.TextOnAccent
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.TextTertiary
-import com.openvm.ui.theme.TextWhite
 import com.openvm.ui.theme.TrackColor
 import kotlinx.coroutines.launch
 
@@ -288,7 +287,7 @@ fun OnboardingScreen(
                                 targetValue = if (selected) accentColor else dotInactive,
                                 label = "dotColor"
                             )
-                            // 48dp touch target with an 8dp-tall pill indicator inside.
+                            // 48dp touch target with a beveled segment indicator inside.
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
@@ -304,8 +303,7 @@ fun OnboardingScreen(
                                     modifier = Modifier
                                         .height(8.dp)
                                         .width(width)
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(color)
+                                        .background(color, CutCornerShape(2.dp))
                                 )
                             }
                         }
@@ -354,9 +352,9 @@ fun OnboardingScreen(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
-                                contentColor = if (isDarkTheme) TextWhite else TextOnAccent
+                                contentColor = TextOnAccent
                             ),
-                            shape = RoundedCornerShape(25.dp),
+                            shape = CutCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -451,17 +449,17 @@ private fun OnboardingPageContent(
             modifier = Modifier
                 .padding(bottom = 4.dp)
                 .size(if (topAligned) 68.dp else 88.dp)
-                .clip(RoundedCornerShape(if (topAligned) 18.dp else 24.dp))
+                .clip(CutCornerShape(if (topAligned) 18.dp else 24.dp))
                 .background(accentColor.copy(alpha = 0.14f))
-                .border(1.dp, accentColor.copy(alpha = 0.32f), RoundedCornerShape(if (topAligned) 18.dp else 24.dp)),
+                .border(1.dp, accentColor.copy(alpha = 0.32f), CutCornerShape(if (topAligned) 18.dp else 24.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_openvm_aurora),
+                painter = painterResource(R.drawable.ic_openvm_phosphor),
                 contentDescription = null,
                 modifier = Modifier
                     .size(if (topAligned) 56.dp else 72.dp)
-                    .clip(RoundedCornerShape(if (topAligned) 14.dp else 18.dp))
+                    .clip(CutCornerShape(if (topAligned) 14.dp else 18.dp))
             )
         }
 
@@ -559,9 +557,9 @@ private fun OnboardingPageContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(CutCornerShape(18.dp))
                             .background(cardBg)
-                            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
+                            .border(1.dp, cardBorder, CutCornerShape(18.dp))
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -624,9 +622,9 @@ private fun BatteryOptimizationCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(12.dp))
             .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, cardBorder, CutCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -677,7 +675,7 @@ private fun BatteryOptimizationCard(
                         containerColor = accentColor,
                         contentColor = Color.White
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CutCornerShape(8.dp),
                     modifier = Modifier.height(38.dp)
                 ) {
                     Text(

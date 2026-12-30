@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JetBrains Mono (SIL OFL 1.1, JetBrains/JetBrainsMono).
+     Phosphor mono family: stats readouts, badges, key bars, command labels. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="400"
+        android:font="@font/jetbrainsmono_regular" />
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="500"
+        android:font="@font/jetbrainsmono_medium" />
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="700"
+        android:font="@font/jetbrainsmono_bold" />
+</font-family>

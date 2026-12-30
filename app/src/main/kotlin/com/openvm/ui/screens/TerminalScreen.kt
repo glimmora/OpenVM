@@ -23,7 +23,7 @@ import com.openvm.terminalImeBottomSpace
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
+import com.openvm.ui.theme.MonoFamily
 import com.openvm.ui.utils.performClickHaptic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,7 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,8 +83,8 @@ enum class TerminalTheme(
     val textColor: Color,
     val accentColor: Color
 ) {
-    // Brand default: classic black canvas + muted steel-teal accent (calm, readable, distinct from Nord).
-    DEFAULT("default", "Terminon Night", Color(0xFF0A0C0F), Color(0xFF050608), Color(0xFFE5E9F0), Color(0xFF6EB0BA)),
+    // Brand default: phosphor-mint cursor on green-tinted carbon (calm, readable, distinct from Nord).
+    DEFAULT("default", "Phosphor Night", Color(0xFF0A0F0D), Color(0xFF060A08), Color(0xFFE5E9F0), Color(0xFF00E5A0)),
 
     // Server-console palette — pure black surfaces + lime accent (#4ADE80).
     // Inspired by Podroid’s UI colors (https://github.com/ExTV/Podroid); display name is independent.
@@ -396,7 +396,7 @@ fun TerminalScreen(
                 // Home — back arrow + label; keeps terminal sessions running.
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CutCornerShape(8.dp))
                         .clickable {
                             view.performClickHaptic()
                             onHideKeyboard()
@@ -414,11 +414,12 @@ fun TerminalScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Home",
+                        text = "HOME",
                         color = canvasText.copy(alpha = 0.85f),
-                        fontFamily = FontFamily.Default,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontFamily = MonoFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp
                     )
                 }
 
@@ -438,7 +439,7 @@ fun TerminalScreen(
                         Box(contentAlignment = Alignment.CenterEnd) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(CutCornerShape(8.dp))
                                     .background(bgColor)
                                     .clickable {
                                         view.performClickHaptic()
@@ -448,12 +449,20 @@ fun TerminalScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                // Active session marker: beveled status square.
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(canvasCursor, CutCornerShape(2.dp))
+                                    )
+                                }
                                 Text(
                                     text = title,
                                     color = textColor,
-                                    fontFamily = FontFamily.Default,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    fontFamily = MonoFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
 
                                 var menuExpanded by remember { mutableStateOf(false) }

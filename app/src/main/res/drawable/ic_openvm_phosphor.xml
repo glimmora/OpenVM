@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OpenVM "Phosphor" in-app brand mark: cut-corner OV monogram.
+  Beveled square plate (echoes the app-wide CutCornerShape language) in
+  phosphor mint with carbon ink monogram. Reads on both dark and light
+  surfaces. Used by the Home empty state and the onboarding hero.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back plate: cut-corner square, solid phosphor mint. -->
+    <path
+        android:pathData="M40.3,22 L67.7,22 L86,40.3 L86,67.7 L67.7,86 L40.3,86 L22,67.7 L22,40.3 Z"
+        android:fillColor="#00E5A0" />
+
+    <!-- Front plate: smaller cut-corner outline, rotated for layering. -->
+    <group
+        android:rotation="15"
+        android:pivotX="54"
+        android:pivotY="54">
+        <path
+            android:pathData="M44.4,31 L59.4,31 L68.5,40.1 L68.5,55.1 L68.5,67.9 L59.4,77 L44.4,77 L35.3,67.9 L35.3,40.1 Z"
+            android:strokeColor="#0D3A2B"
+            android:strokeWidth="2.5"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="round" />
+    </group>
+
+    <!-- Monogram "O": ring at left-center (carbon ink on mint). -->
+    <path
+        android:pathData="M35,54 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:strokeColor="#02261A"
+        android:strokeWidth="4.5" />
+
+    <!-- Monogram "V": chevron at right-center. -->
+    <path
+        android:pathData="M60,46 L67,62 L74,46"
+        android:strokeColor="#071410"
+        android:strokeWidth="4.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Amber diagonal accent spark across the top-right bevel. -->
+    <path
+        android:pathData="M76,26 Q77.2,30.8 82,32 Q77.2,33.2 76,38 Q74.8,33.2 70,32 Q74.8,30.8 76,26 Z"
+        android:fillColor="#FFC24B" />
+</vector>

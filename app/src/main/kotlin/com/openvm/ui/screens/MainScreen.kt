@@ -132,7 +132,7 @@ fun MainScreen(
         mutableStateOf(sharedPrefs.getString("openvm_theme", "system") ?: "system")
     }
     var accentHexState by remember {
-        mutableStateOf(sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF")
+        mutableStateOf(sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0")
     }
     var terminalThemeState by remember {
         mutableStateOf(sharedPrefs.getString("terminal_theme", "default") ?: "default")
@@ -165,7 +165,7 @@ fun MainScreen(
                     appThemeState = sharedPrefs.getString("openvm_theme", "system") ?: "system"
                 }
                 "openvm_accent" -> {
-                    accentHexState = sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF"
+                    accentHexState = sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0"
                 }
                 "terminal_theme" -> {
                     terminalThemeState = sharedPrefs.getString("terminal_theme", "default") ?: "default"
@@ -370,6 +370,7 @@ fun MainScreen(
                                 HomeScreen(
                                     onAddContainer = actions.onAddContainer,
                                     hasContainers = containerConfigs.isNotEmpty(),
+                                    environmentCount = containerConfigs.size,
                                     // Sticky bar above bottom nav; tips first, then feedback strip.
                                     onShowTips = if (!packageTipsHintsDismissed) {
                                         {

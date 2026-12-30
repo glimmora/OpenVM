@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -450,7 +450,7 @@ fun ExperimentalTawcrootBenchSection(
             disabledContainerColor = accentColor.copy(alpha = 0.4f),
             disabledContentColor = TextWhite.copy(alpha = 0.7f)
         ),
-        shape = RoundedCornerShape(8.dp),
+        shape = CutCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
@@ -485,8 +485,8 @@ fun ExperimentalTawcrootBenchSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, dividerColor, RoundedCornerShape(8.dp))
-                .background(cardBg, RoundedCornerShape(8.dp))
+                .border(1.dp, dividerColor, CutCornerShape(8.dp))
+                .background(cardBg, CutCornerShape(8.dp))
                 .padding(12.dp)
         ) {
             Row(
@@ -561,7 +561,7 @@ fun ExperimentalTawcrootBenchSection(
             ) {
                 OutlinedButton(
                     onClick = { showLogs = true },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     modifier = Modifier.weight(1f),
                     enabled = !reportText.isNullOrBlank()
                 ) {
@@ -577,7 +577,7 @@ fun ExperimentalTawcrootBenchSection(
                         recommendation = null
                         hybridMap = TawcrootMicrobench.tawcrootHybridRoutingSummary(context)
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Clear", fontSize = 12.sp, color = textSecondary)
@@ -595,7 +595,7 @@ fun ExperimentalTawcrootBenchSection(
         if (!reportText.isNullOrBlank()) {
             OutlinedButton(
                 onClick = { showLogs = true },
-                shape = RoundedCornerShape(8.dp),
+                shape = CutCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
@@ -612,7 +612,7 @@ private fun TawcLegendDot(color: Color) {
         modifier = Modifier
             .padding(end = 4.dp)
             .size(10.dp)
-            .background(color, RoundedCornerShape(2.dp))
+            .background(color, CutCornerShape(2.dp))
     )
 }
 

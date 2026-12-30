@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -79,7 +79,7 @@ fun BigScreenSettingsScreen(
     val background = if (isDarkTheme) BackgroundDark else BackgroundLight
     val codeBg = if (isDarkTheme) Color(0xFF16161A) else Color(0xFFF2F2F5)
 
-    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
+    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0" }
     val accentColor = remember(accentHex) {
         try {
             Color(android.graphics.Color.parseColor(accentHex))
@@ -264,7 +264,7 @@ fun BigScreenSettingsScreen(
                                 copyClip(context, deviceIp)
                                 copiedNotice = "Wi‑Fi IP address copied to the clipboard."
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CutCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -282,7 +282,7 @@ fun BigScreenSettingsScreen(
                                 copyClip(context, cmd)
                                 copiedNotice = "adb connect command copied to the clipboard."
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CutCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -350,7 +350,7 @@ fun BigScreenSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CutCornerShape(8.dp))
                         .clickable {
                             try {
                                 uriHandler.openUri(ScrcpySetupGuide.OFFICIAL_REPO)
@@ -419,9 +419,9 @@ private fun BigScreenCommandCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(10.dp))
             .background(codeBg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .border(1.dp, border, CutCornerShape(10.dp))
             .padding(12.dp)
     ) {
         Text(

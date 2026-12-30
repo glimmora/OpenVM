@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -231,7 +231,7 @@ private fun InstallFailedDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(16.dp),
+        shape = CutCornerShape(14.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
@@ -282,7 +282,7 @@ private fun InstallFailedDialog(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = CutCornerShape(8.dp)
             ) {
                 Text(
                     text = "Retry install",
@@ -296,7 +296,7 @@ private fun InstallFailedDialog(
             Column {
                 OutlinedButton(
                     onClick = onViewLogs,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -310,7 +310,7 @@ private fun InstallFailedDialog(
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(
                         onClick = onDelete,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CutCornerShape(8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color.Transparent,
                             contentColor = ErrorRed

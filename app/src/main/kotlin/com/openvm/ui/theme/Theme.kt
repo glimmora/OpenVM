@@ -1,24 +1,29 @@
 package com.openvm.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryBlue,
-    onPrimary = TextWhite,
+    onPrimary = TextOnAccent,
     primaryContainer = PrimaryContainerTint,
     onPrimaryContainer = CyanLight,
-    secondary = PrimaryBlue,
+    secondary = Magenta,
     onSecondary = TextWhite,
     secondaryContainer = PrimaryContainerTint,
     onSecondaryContainer = CyanLight,
-    tertiary = Yellow,
+    tertiary = Amber,
     onTertiary = TextOnAccent,
     background = BackgroundDark,
     onBackground = TextPrimary,
@@ -39,13 +44,13 @@ private val DarkColorScheme = darkColorScheme(
 
 /** Light scheme used only for specific bottom sheets (settings) */
 val LightColorScheme = lightColorScheme(
-    primary = Magenta,
-    onPrimary = TextOnAccent,
-    primaryContainer = CyanLight,
-    onPrimaryContainer = TextOnAccent,
+    primary = CyanDark,
+    onPrimary = TextWhite,
+    primaryContainer = Color(0xFFB8F5DD),
+    onPrimaryContainer = Color(0xFF02261A),
     secondary = Magenta,
-    onSecondary = TextOnAccent,
-    tertiary = Yellow,
+    onSecondary = TextWhite,
+    tertiary = Amber,
     onTertiary = TextOnAccent,
     background = BackgroundLight,
     onBackground = TextLightPrimary,
@@ -60,6 +65,18 @@ val LightColorScheme = lightColorScheme(
     surfaceContainerLowest = BackgroundLight,
     outline = DividerLight,
     outlineVariant = DividerLight,
+)
+
+/**
+ * Phosphor shape language: beveled cut corners on the component chassis.
+ * Sheets/dialogs stay softly rounded so large surfaces remain calm.
+ */
+val PhosphorShapes = Shapes(
+    extraSmall = CutCornerShape(6.dp),
+    small = CutCornerShape(10.dp),
+    medium = CutCornerShape(14.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -94,6 +111,7 @@ fun OpenVMTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = AppTypography,
+        shapes = PhosphorShapes,
         content = content
     )
 }

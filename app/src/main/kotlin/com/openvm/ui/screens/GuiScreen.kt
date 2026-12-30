@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -261,7 +262,7 @@ fun FancyGuiLoadingOverlay(
                     colors = listOf(
                         Color(0xFF1A1E3C),
                         GuiLoadingBg,
-                        Color(0xFF0B0E14)
+                        Color(0xFF070B0A)
                     )
                 )
             ),
@@ -468,8 +469,8 @@ private fun DraggableFabMenu(
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .width(stripW)
                 .height(stripH)
-                .shadow(6.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
+                .shadow(6.dp, CutCornerShape(8.dp))
+                .clip(CutCornerShape(8.dp))
                 .background(pillColor)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -542,8 +543,8 @@ private fun DraggableFabMenu(
                         )
                     }
                     .width(52.dp)
-                    .shadow(8.dp, RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp))
+                    .shadow(8.dp, CutCornerShape(10.dp))
+                    .clip(CutCornerShape(10.dp))
                     .background(SurfaceElevated),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {

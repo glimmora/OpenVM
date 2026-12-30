@@ -3,7 +3,7 @@ package com.openvm.ui.sheets
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,10 +62,10 @@ internal fun AccountStepContent(
         Text(
             text = "ACCOUNT",
             color = TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.05.sp,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 4.dp)
         )
         Text(
@@ -88,7 +88,7 @@ internal fun AccountStepContent(
             // Root sessions run as uid 0 — no account is provisioned, so
             // there is nothing to customize here.
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = CutCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
@@ -131,7 +131,7 @@ internal fun AccountStepContent(
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = CutCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = distroColor,
                     unfocusedBorderColor = if (usernameError != null) {
@@ -192,7 +192,7 @@ internal fun AccountStepContent(
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = CutCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = distroColor,
                     unfocusedBorderColor = if (passwordError != null) {
@@ -225,7 +225,7 @@ internal fun AccountStepContent(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CutCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = distroColor,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -240,7 +240,7 @@ internal fun AccountStepContent(
         }
 
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = CutCornerShape(12.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),

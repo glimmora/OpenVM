@@ -23,11 +23,12 @@ object TerminalThemePalettes {
         if (isLightTheme(themeId)) "0;15" else "15;0"
 
     private val PALETTES: Map<String, Array<String>> = mapOf(
+        // Phosphor Night: brand default — green-tinted carbon base, mint green/cyan.
         "default" to arrayOf(
-            "#0A0C0F", "#BF616A", "#A3BE8C", "#EBCB8B",
-            "#81A1C1", "#B48EAD", "#6EB0BA", "#E5E9F0",
-            "#4C566A", "#D08770", "#8FBCBB", "#EBCB8B",
-            "#88C0D0", "#B48EAD", "#8FBCBB", "#ECEFF4"
+            "#0A0F0D", "#BF616A", "#3FE081", "#EBCB8B",
+            "#81A1C1", "#B48EAD", "#00E5A0", "#E5E9F0",
+            "#4C566A", "#D08770", "#61F0B4", "#EBCB8B",
+            "#88C0D0", "#B48EAD", "#00E5A0", "#E9F5EF"
         ),
         "podroid" to arrayOf(
             "#0A0A0A", "#F87171", "#4ADE80", "#FACC15",

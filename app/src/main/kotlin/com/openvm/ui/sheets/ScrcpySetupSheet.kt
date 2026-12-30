@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -243,7 +243,7 @@ fun ScrcpySetupSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CutCornerShape(8.dp))
                             .clickable {
                                 try {
                                     uriHandler.openUri(step.linkUrl)
@@ -335,7 +335,7 @@ fun ScrcpySetupSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CutCornerShape(8.dp))
                         .clickable {
                             try {
                                 uriHandler.openUri(platform.docUrl)
@@ -401,7 +401,7 @@ fun ScrcpySetupSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CutCornerShape(8.dp))
                     .clickable {
                         try {
                             uriHandler.openUri(ScrcpySetupGuide.OFFICIAL_REPO)
@@ -466,9 +466,9 @@ private fun ScrcpyCommandRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(10.dp))
             .background(codeBg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .border(1.dp, border, CutCornerShape(10.dp))
             .padding(12.dp)
     ) {
         Text(

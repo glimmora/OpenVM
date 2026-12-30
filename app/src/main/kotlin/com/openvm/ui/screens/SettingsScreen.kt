@@ -35,7 +35,7 @@ fun SettingsScreen(
     val dividerColor = if (isDarkTheme) DividerDark else DividerLight
     val strokeColor = Color.Transparent
 
-    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
+    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0" }
     var selectedAccentHex by remember { mutableStateOf(accentHex) }
     val accentColor = remember(selectedAccentHex) {
         try {

@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -407,14 +407,27 @@ fun NewContainerSheet(
                     .padding(16.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Text(
-                        text = "New environment",
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Default,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Brand tick — echoes the Mission Control header.
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primary,
+                                    CutCornerShape(3.dp)
+                                )
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "New environment",
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = DisplayFamily,
+                            letterSpacing = 0.3.sp,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
                     Text(
                         text = when {
                             showAdvancedWizard && currentStep == 1 -> "Name and user settings"
@@ -428,7 +441,8 @@ fun NewContainerSheet(
                         },
                         color = TextSecondary,
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Default
+                        fontFamily = MonoFamily,
+                        letterSpacing = 0.3.sp
                     )
                 }
 
@@ -437,9 +451,9 @@ fun NewContainerSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(CutCornerShape(12.dp))
                             .background(Color(0xFF2A1515))
-                            .border(BorderStroke(1.dp, Red), RoundedCornerShape(12.dp))
+                            .border(BorderStroke(1.dp, Red), CutCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Text(
@@ -447,7 +461,7 @@ fun NewContainerSheet(
                             color = Red,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            fontFamily = FontFamily.Default
+                            fontFamily = DisplayFamily
                         )
                         Text(
                             text = message,
@@ -587,7 +601,7 @@ fun NewContainerSheet(
                                 onDismiss()
                             },
                             modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CutCornerShape(10.dp),
                             contentPadding = PaddingValues(0.dp),
                             border = BorderStroke(1.dp, Red),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
@@ -605,7 +619,7 @@ fun NewContainerSheet(
                                 currentStep -= 1
                             },
                             modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CutCornerShape(10.dp),
                             contentPadding = PaddingValues(0.dp),
                             border = BorderStroke(1.dp, StrokeDark),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
@@ -639,17 +653,18 @@ fun NewContainerSheet(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CutCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = TextWhite
+                            contentColor = TextOnAccent
                         )
                     ) {
                         Text(
                             text = primaryLabel,
                             fontSize = if (downloadSizeLabel != null && currentStep >= maxStep) 12.sp else 13.sp,
-                            fontFamily = FontFamily.Default,
+                            fontFamily = DisplayFamily,
                             fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.2.sp,
                             maxLines = 1
                         )
                     }

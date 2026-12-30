@@ -45,9 +45,9 @@ class ThemeAccentColorsTest {
 
     @Test
     fun firstSwatchIsBrandDefaultAndMatchesAppWideFallback() {
-        assertEquals("#7C6CFF", THEME_ACCENT_COLORS.first())
+        assertEquals("#00E5A0", THEME_ACCENT_COLORS.first())
         // All "openvm_accent" fallbacks across the app must agree so a fresh
         // install shows one accent before the user ever picks one.
-        assertEquals("#7C6CFF", DEFAULT_ACCENT_HEX)
+        assertEquals("#00E5A0", DEFAULT_ACCENT_HEX)
     }
 }

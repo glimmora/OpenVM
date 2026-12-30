@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.MonoFamily
 
 /**
  * Wizard step 4 — REVIEW.
@@ -60,15 +61,15 @@ internal fun ReviewStepContent(
         Text(
             text = "REVIEW",
             color = TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.05.sp,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(14.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
@@ -113,7 +114,7 @@ internal fun ReviewStepContent(
         Spacer(modifier = Modifier.height(10.dp))
 
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = CutCornerShape(14.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -160,7 +161,7 @@ internal fun ReviewStepContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = CutCornerShape(12.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
@@ -196,7 +197,7 @@ private fun ReviewRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(CutCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

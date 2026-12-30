@@ -2,20 +2,20 @@
     <attr name="dividerColor" format="color" />
 
     <style name="Theme.OpenVM" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Main Colors (Aurora: indigo-violet) -->
-        <item name="colorPrimary">#7C6CFF</item>
-        <item name="colorPrimaryVariant">#5B4FD8</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+        <!-- Main Colors (Phosphor: electric mint on carbon) -->
+        <item name="colorPrimary">#00E5A0</item>
+        <item name="colorPrimaryVariant">#00B882</item>
+        <item name="colorOnPrimary">#02261A</item>
 
-        <item name="colorSecondary">#7C6CFF</item>
-        <item name="colorSecondaryVariant">#5B4FD8</item>
-        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondary">#00E5A0</item>
+        <item name="colorSecondaryVariant">#00B882</item>
+        <item name="colorOnSecondary">#02261A</item>
 
-        <!-- Backgrounds (Aurora: cool blue-slate surfaces) -->
-        <item name="android:windowBackground">#101318</item>
-        <item name="android:colorBackground">#101318</item>
-        <item name="colorSurface">#1A1E28</item>
-        <item name="colorOnSurface">#ECEEF6</item>
+        <!-- Backgrounds (Phosphor: green-tinted carbon surfaces) -->
+        <item name="android:windowBackground">#0B100E</item>
+        <item name="android:colorBackground">#0B100E</item>
+        <item name="colorSurface">#121917</item>
+        <item name="colorOnSurface">#E9F5EF</item>
 
         <!-- Edge-to-edge: transparent system bars; app draws behind them.
              Content uses WindowInsets / statusBarsPadding so UI is not under the status bar. -->
@@ -34,53 +34,53 @@
     <!-- Theme Overlay specifically for settings bottom sheet on light theme background -->
     <style name="BottomSheetLightThemeOverlay">
         <!-- Accent/Primary color for focused states, checked buttons, active slider -->
-        <item name="colorPrimary">#7C6CFF</item>
-        <item name="colorPrimaryVariant">#7C6CFF</item>
-        <item name="colorAccent">#7C6CFF</item>
-        <item name="colorControlActivated">#7C6CFF</item>
+        <item name="colorPrimary">#00A876</item>
+        <item name="colorPrimaryVariant">#00A876</item>
+        <item name="colorAccent">#00A876</item>
+        <item name="colorControlActivated">#00A876</item>
 
-        <item name="colorSecondary">#7C6CFF</item>
-        <item name="colorSecondaryVariant">#7C6CFF</item>
+        <item name="colorSecondary">#00A876</item>
+        <item name="colorSecondaryVariant">#00A876</item>
 
         <!-- Backgrounds and text for light theme bottom sheet -->
         <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:colorBackground">#FFFFFF</item>
         <item name="colorSurface">#FFFFFF</item>
-        <item name="colorOnSurface">#1B1E2B</item> <!-- Dark text / stroke base color -->
-        <item name="android:textColorPrimary">#1B1E2B</item>
-        <item name="android:textColorSecondary">#5A6076</item>
-        <item name="android:textColorHint">#5A6076</item>
-        <item name="dividerColor">#E3E6F0</item>
+        <item name="colorOnSurface">#15211C</item> <!-- Dark text / stroke base color -->
+        <item name="android:textColorPrimary">#15211C</item>
+        <item name="android:textColorSecondary">#4E5F58</item>
+        <item name="android:textColorHint">#4E5F58</item>
+        <item name="dividerColor">#DCE5E0</item>
     </style>
 
     <!-- Theme Overlay specifically for settings bottom sheet on dark theme background -->
     <style name="BottomSheetDarkThemeOverlay">
         <!-- Accent/Primary color for focused states, checked buttons, active slider -->
-        <item name="colorPrimary">#7C6CFF</item>
-        <item name="colorPrimaryVariant">#7C6CFF</item>
-        <item name="colorAccent">#7C6CFF</item>
-        <item name="colorControlActivated">#7C6CFF</item>
+        <item name="colorPrimary">#00E5A0</item>
+        <item name="colorPrimaryVariant">#00E5A0</item>
+        <item name="colorAccent">#00E5A0</item>
+        <item name="colorControlActivated">#00E5A0</item>
 
-        <item name="colorSecondary">#7C6CFF</item>
-        <item name="colorSecondaryVariant">#7C6CFF</item>
+        <item name="colorSecondary">#00E5A0</item>
+        <item name="colorSecondaryVariant">#00E5A0</item>
 
         <!-- Backgrounds and text for dark theme bottom sheet -->
-        <item name="android:windowBackground">#161A24</item>
-        <item name="android:colorBackground">#161A24</item>
-        <item name="colorSurface">#1A1E28</item>
-        <item name="colorOnSurface">#ECEEF6</item> <!-- Light text / stroke base color -->
-        <item name="android:textColorPrimary">#ECEEF6</item>
-        <item name="android:textColorSecondary">#99A0B8</item>
-        <item name="android:textColorHint">#99A0B8</item>
-        <item name="dividerColor">#2A2F40</item>
+        <item name="android:windowBackground">#0F1614</item>
+        <item name="android:colorBackground">#0F1614</item>
+        <item name="colorSurface">#121917</item>
+        <item name="colorOnSurface">#E9F5EF</item> <!-- Light text / stroke base color -->
+        <item name="android:textColorPrimary">#E9F5EF</item>
+        <item name="android:textColorSecondary">#92A8A0</item>
+        <item name="android:textColorHint">#92A8A0</item>
+        <item name="dividerColor">#25332D</item>
     </style>
 
     <style name="Theme.SheetLight" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowBackground">#FFFFFF</item>
-        <item name="android:statusBarColor">#F4F5FA</item>
-        <item name="android:navigationBarColor">#F4F5FA</item>
+        <item name="android:statusBarColor">#F0F4F2</item>
+        <item name="android:navigationBarColor">#F0F4F2</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
@@ -88,9 +88,9 @@
     <style name="Theme.SheetDark" parent="Theme.MaterialComponents.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>
-        <item name="android:windowBackground">#0B0E14</item>
-        <item name="android:statusBarColor">#0B0E14</item>
-        <item name="android:navigationBarColor">#0B0E14</item>
+        <item name="android:windowBackground">#070B0A</item>
+        <item name="android:statusBarColor">#070B0A</item>
+        <item name="android:navigationBarColor">#070B0A</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>

@@ -7,7 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,47 +33,26 @@ internal fun StepIndicator(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    // Phosphor segmented progress: beveled blocks replace the old circles+line.
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (i in 0 until stepsCount) {
             val isActive = i <= currentStep
             val isCurrent = i == currentStep
-
-            // Circle
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isActive) accent else inactive)
+                    .weight(1f)
+                    .height(8.dp)
+                    .background(if (isActive) accent else inactive, CutCornerShape(2.dp))
                     .border(
-                        width = 1.dp,
-                        color = if (isCurrent) accent else Color.Transparent,
-                        shape = RoundedCornerShape(50)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = (i + 1).toString(),
-                    color = if (isActive) TextWhite else TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default
-                )
-            }
-
-            // Connecting line
-            if (i < stepsCount - 1) {
-                val isLineActive = i < currentStep
-                Spacer(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(2.dp)
-                        .background(if (isLineActive) accent else inactive)
-                )
-            }
+                        width = if (isCurrent) 1.dp else 0.dp,
+                        color = accent,
+                        shape = CutCornerShape(2.dp)
+                    )
+            )
         }
     }
 }
@@ -124,8 +103,9 @@ internal fun Step1Content(
                 Text(
                     text = "Loading published images…",
                     color = TextSecondary,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Default
+                    fontSize = 12.sp,
+                    fontFamily = MonoFamily,
+                    letterSpacing = 0.3.sp
                 )
             }
         }
@@ -135,9 +115,9 @@ internal fun Step1Content(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Color(0xFF2A1515))
-                    .border(BorderStroke(1.dp, Red), RoundedCornerShape(12.dp))
+                    .border(BorderStroke(1.dp, Red), CutCornerShape(12.dp))
                     .padding(12.dp)
             ) {
                 Text(
@@ -162,10 +142,10 @@ internal fun Step1Content(
         Text(
             text = "DISTRIBUTION",
             color = TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.05.sp,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -222,10 +202,10 @@ internal fun Step1Content(
             Text(
                 text = "DESKTOP ENVIRONMENT",
                 color = TextSecondary,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
-                letterSpacing = 0.05.sp,
+                fontFamily = MonoFamily,
+                letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -272,10 +252,10 @@ internal fun Step1Content(
             Text(
                 text = "WINDOW MANAGER",
                 color = TextSecondary,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
-                letterSpacing = 0.05.sp,
+                fontFamily = MonoFamily,
+                letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -319,10 +299,10 @@ internal fun Step1Content(
             Text(
                 text = "GUI SERVER",
                 color = TextSecondary,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
-                letterSpacing = 0.05.sp,
+                fontFamily = MonoFamily,
+                letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -353,7 +333,7 @@ internal fun Step1Content(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 20.dp, bottom = 20.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = CutCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 ),
@@ -370,10 +350,10 @@ internal fun Step1Content(
                     Text(
                         text = infoTitle,
                         color = infoColor,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Default,
-                        letterSpacing = 0.05.sp,
+                        fontFamily = MonoFamily,
+                        letterSpacing = 0.5.sp,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                     Text(
@@ -442,10 +422,10 @@ private fun OtherDistroSectionHeader(modifier: Modifier = Modifier) {
         Text(
             text = "MORE",
             color = labelColor,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.08.sp,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.5.sp,
         )
         Spacer(modifier = Modifier.width(10.dp))
         HorizontalDivider(
@@ -484,9 +464,9 @@ internal fun DistroCard(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(12.dp))
             .background(bgC)
-            .border(BorderStroke(strokeW, strokeC), RoundedCornerShape(12.dp))
+            .border(BorderStroke(strokeW, strokeC), CutCornerShape(12.dp))
             .clickable(enabled = !isComingSoon, onClick = {
                 view.performClickHaptic()
                 onClick()
@@ -516,7 +496,7 @@ internal fun DistroCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DisplayFamily,
                     maxLines = 1,
                     softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -525,7 +505,7 @@ internal fun DistroCard(
                     text = distro.desc,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = MonoFamily,
                     maxLines = 1,
                     softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -538,7 +518,7 @@ internal fun DistroCard(
                 .align(Alignment.TopEnd)
                 .background(
                     badgeBg.copy(alpha = 0.9f),
-                    shape = RoundedCornerShape(topEnd = 10.dp, bottomStart = 5.dp),
+                    shape = CutCornerShape(bottomStart = 5.dp),
                 )
                 .padding(horizontal = 5.dp, vertical = 2.dp)
         ) {
@@ -547,7 +527,7 @@ internal fun DistroCard(
                 color = TextWhite,
                 fontSize = badgeFont,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = MonoFamily,
                 maxLines = 1,
             )
         }
@@ -576,9 +556,9 @@ internal fun DECard(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(12.dp))
             .background(bgC)
-            .border(BorderStroke(strokeW, strokeC), RoundedCornerShape(12.dp))
+            .border(BorderStroke(strokeW, strokeC), CutCornerShape(12.dp))
             .clickable(onClick = {
                 view.performClickHaptic()
                 onClick()
@@ -623,14 +603,14 @@ internal fun DECard(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DisplayFamily,
                     maxLines = 1
                 )
                 Text(
                     text = de.desc,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 9.sp,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = MonoFamily,
                     maxLines = 1
                 )
             }
@@ -646,15 +626,15 @@ internal fun DECard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .background(badgeBg.copy(alpha = 0.86f), shape = RoundedCornerShape(topEnd = 10.dp, bottomStart = 5.dp))
+                    .background(badgeBg.copy(alpha = 0.86f), shape = CutCornerShape(bottomStart = 5.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
                     text = badgeText,
                     color = TextWhite,
-                    fontSize = 5.sp,
+                    fontSize = 6.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default
+                    fontFamily = MonoFamily
                 )
             }
         }

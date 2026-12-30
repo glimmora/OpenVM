@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.ui.theme.Amber
+import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.MonoFamily
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.TextWhite
 import com.openvm.ui.utils.performClickHaptic
@@ -59,10 +61,10 @@ internal fun VariantStepContent(
         Text(
             text = "VARIANT",
             color = TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Default,
-            letterSpacing = 0.05.sp,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 4.dp)
         )
         Text(
@@ -95,7 +97,7 @@ internal fun VariantStepContent(
                     else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                 }
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CutCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (selected) {
                             MaterialTheme.colorScheme.surfaceVariant
@@ -129,7 +131,7 @@ internal fun VariantStepContent(
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Default
+                                    fontFamily = DisplayFamily
                                 )
                                 if (variant.recommended) {
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -138,10 +140,10 @@ internal fun VariantStepContent(
                                         color = TextWhite,
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Default,
-                                        letterSpacing = 0.05.sp,
+                                        fontFamily = MonoFamily,
+                                        letterSpacing = 0.2.sp,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(CutCornerShape(3.dp))
                                             .background(Amber.copy(alpha = 0.9f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
@@ -167,8 +169,8 @@ internal fun VariantStepContent(
                                 TextSecondary
                             },
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Default
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = MonoFamily
                         )
                     }
                 }

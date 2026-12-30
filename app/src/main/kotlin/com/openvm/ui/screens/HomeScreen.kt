@@ -17,8 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -39,11 +38,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.R
-import com.openvm.ui.theme.DisplayFamily
 import com.openvm.ui.theme.DividerLight
+import com.openvm.ui.theme.DisplayFamily
+import com.openvm.ui.theme.MonoFamily
 import com.openvm.ui.theme.StrokeDark
 import com.openvm.ui.theme.TextOnAccent
-import com.openvm.ui.theme.TextWhite
 
 @Composable
 fun HomeScreen(
@@ -59,7 +58,9 @@ fun HomeScreen(
      * user has stopped at least one GUI/terminal session). Null when hidden.
      */
     onShowFeedback: (() -> Unit)? = null,
-    onDismissFeedback: (() -> Unit)? = null
+    onDismissFeedback: (() -> Unit)? = null,
+    /** Number of environments for the mission-control header readout (-1 hides). */
+    environmentCount: Int = -1
 ) {
     val scrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxSize()) {
@@ -69,9 +70,11 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
-                .padding(top = 16.dp, bottom = 12.dp),
+                .padding(top = 12.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            MissionControlHeader(environmentCount = environmentCount)
+            Spacer(modifier = Modifier.height(12.dp))
             if (!hasContainers) {
                 EmptyHomeState(onAddContainer = onAddContainer)
             } else {
@@ -110,6 +113,71 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Mission-control header: brand tick + Chakra Petch title + mono environment
+ * readout. Gives Home an instrument-panel identity distinct from card-grid
+ * launcher homes.
+ */
+@Composable
+private fun MissionControlHeader(environmentCount: Int) {
+    val accent = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Brand tick: beveled mint block — echoes the launcher mark.
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .background(accent, CutCornerShape(4.dp))
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "MISSION CONTROL",
+                color = onSurface,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DisplayFamily,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            if (environmentCount >= 0) {
+                Text(
+                    text = String.format(java.util.Locale.US, "%02d ENV", environmentCount),
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFamily,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        // Divider: hairline with a mint leader segment.
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        if (isSystemInDarkTheme()) StrokeDark else DividerLight
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(2.dp)
+                    .background(accent, CutCornerShape(1.dp))
+            )
+        }
+    }
+}
+
 @Composable
 private fun HomeBottomStrip(
     emoji: String,
@@ -128,11 +196,18 @@ private fun HomeBottomStrip(
         modifier = Modifier
             .fillMaxWidth()
             .background(surface)
-            .border(width = 1.dp, color = border)
             .clickable(onClick = onOpen)
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Accent edge replaces the old full border — quieter, more instrument-like.
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .background(accent, CutCornerShape(1.dp))
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(text = emoji, fontSize = 18.sp)
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -149,15 +224,17 @@ private fun HomeBottomStrip(
                 text = subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Default
+                fontFamily = MonoFamily,
+                letterSpacing = 0.1.sp
             )
         }
         Text(
-            text = actionLabel,
+            text = actionLabel.uppercase(),
             color = accent,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Default,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.4.sp,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
         if (onDismiss != null) {
@@ -174,13 +251,19 @@ private fun HomeBottomStrip(
             }
         }
     }
+    // Hairline separating strip from the deck below.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(border)
+    )
 }
 
 @Composable
 private fun EmptyHomeState(onAddContainer: () -> Unit) {
     val accentColor = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val darkTheme = isSystemInDarkTheme()
 
     Column(
         modifier = Modifier
@@ -191,17 +274,17 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(96.dp)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(CutCornerShape(26.dp))
                 .background(accentColor.copy(alpha = 0.14f))
-                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+                .border(1.dp, accentColor.copy(alpha = 0.35f), CutCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_openvm_aurora),
+                painter = painterResource(R.drawable.ic_openvm_phosphor),
                 contentDescription = "OpenVM",
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(CutCornerShape(20.dp))
             )
         }
 
@@ -213,7 +296,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = DisplayFamily,
-            letterSpacing = (-0.2).sp,
+            letterSpacing = 0.2.sp,
             textAlign = TextAlign.Center
         )
 
@@ -234,14 +317,16 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(CutCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, if (isSystemInDarkTheme()) StrokeDark else DividerLight, CutCornerShape(16.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            EmptyStep(number = "1", title = "Create", detail = "Pick Debian, Arch, Ubuntu, or Alpine")
-            EmptyStep(number = "2", title = "Install", detail = "Needs Wi‑Fi and free storage")
-            EmptyStep(number = "3", title = "Launch", detail = "Open desktop or terminal, then install apps")
+            // Boot-sequence steps: mono numbering, prompt-style arrows.
+            EmptyStep(number = "01", title = "Create", detail = "Pick Debian, Arch, Ubuntu, or Alpine")
+            EmptyStep(number = "02", title = "Install", detail = "Needs Wi‑Fi and free storage")
+            EmptyStep(number = "03", title = "Launch", detail = "Open desktop or terminal, then install apps")
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -250,9 +335,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
             onClick = onAddContainer,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accentColor,
-                contentColor = if (darkTheme) TextWhite else TextOnAccent
+                contentColor = TextOnAccent
             ),
-            shape = RoundedCornerShape(25.dp),
+            shape = CutCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -262,7 +347,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = DisplayFamily,
-                letterSpacing = 0.1.sp
+                letterSpacing = 0.3.sp
             )
         }
     }
@@ -274,34 +359,45 @@ private fun EmptyStep(number: String, title: String, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .background(accent.copy(alpha = 0.12f), CircleShape)
-                .border(1.5.dp, accent.copy(alpha = 0.55f), CircleShape),
+                .size(34.dp)
+                .background(accent.copy(alpha = 0.12f), CutCornerShape(8.dp))
+                .border(1.dp, accent.copy(alpha = 0.55f), CutCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = number,
                 color = accent,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = DisplayFamily
+                fontFamily = MonoFamily
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = DisplayFamily,
-                letterSpacing = 0.1.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = ">",
+                    color = accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFamily
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = DisplayFamily,
+                    letterSpacing = 0.15.sp
+                )
+            }
             Text(
                 text = detail,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Default
+                fontFamily = FontFamily.Default,
+                modifier = Modifier.padding(start = 14.dp)
             )
         }
     }

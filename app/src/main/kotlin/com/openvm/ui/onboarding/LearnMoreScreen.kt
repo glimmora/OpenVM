@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -460,7 +460,7 @@ fun LearnMoreScreen(
                             containerColor = accentColor,
                             contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
@@ -530,9 +530,9 @@ private fun TopicChip(
     Row(
         modifier = modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CutCornerShape(8.dp))
             .background(bg)
-            .border(1.dp, stroke, RoundedCornerShape(10.dp))
+            .border(1.dp, stroke, CutCornerShape(8.dp))
             .clickable {
                 view.performClickHaptic()
                 onClick()
@@ -580,9 +580,9 @@ private fun EmptyTopicState(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(12.dp))
             .background(cardBg)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .border(1.dp, border, CutCornerShape(12.dp))
             .padding(horizontal = 18.dp, vertical = 20.dp)
     ) {
         Text(
@@ -629,7 +629,7 @@ private fun EmptyTopicState(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CutCornerShape(8.dp))
                 .background(accentColor.copy(alpha = 0.10f))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
@@ -665,16 +665,16 @@ private fun TopicDetail(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(12.dp))
             .background(cardBg)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .border(1.dp, border, CutCornerShape(12.dp))
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CutCornerShape(8.dp))
                     .background(accentColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -822,9 +822,9 @@ private fun TopicDetail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CutCornerShape(8.dp))
                         .background(optBg)
-                        .border(1.dp, optBorder, RoundedCornerShape(10.dp))
+                        .border(1.dp, optBorder, CutCornerShape(8.dp))
                         .clickable(enabled = !solved) {
                             view.performClickHaptic()
                             onQuizPick(idx)
@@ -881,9 +881,9 @@ private fun TopicDetail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CutCornerShape(8.dp))
                         .background(mutedSurface)
-                        .border(1.dp, border, RoundedCornerShape(10.dp))
+                        .border(1.dp, border, CutCornerShape(8.dp))
                         .clickable {
                             view.performClickHaptic()
                             onCopy(cmd.command)

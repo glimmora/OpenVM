@@ -6,6 +6,36 @@ All notable changes to this project are documented in this file.
 
 ### Features
 
+- **Phosphor design system — full UI/UX identity overhaul** — the app sheds the
+  indigo-violet "Aurora" look for a distinct **phosphor-mint-on-carbon** identity
+  (electric mint `#00E5A0`, green-tinted carbon surfaces, coral/amber accents) with a
+  **cut-corner (beveled) shape language** across every surface: cards, buttons,
+  chips, dialogs, progress bars and the new Material 3 shape ramp. Typography moves
+  to **Chakra Petch** (squared display) + **JetBrains Mono** (instrument labels,
+  stats readouts, status badges — both SIL OFL, bundled with licenses). Nothing about
+  the interaction logic changed — same flows, callbacks and semantics, entirely new
+  chassis.
+- **Mission Control home** — Home now opens with an instrument-panel header (brand
+  tick, Chakra Petch title, mono `NN ENV` readout, hairline with mint leader) and a
+  terminal-boot styled empty state (`01/02/03` mono steps with `>` prompt arrows).
+- **Console-row container cards** — environments render as console rows: distro brand
+  edge strip down the left side, beveled distro tile, status LED next to the mono
+  subtitle, mono storage/`INSTALLING` readouts, beveled progress bars and action
+  buttons.
+- **Command Deck navigation** — the floating pill bottom bar is replaced by an
+  edge-to-edge carbon deck with a hairline top edge, cut-corner segment plates and
+  mono uppercase labels (HOME / SETTINGS), animating mint fill on selection.
+- **Gallery-style install wizard** — the New environment wizard gets beveled distro /
+  DE / variant tiles, a segmented beveled step indicator, mono section headers
+  (DISTRIBUTION / VARIANT / ACCOUNT / …), mono size readouts, cut-corner corner
+  badges and beveled CTA plates.
+- **Terminal chrome** — session tabs are now mono with beveled plates and an active
+  session status square; the default terminal palette is **Phosphor Night**
+  (mint cursor and ANSI green/cyan on green-tinted carbon).
+- **New brand mark** — the launcher (adaptive + monochrome + splash) and in-app logo
+  are a cut-corner OV monogram on mint; splash and window backgrounds are
+  green-tinted carbon; all XML themes migrated to the new palette.
+
 - **4-step install wizard (New environment)** — the prebuilt install flow is now a
   proper step wizard: **1. distribution → 2. variant** (Minimal / XFCE / … with real
   download sizes from the catalog) **→ 3. account** (session identity, Linux username,

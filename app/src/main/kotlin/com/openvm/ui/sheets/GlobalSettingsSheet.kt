@@ -4,7 +4,7 @@ import android.content.Intent
 import androidx.preference.PreferenceManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,7 +45,7 @@ fun GlobalSettingsSheet(
     val backgroundSheetColor = if (isDarkTheme) BackgroundDark else BackgroundLight
 
     // Accent Color loading from openvm settings
-    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#7C6CFF") ?: "#7C6CFF" }
+    val accentHex = remember { sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0" }
     val accentColor = remember(accentHex) {
         try {
             Color(android.graphics.Color.parseColor(accentHex))
@@ -177,7 +177,7 @@ fun GlobalSettingsSheet(
                 }
             },
             containerColor = backgroundSheetColor,
-            shape = RoundedCornerShape(8.dp)
+            shape = CutCornerShape(8.dp)
         )
     }
 

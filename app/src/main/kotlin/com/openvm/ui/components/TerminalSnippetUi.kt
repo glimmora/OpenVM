@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -185,9 +185,9 @@ internal fun TerminalUrlOpenSuggestion(
             .widthIn(max = maxPanelW)
             .wrapContentWidth(align = Alignment.Start)
             .onSizeChanged { panelWidthPx = it.width }
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CutCornerShape(4.dp))
             .background(surface.copy(alpha = 0.88f))
-            .border(0.5.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+            .border(0.5.dp, accent.copy(alpha = 0.35f), CutCornerShape(4.dp))
             .padding(vertical = panelPadV),
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start
@@ -280,9 +280,9 @@ internal fun SnippetCursorSuggestions(
             .widthIn(max = maxPanelW)
             .wrapContentWidth(align = Alignment.Start)
             .onSizeChanged { panelWidthPx = it.width }
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CutCornerShape(4.dp))
             .background(surface.copy(alpha = 0.78f))
-            .border(0.5.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(4.dp))
+            .border(0.5.dp, accent.copy(alpha = 0.22f), CutCornerShape(4.dp))
             .padding(vertical = panelPadV),
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start
@@ -350,7 +350,7 @@ internal fun MacroListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(CutCornerShape(8.dp))
             .background(StrokeLight.copy(alpha = 0.25f))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -382,7 +382,7 @@ internal fun MacroListRow(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(CutCornerShape(4.dp))
                         .background(accent.copy(alpha = 0.12f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
