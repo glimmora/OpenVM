@@ -87,7 +87,16 @@ jobs:
       - name: Set up wasmdroid (local instance)
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/Aditya1404Sal/wasmdroid.git "$HOME/wasmdroid"
+          # PINNED to 8dd0d0d4 (2026-12-29): run 55 proved this tree boots,
+          # installs and runs the APK; the harness scratch paths (/data/local/
+          # tmp) are tuned for its read-only /sdcard-root FUSE. Cloning master
+          # unpinned let upstream FUSE changes silently break the suite
+          # (runs 53-55) — bump the pin deliberately after re-validating.
+          WASMDROID_SHA=8dd0d0d4aab3512c353a8fd45634df4098330225
+          git init -q "$HOME/wasmdroid"
+          git -C "$HOME/wasmdroid" remote add origin https://github.com/Aditya1404Sal/wasmdroid.git
+          git -C "$HOME/wasmdroid" fetch -q --depth 1 origin "$WASMDROID_SHA"
+          git -C "$HOME/wasmdroid" checkout -q FETCH_HEAD
           # Download the release files with curl (resumable, robust), then let
           # run.mjs verify SHA-256 and start the server on 127.0.0.1:8497.
           cd "$HOME/wasmdroid"

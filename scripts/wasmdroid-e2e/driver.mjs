@@ -26,7 +26,7 @@ const execFileP = promisify(execFile);
 // pushed oq.sh helper is unavailable. Typed lines garble above ~200 chars
 // (observed runs 34–36: spaces drop, shell shows a `>` continuation prompt),
 // so every UI query normally goes through the pushed helper instead.
-const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /sdcard/u; for i in 1 2 3; do timeout 8 uiautomator dump /sdcard/u >/dev/null 2>&1; [ -f /sdcard/u ] && break; sleep 1; done";
+const UIDUMP = "pkill -f uiautomator 2>/dev/null; rm -f /data/local/tmp/u; for i in 1 2 3; do timeout 8 uiautomator dump /data/local/tmp/u >/dev/null 2>&1; [ -f /data/local/tmp/u ] && break; sleep 1; done";
 
 // oq.sh — device-side UI-query helper, PUSHED to /sdcard/Download (never
 // typed). Short typed invocations: `sh oq.sh q 'needle'`, `sh oq.sh S`, …
@@ -42,17 +42,28 @@ const OQ_SCRIPT = `#!/system/bin/sh
 #   bc <text>  -> bounds coords    contains text (A, then B)
 #   S          -> visible texts summary
 #   E          -> EditText bounds
+# Scratch dir: /sdcard ROOT is a read-only FUSE view (run 55: "can't create
+# /sdcard/e: Read-only file system" — dump + stderr both died there). Probe a
+# writable dir once; /data/local/tmp is what adb uses and proved writable when
+# staging the APK (run 55 fallback path), /sdcard/Download is the other
+# writable spot. U = dump file, E = dump stderr — both DEFINED before use
+# (run 55 also grepped an empty "$U" because it was never set).
+D=/data/local/tmp
+touch "$D/.ow" 2>/dev/null || D=/sdcard/Download
+rm -f "$D/.ow" 2>/dev/null
+U="$D/u"
+E="$D/e"
 DUMP() {
   pkill -f uiautomator 2>/dev/null
-  rm -f /sdcard/u /sdcard/e
+  rm -f "$U" "$E"
   i=0
   while [ "$i" -lt 3 ]; do
-    timeout 8 uiautomator dump /sdcard/u >/dev/null 2>/sdcard/e
-    [ -f /sdcard/u ] && return 0
+    timeout 8 uiautomator dump "$U" >/dev/null 2>"$E"
+    [ -f "$U" ] && return 0
     sleep 1
     i=$((i+1))
   done
-  echo DUMPFAIL:$(tail -1 /sdcard/e 2>/dev/null)
+  echo DUMPFAIL:$(tail -1 "$E" 2>/dev/null)
   return 1
 }
 COORDS='\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]'
@@ -429,7 +440,7 @@ export class Phone {
     const out = this.oq
       ? await this.term(`sh ${this.oq} ${exact ? 't' : 's'} '${shellEsc(what)}'`, { timeout: 60000 }).catch(() => '')
       : await this.term(
-          `${UIDUMP}; grep -q '${shellEsc(q)}' /sdcard/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
+          `${UIDUMP}; grep -q '${shellEsc(q)}' /data/local/tmp/u 2>/dev/null && echo YYYESYY || echo YYNOYY`,
           { timeout: 60000 },
         ).catch(() => '');
     if (fuzzyHas(out, 'YYYESYY')) return true;
@@ -469,31 +480,87 @@ export class Phone {
 
   /** OCR bounds: tesseract TSV word boxes over the phone canvas. Matches any
    *  word of the label (buttons render their full text; tapping a word hits
-   *  the button). Last match wins, mirroring the uiautomator path. */
+   *  the button). Last match wins, mirroring the uiautomator path.
+   *
+   *  Three variants, because run 55 showed the raw frame alone is not enough:
+   *  tesseract's psm-3 layout analysis DROPS button labels rendered dark on a
+   *  saturated pill ("Next" on purple was invisible; body text was fine).
+   *  Variants are built INSIDE the page from the #fb canvas (no extra deps):
+   *   1. raw page screenshot, psm 3           — body/label text
+   *   2. canvas 2x + binarize(gray<100), psm 11 — low-contrast pill buttons
+   *   3. canvas 2x plain, psm 11              — sparse text, high-res labels
+   *  Each variant reports coordinates in its own pixel space, so mapping is
+   *  per-variant: screenshot → clip offset + page→phone scale; canvas
+   *  variants are already phone space, just divided by the upscale factor. */
   async findBoundsOcr(what) {
     const { box, cw, ch } = await this.phoneCanvasBox();
     const file = path.join(this.out, '_phone.png');
     const clip = { x: Math.max(0, box.x - 6), y: Math.max(0, box.y - 6), width: box.width + 12, height: box.height + 12 };
     await this.page.screenshot({ path: file, clip, timeout: 15000 });
-    const { stdout } = await execFileP('tesseract', [file, 'stdout', '--psm', '3', 'tsv'], { timeout: 60000 });
+    const variants = [{ file, scale: 1, psm: '3', canvas: false }];
+    try {
+      for (const [name, binarize] of [['up2bin', true], ['up2', false]]) {
+        const dataUrl = await this.page.evaluate((bin) => {
+          const src = document.querySelector('#fb');
+          if (!src || !src.width || !src.height) return '';
+          const out = document.createElement('canvas');
+          out.width = src.width * 2; out.height = src.height * 2;
+          const ctx = out.getContext('2d');
+          ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(src, 0, 0, out.width, out.height);
+          if (bin) {
+            const img = ctx.getImageData(0, 0, out.width, out.height);
+            const d = img.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const v = g < 100 ? 0 : 255;
+              d[i] = v; d[i + 1] = v; d[i + 2] = v;
+            }
+            ctx.putImageData(img, 0, 0);
+          }
+          return out.toDataURL('image/png');
+        }, binarize);
+        if (!dataUrl) continue;
+        const vf = path.join(this.out, `_${name}.png`);
+        fs.writeFileSync(vf, Buffer.from(dataUrl.split(',')[1], 'base64'));
+        variants.push({ file: vf, scale: 2, psm: '11', canvas: true });
+      }
+    } catch { /* canvas unavailable or tainted — raw variant only */ }
     const words = new Set(String(what).toLowerCase().split(/\s+/).filter((w) => w.length > 2));
-    // TSV coords are clip-relative page pixels; map them to PHONE pixels
-    // (what `input tap` expects) through the #fb canvas rect.
     const sx = cw / box.width;
     const sy = ch / box.height;
     const hits = [];
-    for (const line of stdout.split('\n').slice(1)) {
-      const c = line.split('\t');
-      if (c.length < 12) continue;
-      const text = c[11].trim();
-      if (!text || !words.has(text.toLowerCase())) continue;
-      const px1 = +c[6] + clip.x - box.x;
-      const py1 = +c[7] + clip.y - box.y;
-      const x1 = Math.round(px1 * sx);
-      const y1 = Math.round(py1 * sy);
-      const x2 = Math.round((px1 + +c[8]) * sx);
-      const y2 = Math.round((py1 + +c[9]) * sy);
-      if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) hits.push([x1, y1, x2, y2]);
+    for (const v of variants) {
+      let stdout = '';
+      try {
+        ({ stdout } = await execFileP('tesseract', [v.file, 'stdout', '--psm', v.psm, 'tsv'], { timeout: 60000 }));
+      } catch { continue; }
+      for (const line of stdout.split('\n').slice(1)) {
+        const c = line.split('\t');
+        if (c.length < 12) continue;
+        const text = c[11].trim();
+        if (!text || !words.has(text.toLowerCase())) continue;
+        let x1, y1, x2, y2;
+        if (v.canvas) {
+          // Canvas variant: pixels are phone pixels at v.scale zoom.
+          x1 = Math.round(+c[6] / v.scale);
+          y1 = Math.round(+c[7] / v.scale);
+          x2 = Math.round((+c[6] + +c[8]) / v.scale);
+          y2 = Math.round((+c[7] + +c[9]) / v.scale);
+        } else {
+          // Raw screenshot: TSV coords are clip-relative page pixels; map
+          // them to PHONE pixels (what `input tap` expects) through the
+          // #fb canvas rect.
+          const px1 = +c[6] + clip.x - box.x;
+          const py1 = +c[7] + clip.y - box.y;
+          x1 = Math.round(px1 * sx);
+          y1 = Math.round(py1 * sy);
+          x2 = Math.round((px1 + +c[8]) * sx);
+          y2 = Math.round((py1 + +c[9]) * sy);
+        }
+        if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) hits.push([x1, y1, x2, y2]);
+      }
+      if (hits.length) break; // first variant that sees the label wins
     }
     return hits.length ? hits[hits.length - 1] : null;
   }
@@ -536,8 +603,8 @@ export class Phone {
         ? `${attr}=.[^"]*${xmlEsc(what)}[^"]*.`
         : `${attr}=${xmlEsc2(what)}`;
       boundsPat = 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"';
-      const cmdA = `${UIDUMP}; grep -oE '${needle}[^>]*${boundsPat}' /sdcard/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
-      const cmdB = `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
+      const cmdA = `${UIDUMP}; grep -oE '${needle}[^>]*${boundsPat}' /data/local/tmp/u 2>/dev/null | grep -o '\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]' | tail -4`;
+      const cmdB = `${UIDUMP}; sed 's#><#>\\n<#g' /data/local/tmp/u | grep '${needle}' | grep -o '${boundsPat}' | tail -4`;
       out = await this.term(cmdA, { timeout: 90000 }).catch(() => '');
       logLine(this.out, 'bounds.log', `[A] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
       if (!out.trim()) {
@@ -545,7 +612,7 @@ export class Phone {
         logLine(this.out, 'bounds.log', `[B] ${what}: ${JSON.stringify(out.slice(0, 300))}`);
       }
       if (!out.trim()) {
-        const diag = await this.term(`${UIDUMP}; wc -c /sdcard/u; sed 's#><#>\\n<#g' /sdcard/u | head -2`, { timeout: 90000 }).catch(() => '');
+        const diag = await this.term(`${UIDUMP}; wc -c /data/local/tmp/u; sed 's#><#>\\n<#g' /data/local/tmp/u | head -2`, { timeout: 90000 }).catch(() => '');
         logLine(this.out, 'bounds.log', `[diag] ${what}: ${diag.slice(0, 500)}`);
         return null;
       }
@@ -576,7 +643,7 @@ export class Phone {
     const out = this.oq
       ? await this.term(`sh ${this.oq} E`, { timeout: 60000 }).catch(() => '')
       : await this.term(
-          `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u 2>/dev/null | grep 'EditText' | grep -o 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"' | head -6`,
+          `${UIDUMP}; sed 's#><#>\\n<#g' /data/local/tmp/u 2>/dev/null | grep 'EditText' | grep -o 'bounds="\\[[0-9]*,[0-9]*\\]\\[[0-9]*,[0-9]*\\]"' | head -6`,
           { timeout: 60000 },
         ).catch(() => '');
     const re = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g;
@@ -613,7 +680,7 @@ export class Phone {
     const out = this.oq
       ? await this.term(`sh ${this.oq} S`, { timeout: 60000 }).catch(() => '')
       : await this.term(
-          `${UIDUMP}; sed 's#><#>\\n<#g' /sdcard/u 2>/dev/null | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~'`,
+          `${UIDUMP}; sed 's#><#>\\n<#g' /data/local/tmp/u 2>/dev/null | grep -o 'text="[^"]*"\\|content-desc="[^"]*"' | head -40 | tr '\\n' '~'`,
           { timeout: 60000 },
         ).catch(() => '');
     if (/DUMPFAIL/.test(out)) {

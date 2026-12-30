@@ -210,7 +210,7 @@ try {
   }
   if (!onboardingShown) {
     const ui = await phone.uiSummary().catch(() => []);
-    const dumpdiag = await phone.term('timeout 10 uiautomator dump /sdcard/ud 2>&1 | tail -2', { timeout: 45000 }).catch(() => '');
+    const dumpdiag = await phone.term('timeout 10 uiautomator dump /data/local/tmp/ud 2>&1 | tail -2', { timeout: 45000 }).catch(() => '');
     throw new Error(`onboarding did not appear. UI: ${ui.join(' | ').slice(0, 400)}\nrawdump: ${dumpdiag.slice(0, 300)}`);
   }
   // Runtime permission dialogs (notifications on 13+) — accept them wherever
@@ -226,9 +226,16 @@ try {
   await dismissPerms();
   const onboardingShots = [];
   const nextTexts = ['Next', 'Next', 'Next', 'Agree and continue'];
-  for (let p = 0; p < 4; p++) {
+  let skippedOnboarding = false;
+  for (let p = 0; p < 4 && !skippedOnboarding; p++) {
     onboardingShots.push(await phone.shot(`onboarding-${p + 1}`));
-    if (!(await phone.tapText(nextTexts[p], { contains: true }))) warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found`, onboardingShots);
+    if (!(await phone.tapText(nextTexts[p], { contains: true }))) {
+      // Run 55: a dump+OCR outage can swallow "Next" — "Skip" jumps straight
+      // to the home screen, which is what the walk is really for. Try it
+      // before giving up on this page.
+      warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found — trying Skip`, onboardingShots);
+      if (await phone.tapText('Skip')) { skippedOnboarding = true; break; }
+    }
     await sleep(1800);
     await dismissPerms();
   }
