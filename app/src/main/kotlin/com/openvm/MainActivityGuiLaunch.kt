@@ -41,7 +41,7 @@ internal fun MainActivity.maybeWarnLowRamThen(onContinue: () -> Unit) {
 
 internal fun MainActivity.handleOnLaunchGui(container: ContainerConfig) {
     // Release builds never resume Wayland (feature gated); treat stored mode as x11.
-    val waylandOk = FeatureGates.isWaylandEnabled(this)
+    val waylandOk = FeatureGates.canLaunchWayland(this)
     val effectiveMode = FeatureGates.effectiveGuiMode(this, selectedGuiMode)
     rehydrateActiveSessionState()
     val isWaylandAlive = waylandOk && effectiveMode == "wayland" &&
@@ -173,7 +173,7 @@ internal fun MainActivity.handleOnLaunchShell(container: ContainerConfig) {
         return
     }
 
-    val waylandOk = FeatureGates.isWaylandEnabled(this)
+    val waylandOk = FeatureGates.canLaunchWayland(this)
     val effectiveMode = FeatureGates.effectiveGuiMode(this, selectedGuiMode)
     val isWaylandAlive = waylandOk && effectiveMode == "wayland" &&
         isAppProcessSuffixRunning(":wayland")

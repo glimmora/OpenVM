@@ -452,8 +452,8 @@ internal fun variantOptionsForCatalog(
     val ids = (byDesktop.keys + (desktops.map { it.id } + "none"))
         .distinct()
         .sortedBy { id -> order.indexOf(id).let { if (it >= 0) it else order.size } }
-    val recommendedId = ids.firstOrNull { it != "none" && it == "xfce4" }
-        ?: ids.firstOrNull { it != "none" }
+    val recommendedId = ids.firstOrNull { it != "none" && it == "xfce4" && byDesktop[it] != null }
+        ?: ids.firstOrNull { it != "none" && byDesktop[it] != null }
     return ids.map { id ->
         val size = byDesktop[id]
         VariantOption(

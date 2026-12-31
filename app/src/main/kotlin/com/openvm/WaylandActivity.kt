@@ -188,9 +188,18 @@ open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistr
     // ─────────────────────────────────────────────────────────────────────────
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // UnsatisfiedLinkError is an Error, not an Exception — the old
+        // `catch (e: Exception)` never fired, so x86_64 debug builds (emulator
+        // E2E) hard-crashed here instead of degrading. The prebuilt
+        // wayland_compositor engine is arm64-only.
+        if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            android.util.Log.e("WaylandActivity", "wayland_compositor requires arm64-v8a; ABIs=${Build.SUPPORTED_ABIS.toList()}")
+            finish()
+            return
+        }
         try {
             System.loadLibrary("wayland_compositor")
-        } catch (e: Exception) {
+        } catch (e: UnsatisfiedLinkError) {
             android.util.Log.e("WaylandActivity", "Failed to load wayland_compositor library", e)
         }
         savedStateRegistryController.performRestore(savedInstanceState)
@@ -204,7 +213,7 @@ open class WaylandActivity : NativeActivity(), LifecycleOwner, SavedStateRegistr
         // Register termination receiver
         val filter = android.content.IntentFilter("com.openvm.ACTION_TERMINATE_SESSION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(terminateReceiver, filter, Context.RECEIVER_EXPORTED)
+            registerReceiver(terminateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(terminateReceiver, filter)
         }

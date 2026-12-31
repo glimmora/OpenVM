@@ -275,7 +275,10 @@ class GuiSessionManager(
 
     fun switchToGUIWindow() {
         loadSettings()
-        if (selectedGuiMode == "wayland" && FeatureGates.isWaylandEnabled(activity)) {
+        // canLaunchWayland (not isWaylandEnabled): the wayland_compositor
+        // engine is arm64-only — x86_64 debug builds must fall back to X11,
+        // not crash with UnsatisfiedLinkError in NativeActivity.
+        if (selectedGuiMode == "wayland" && FeatureGates.canLaunchWayland(activity)) {
             startNativeWaylandWindow()
         } else {
             startNativeX11Window()

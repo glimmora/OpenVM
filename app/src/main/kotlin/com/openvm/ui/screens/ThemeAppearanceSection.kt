@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -293,6 +294,8 @@ private fun SolidAccentCircle(
     val checkColor = if (color.luminance() > 0.55f) Color(0xFF141414) else Color.White
     Box(
         modifier = Modifier
+            // 28dp swatch inside an at-least-48dp interactive area (a11y).
+            .minimumInteractiveComponentSize()
             .size(28.dp)
             .clip(CircleShape)
             .background(color)

@@ -197,7 +197,7 @@ private fun DeckSegment(
 
     Row(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(CutCornerShape(10.dp))
             .background(plate)
             .clickable(onClick = onClick)

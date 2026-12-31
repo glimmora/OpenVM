@@ -60,7 +60,10 @@ fun HomeScreen(
     onShowFeedback: (() -> Unit)? = null,
     onDismissFeedback: (() -> Unit)? = null,
     /** Number of environments for the mission-control header readout (-1 hides). */
-    environmentCount: Int = -1
+    environmentCount: Int = -1,
+    /** In-app theme state (openvm_theme pref) — NOT isSystemInDarkTheme(), which
+     *  ignores the user's in-app override (wrong chrome when forcing dark/light). */
+    isDarkTheme: Boolean = isSystemInDarkTheme()
 ) {
     val scrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxSize()) {
@@ -165,7 +168,7 @@ private fun MissionControlHeader(environmentCount: Int) {
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(
-                        if (isSystemInDarkTheme()) StrokeDark else DividerLight
+                        if (isDarkTheme) StrokeDark else DividerLight
                     )
             )
             Box(
@@ -190,7 +193,7 @@ private fun HomeBottomStrip(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
-    val border = if (isSystemInDarkTheme()) StrokeDark else DividerLight
+    val border = if (isDarkTheme) StrokeDark else DividerLight
 
     Row(
         modifier = Modifier
@@ -319,7 +322,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit) {
                 .fillMaxWidth()
                 .clip(CutCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, if (isSystemInDarkTheme()) StrokeDark else DividerLight, CutCornerShape(16.dp))
+                .border(1.dp, if (isDarkTheme) StrokeDark else DividerLight, CutCornerShape(16.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

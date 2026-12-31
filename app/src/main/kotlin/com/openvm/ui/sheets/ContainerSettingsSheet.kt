@@ -474,7 +474,9 @@ fun ContainerSettingsSheet(
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .heightIn(min = 280.dp)
-                // Never overlap the Android system navigation bar (edge-to-edge).
+                // Never overlap the IME (sheet has text fields) or the Android
+                // system navigation bar (edge-to-edge).
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(rememberScrollState())

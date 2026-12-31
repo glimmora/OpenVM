@@ -212,7 +212,8 @@ private fun GridCellContent(
         )
         GridCell.Add -> AddContainerDashedTile(
             onAddContainer = onAddContainer,
-            modifier = modifier
+            modifier = modifier,
+            isDarkTheme = isDarkTheme
         )
     }
 }
@@ -222,9 +223,10 @@ private fun GridCellContent(
 fun AddContainerDashedTile(
     onAddContainer: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Add environment"
+    label: String = "Add environment",
+    isDarkTheme: Boolean = isSystemInDarkTheme()
 ) {
-    val strokeColor = if (isSystemInDarkTheme()) TrackColor else TextTertiary.copy(alpha = 0.5f)
+    val strokeColor = if (isDarkTheme) TrackColor else TextTertiary.copy(alpha = 0.5f)
     val accentColor = MaterialTheme.colorScheme.primary
 
     Column(

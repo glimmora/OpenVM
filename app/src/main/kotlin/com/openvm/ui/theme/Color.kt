@@ -95,8 +95,6 @@ val TextPrimary = Color(0xFFE9F5EF)
 val TextWhite = Color(0xFFFFFFFF)
 val TextSecondary = Color(0xFF92A8A0)
 val TextTertiary = Color(0xFF66796F)
-val TextDimmed = Color(0xFF43524B)
-val TextDark = Color(0xFF15211C)
 val TextTerminal = Color(0xFF9FB3A9)
 val TextMuted = Color(0xFFC0CFC7)
 

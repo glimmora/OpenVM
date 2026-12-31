@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -93,7 +94,9 @@ fun FeedbackAndSuggestionsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // Never overlap the Android system navigation bar (edge-to-edge).
+                // Never overlap the IME (sheet has text fields) or the Android
+                // system navigation bar (edge-to-edge).
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState())

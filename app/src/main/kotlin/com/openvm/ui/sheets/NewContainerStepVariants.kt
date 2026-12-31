@@ -138,7 +138,7 @@ internal fun VariantStepContent(
                                     Text(
                                         text = "RECOMMENDED",
                                         color = TextWhite,
-                                        fontSize = 8.sp,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = MonoFamily,
                                         letterSpacing = 0.2.sp,

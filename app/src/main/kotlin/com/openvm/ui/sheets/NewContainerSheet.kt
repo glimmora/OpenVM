@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +52,7 @@ fun NewContainerSheet(
     // Advanced wizard (step 2 + extra DEs/WMs) only with legacy package install
     val showAdvancedWizard = legacyPackageInstall
 
-    var currentStep by remember { mutableStateOf(0) }
+    var currentStep by rememberSaveable { mutableStateOf(0) }
     // Prebuilt: 4-step wizard (distro → variant → account → review);
     // legacy package install keeps its 2-step flow.
     val wizardSteps = if (showAdvancedWizard) 2 else 4
@@ -63,20 +64,20 @@ fun NewContainerSheet(
         recommendedDistroIdForTotalRamMb(totalRamMb)
     }
 
-    var selectedDistro by remember { mutableStateOf(recommendedDistro) }
-    var selectedDE by remember { mutableStateOf("xfce4") }
-    var selectedWM by remember { mutableStateOf("none") }
-    var containerName by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
+    var selectedDistro by rememberSaveable { mutableStateOf(recommendedDistro) }
+    var selectedDE by rememberSaveable { mutableStateOf("xfce4") }
+    var selectedWM by rememberSaveable { mutableStateOf("none") }
+    var containerName by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
     // Optional install-time password: consumed by account provisioning
     // (user + root mirror inside the guest), then deleted from prefs.
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var installRecommends by remember { mutableStateOf(false) }
+    var installRecommends by rememberSaveable { mutableStateOf(false) }
     // Session identity mode chosen at creation time (sudo default).
-    var selectedUserType by remember { mutableStateOf(ContainerConfig.USER_TYPE_SUDO) }
+    var selectedUserType by rememberSaveable { mutableStateOf(ContainerConfig.USER_TYPE_SUDO) }
     // Username the user had before switching to the root identity (auto-fill).
-    var preRootUsername by remember { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
+    var preRootUsername by rememberSaveable { mutableStateOf(DEFAULT_WIZARD_USERNAME) }
     val onUserTypeSelected = { type: String ->
         if (type == ContainerConfig.USER_TYPE_ROOT) {
             if (username != "root") preRootUsername = username
@@ -86,7 +87,7 @@ fun NewContainerSheet(
         }
         selectedUserType = type
     }
-    var selectedGuiMode by remember {
+    var selectedGuiMode by rememberSaveable {
         mutableStateOf(com.openvm.FeatureGates.defaultGuiMode(context))
     }
     // In-dialog install error (max containers reached / no image published).

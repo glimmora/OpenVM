@@ -140,7 +140,7 @@ internal fun MainActivity.performOnCreateSetup() {
 
         val x11Filter = IntentFilter("com.openvm.x11.CmdEntryPoint.ACTION_START")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(x11Receiver, x11Filter, Context.RECEIVER_EXPORTED)
+            registerReceiver(x11Receiver, x11Filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(x11Receiver, x11Filter)
         }

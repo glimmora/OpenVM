@@ -371,6 +371,7 @@ fun MainScreen(
                                     onAddContainer = actions.onAddContainer,
                                     hasContainers = containerConfigs.isNotEmpty(),
                                     environmentCount = containerConfigs.size,
+                                    isDarkTheme = isDarkTheme,
                                     // Sticky bar above bottom nav; tips first, then feedback strip.
                                     onShowTips = if (!packageTipsHintsDismissed) {
                                         {

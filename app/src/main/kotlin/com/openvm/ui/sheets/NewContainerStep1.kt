@@ -460,7 +460,7 @@ internal fun DistroCard(
         distroCardBadgeLabel(distro.id, recommendedDistroId)
     }
     val badgeBg = distroCardBadgeColor(badgeText)
-    val badgeFont = if (badgeText == "RECOMMENDED") 6.sp else 7.sp
+    val badgeFont = if (badgeText == "RECOMMENDED") 8.sp else 9.sp
 
     Box(
         modifier = modifier
@@ -632,7 +632,7 @@ internal fun DECard(
                 Text(
                     text = badgeText,
                     color = TextWhite,
-                    fontSize = 6.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = MonoFamily
                 )

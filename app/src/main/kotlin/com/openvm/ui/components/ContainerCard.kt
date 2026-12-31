@@ -76,6 +76,10 @@ internal fun formatStorageUsedCompact(sizeMB: Int): String {
 }
 
 /** Distro brand accent used for the console-row edge strip. */
+/** Brand icon for any catalog distro id (falls back to the OpenVM mark). */
+internal fun distroIconResFor(distro: String): Int =
+    com.openvm.ui.sheets.distros.firstOrNull { it.id == distro }?.iconRes ?: R.drawable.ic_openvm
+
 internal fun distroAccentFor(distro: String, fallback: Color): Color = when (distro) {
     "alpine" -> DistroAlpine
     "archlinux" -> DistroArch
@@ -142,24 +146,10 @@ fun ContainerCard(
             statusColor = Yellow
         }
     }
-    val distroIconRes = when (container.distro) {
-        "alpine" -> R.drawable.ic_alpine
-        "archlinux" -> R.drawable.ic_archlinux
-        "debian" -> R.drawable.ic_debian
-        "ubuntu" -> R.drawable.ic_ubuntu
-        "kali" -> R.drawable.ic_kali
-        "fedora" -> R.drawable.ic_fedora
-        "opensuse" -> R.drawable.ic_opensuse
-        "opensuse-tumbleweed" -> R.drawable.ic_opensuse
-        "void" -> R.drawable.ic_void
-        "artix" -> R.drawable.ic_artix
-        "manjaro" -> R.drawable.ic_manjaro
-        "rocky" -> R.drawable.ic_rocky
-        "alma" -> R.drawable.ic_alma
-        "parrot" -> R.drawable.ic_parrot
-        "gentoo" -> R.drawable.ic_gentoo
-        else -> R.drawable.ic_alpine
-    }
+    // Single source of truth: the 41-distro catalog list — so containers
+    // restored from backups of long-tail distros (nixos, centos, guix, …)
+    // keep their real branding instead of the Alpine fallback.
+    val distroIconRes = distroIconResFor(container.distro)
 
     val sessionLive = isActive && (isGuiActive || isShellActive) && !isInstalling
     val activeBorder = if (sessionLive) {

@@ -1,6 +1,7 @@
 package com.openvm
 
 import android.content.Context
+import android.os.Build
 import androidx.preference.PreferenceManager
 
 /**
@@ -18,8 +19,9 @@ object FeatureGates {
     fun experimentalSettingsVisible(): Boolean = true
 
     /**
-     * Whether Wayland may be offered or launched.
-     * Honors the Experimental toggle on debug and release.
+     * Whether Wayland may be offered or defaulted (Experimental toggle).
+     * Pure preference state — device capability is checked separately by
+     * [canLaunchWayland] so unit tests can exercise mode logic on the JVM.
      */
     fun isWaylandEnabled(context: Context): Boolean {
         return try {
@@ -28,6 +30,17 @@ object FeatureGates {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * Whether a Wayland session may actually be LAUNCHED on this device.
+     * The prebuilt wayland_compositor engine exists ONLY for arm64-v8a; on
+     * anything else NativeActivity's own loader throws UnsatisfiedLinkError
+     * (an Error — no catch(Exception) saves it). x86_64 debug builds used
+     * for emulator E2E must never reach WaylandActivity.
+     */
+    fun canLaunchWayland(context: Context): Boolean {
+        return isWaylandEnabled(context) && Build.SUPPORTED_ABIS.contains("arm64-v8a")
     }
 
     /**
