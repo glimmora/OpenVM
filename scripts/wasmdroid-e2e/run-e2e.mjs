@@ -229,12 +229,20 @@ try {
   let skippedOnboarding = false;
   for (let p = 0; p < 4 && !skippedOnboarding; p++) {
     onboardingShots.push(await phone.shot(`onboarding-${p + 1}`));
-    if (!(await phone.tapText(nextTexts[p], { contains: true }))) {
-      // Run 55: a dump+OCR outage can swallow "Next" — "Skip" jumps straight
-      // to the home screen, which is what the walk is really for. Try it
-      // before giving up on this page.
-      warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found — trying Skip`, onboardingShots);
-      if (await phone.tapText('Skip')) { skippedOnboarding = true; break; }
+    // Run 56 fatal: contains-matching "Agree and continue" hit the LEGAL
+    // paragraph "By tapping Agree and continue, you agree to …" (a longer
+    // text node that contains the substring) — tap landed mid-paragraph,
+    // nothing advanced, home never appeared. Exact text= matching cannot
+    // hit the paragraph (its text differs), so try EXACT first, then the
+    // old contains behaviour, then Skip.
+    if (!(await phone.tapText(nextTexts[p]))) {
+      if (!(await phone.tapText(nextTexts[p], { contains: true }))) {
+        // Run 55: a dump+OCR outage can swallow "Next" — "Skip" jumps straight
+        // to the home screen, which is what the walk is really for. Try it
+        // before giving up on this page.
+        warn(`onboarding page ${p + 1}`, `"${nextTexts[p]}" not found — trying Skip`, onboardingShots);
+        if (await phone.tapText('Skip')) { skippedOnboarding = true; break; }
+      }
     }
     await sleep(1800);
     await dismissPerms();

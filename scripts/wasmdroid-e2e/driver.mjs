@@ -42,15 +42,23 @@ const OQ_SCRIPT = `#!/system/bin/sh
 #   bc <text>  -> bounds coords    contains text (A, then B)
 #   S          -> visible texts summary
 #   E          -> EditText bounds
-# Scratch dir: /sdcard ROOT is a read-only FUSE view (run 55: "can't create
-# /sdcard/e: Read-only file system" — dump + stderr both died there). Probe a
-# writable dir once; /data/local/tmp is what adb uses and proved writable when
-# staging the APK (run 55 fallback path), /sdcard/Download is the other
-# writable spot. U = dump file, E = dump stderr — both DEFINED before use
+# Scratch dir: run 56 proved BOTH hardcoded candidates can be unwritable for
+# the wterm shell user (u0_a82): /data/local/tmp is root:shell rw (probe fails)
+# and /sdcard/Download turned read-only FUSE ("can't create .../e: Read-only
+# file system" x3 -> DUMPFAIL on every query, whole run fell back to OCR).
+# So probe a list in order and take the FIRST writable one: $TMPDIR, $PWD,
+# $HOME (the terminal's own app-files dir is always writable), then the two
+# legacy paths. U = dump file, E = dump stderr — both DEFINED before use
 # (run 55 also grepped an empty "$U" because it was never set).
-D=/data/local/tmp
-touch "$D/.ow" 2>/dev/null || D=/sdcard/Download
-rm -f "$D/.ow" 2>/dev/null
+D=
+for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download; do
+  [ -n "$_c" ] || continue
+  if touch "$_c/.ow" 2>/dev/null; then D="$_c"; break; fi
+done
+for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download; do
+  [ -n "$_c" ] && rm -f "$_c/.ow" 2>/dev/null
+done
+if [ -z "$D" ]; then echo "DUMPFAIL:no-writable-scratch"; exit 0; fi
 U="$D/u"
 E="$D/e"
 DUMP() {
@@ -560,9 +568,13 @@ export class Phone {
         }
         if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) hits.push([x1, y1, x2, y2]);
       }
-      if (hits.length) break; // first variant that sees the label wins
+      // Run 56: do NOT stop at the first variant that sees a word — the raw
+      // psm3 pass saw "Agree" only inside the legal paragraph (y~1240) while
+      // the CTA pill (y~1460) needed the 2x-upscaled variants. Scan every
+      // variant, then tap the BOTTOM-MOST hit: CTA pills sit at the bottom,
+      // body paragraphs that quote the button text sit above them.
     }
-    return hits.length ? hits[hits.length - 1] : null;
+    return hits.length ? hits.reduce((a, b) => (b[3] > a[3] ? b : a)) : null;
   }
 
   /** OCR fallback for hasText when the dump engine is broken. */

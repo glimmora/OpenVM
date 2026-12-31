@@ -37,3 +37,4 @@ Thumbs.db
 *.tar.gz
 # scripts/build-toybox.sh pinned-source workspace
 .native-build/
+__pycache__/
