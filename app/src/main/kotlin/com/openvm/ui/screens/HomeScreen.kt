@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -137,7 +137,7 @@ private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .background(accent, CutCornerShape(4.dp))
+                    .background(accent, RoundedCornerShape(4.dp))
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
@@ -177,7 +177,7 @@ private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
                 modifier = Modifier
                     .width(48.dp)
                     .height(2.dp)
-                    .background(accent, CutCornerShape(1.dp))
+                    .background(accent, RoundedCornerShape(1.dp))
             )
         }
     }
@@ -211,7 +211,7 @@ private fun HomeBottomStrip(
             modifier = Modifier
                 .width(3.dp)
                 .height(30.dp)
-                .background(accent, CutCornerShape(1.dp))
+                .background(accent, RoundedCornerShape(1.dp))
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = emoji, fontSize = 18.sp)
@@ -280,9 +280,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
         Box(
             modifier = Modifier
                 .size(96.dp)
-                .clip(CutCornerShape(26.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .background(accentColor.copy(alpha = 0.14f))
-                .border(1.dp, accentColor.copy(alpha = 0.35f), CutCornerShape(26.dp)),
+                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -290,7 +290,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
                 contentDescription = "OpenVM",
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(CutCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
             )
         }
 
@@ -323,9 +323,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(CutCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, if (isDarkTheme) StrokeDark else DividerLight, CutCornerShape(16.dp))
+                .border(1.dp, if (isDarkTheme) StrokeDark else DividerLight, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -343,7 +343,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
                 containerColor = accentColor,
                 contentColor = TextOnAccent
             ),
-            shape = CutCornerShape(14.dp),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -366,8 +366,8 @@ private fun EmptyStep(number: String, title: String, detail: String) {
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .background(accent.copy(alpha = 0.12f), CutCornerShape(8.dp))
-                .border(1.dp, accent.copy(alpha = 0.55f), CutCornerShape(8.dp)),
+                .background(accent.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(

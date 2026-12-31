@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -132,7 +131,7 @@ fun TerminalThemeAppearanceDialog(
                         modifier = Modifier
                             .width(36.dp)
                             .height(4.dp)
-                            .clip(CutCornerShape(2.dp))
+                            .clip(RoundedCornerShape(2.dp))
                             .background(Color(0xFF3A3A42))
                             .align(Alignment.CenterHorizontally)
                     )
@@ -337,7 +336,7 @@ private fun FontFamilySection(
                 onClick = onExpandDropdown,
                 color = Color(0xFF2A2A34),
                 border = BorderStroke(1.dp, PanelTrack),
-                shape = CutCornerShape(8.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -363,7 +362,7 @@ private fun FontFamilySection(
                 onDismissRequest = onDismissDropdown,
                 modifier = Modifier
                     .background(PanelBackground)
-                    .border(1.dp, PanelTrack, CutCornerShape(8.dp))
+                    .border(1.dp, PanelTrack, RoundedCornerShape(8.dp))
             ) {
                 val context = LocalContext.current
                 TerminalFontOption.values().filter { it.isListed(context) }.forEach { font ->
@@ -454,7 +453,7 @@ private fun ThemeChoiceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (selected) Color(0xFF2A2A34) else Color.Transparent)
             .pointerInput(theme.id) {
                 awaitEachGesture {
@@ -512,7 +511,7 @@ private fun ThemeChoiceRow(
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .clip(CutCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) theme.accentColor else PanelTrack)
             )
             Text(
@@ -529,19 +528,19 @@ private fun ThemeChoiceRow(
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(CutCornerShape(7.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(theme.backgroundColor)
             )
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(CutCornerShape(7.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(theme.tabBarColor)
             )
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(CutCornerShape(7.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(theme.accentColor)
             )
         }

@@ -3,7 +3,7 @@ package com.openvm.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
@@ -131,7 +131,7 @@ internal fun SettingsScrollContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, dividerColor),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -150,7 +150,7 @@ internal fun SettingsScrollContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, dividerColor),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(

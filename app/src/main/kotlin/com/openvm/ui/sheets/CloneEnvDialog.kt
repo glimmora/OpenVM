@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -91,7 +91,7 @@ fun CloneEnvNameDialog(
                     label = { Text("New environment name", fontFamily = FontFamily.Default) },
                     textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = strokeColor,
@@ -113,7 +113,7 @@ fun CloneEnvNameDialog(
                     contentColor = Color.White,
                     disabledContainerColor = accentColor.copy(alpha = 0.5f)
                 ),
-                shape = CutCornerShape(8.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = "CLONE",
@@ -134,7 +134,7 @@ fun CloneEnvNameDialog(
             }
         },
         containerColor = sheetColor,
-        shape = CutCornerShape(8.dp)
+        shape = RoundedCornerShape(8.dp)
     )
 }
 
@@ -199,7 +199,7 @@ fun CloneProgressDialog(
             }
         },
         containerColor = sheetColor,
-        shape = CutCornerShape(8.dp)
+        shape = RoundedCornerShape(8.dp)
     )
 }
 
@@ -242,6 +242,6 @@ fun CloneFailedDialog(
             }
         },
         containerColor = sheetColor,
-        shape = CutCornerShape(8.dp)
+        shape = RoundedCornerShape(8.dp)
     )
 }

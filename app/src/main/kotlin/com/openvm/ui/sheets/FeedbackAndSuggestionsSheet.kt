@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -105,7 +104,7 @@ fun FeedbackAndSuggestionsSheet(
                 modifier = Modifier
                     .width(40.dp)
                     .height(4.dp)
-                    .background(dividerColor, shape = CutCornerShape(2.dp))
+                    .background(dividerColor, shape = RoundedCornerShape(2.dp))
                     .align(Alignment.CenterHorizontally)
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -233,7 +232,7 @@ fun FeedbackAndSuggestionsSheet(
                     unfocusedContainerColor = fieldBg,
                     cursorColor = Color(0xFF00E5A0)
                 ),
-                shape = CutCornerShape(8.dp)
+                shape = RoundedCornerShape(8.dp)
             )
             Text(
                 text = "${message.length} / $MAX_MESSAGE_CHARS",
@@ -287,7 +286,7 @@ fun FeedbackAndSuggestionsSheet(
                 },
                 enabled = !saving,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5A0)),
-                shape = CutCornerShape(8.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -336,9 +335,9 @@ private fun CategoryChip(
     }
     Box(
         modifier = Modifier
-            .clip(CutCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(bg)
-            .border(1.dp, border, CutCornerShape(18.dp))
+            .border(1.dp, border, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

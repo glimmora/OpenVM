@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +70,7 @@ fun AppConfirmDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(horizontal = 8.dp),
-            shape = CutCornerShape(14.dp),
+            shape = RoundedCornerShape(14.dp),
             color = cardBg,
             shadowElevation = 12.dp,
         ) {
@@ -107,7 +107,7 @@ fun AppConfirmDialog(
                         containerColor = confirmBg,
                         contentColor = confirmFg,
                     ),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -131,7 +131,7 @@ fun AppConfirmDialog(
                         containerColor = Color.Transparent,
                         contentColor = textPrimary,
                     ),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -119,7 +118,7 @@ fun DistroTipsSheet(
                     modifier = Modifier
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(CutCornerShape(2.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(handleColor)
                         .align(Alignment.CenterHorizontally)
                 )
@@ -144,7 +143,7 @@ fun DistroTipsSheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(CutCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(chipBg)
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
@@ -247,9 +246,9 @@ fun DistroTipsSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(CutCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(codeBg)
-                        .border(1.dp, cardBorder, CutCornerShape(12.dp))
+                        .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -366,7 +365,7 @@ fun DistroTipsChooserSheet(
                     .padding(top = 10.dp)
                     .width(36.dp)
                     .height(4.dp)
-                    .clip(CutCornerShape(2.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(handleColor)
                     .align(Alignment.CenterHorizontally)
             )
@@ -424,9 +423,9 @@ fun DistroTipsChooserSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
-                        .clip(CutCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(cardBg)
-                        .border(1.dp, cardBorder, CutCornerShape(12.dp))
+                        .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             view.performClickHaptic()
                             onSelectDistro(guide.distroId)
@@ -437,7 +436,7 @@ fun DistroTipsChooserSheet(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CutCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(guide.accent.copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -504,9 +503,9 @@ private fun CommandRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(codeBg)
-            .border(1.dp, border, CutCornerShape(12.dp))
+            .border(1.dp, border, RoundedCornerShape(12.dp))
             .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp)
     ) {
         Text(

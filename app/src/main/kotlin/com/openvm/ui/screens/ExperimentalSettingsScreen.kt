@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -166,9 +166,9 @@ fun ExperimentalSettingsScreen(
                 Box(
                     modifier = Modifier
                         .padding(end = 12.dp)
-                        .clip(CutCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(Yellow.copy(alpha = 0.18f))
-                        .border(1.dp, Yellow.copy(alpha = 0.45f), CutCornerShape(6.dp))
+                        .border(1.dp, Yellow.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -358,9 +358,9 @@ private fun ExperimentalUnstableWarning(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(cardBg)
-            .border(1.dp, border, CutCornerShape(10.dp))
+            .border(1.dp, border, RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
@@ -198,7 +198,7 @@ private fun DeckSegment(
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(CutCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(plate)
             .clickable(onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = 9.dp),

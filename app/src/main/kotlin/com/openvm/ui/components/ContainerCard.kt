@@ -7,7 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -170,7 +170,7 @@ fun ContainerCard(
             }
         },
         enabled = true,
-        shape = CutCornerShape(18.dp),
+        shape = RoundedCornerShape(18.dp),
         border = activeBorder,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -214,9 +214,9 @@ fun ContainerCard(
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(CutCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(iconBg)
-                            .border(1.dp, distroAccent.copy(alpha = 0.35f), CutCornerShape(12.dp)),
+                            .border(1.dp, distroAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -274,7 +274,7 @@ fun ContainerCard(
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .background(statusColor, CutCornerShape(2.dp))
+                                    .background(statusColor, RoundedCornerShape(2.dp))
                             )
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
@@ -294,9 +294,9 @@ fun ContainerCard(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CutCornerShape(10.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(RedAlpha15)
-                                .border(1.dp, Red.copy(alpha = 0.65f), CutCornerShape(10.dp))
+                                .border(1.dp, Red.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
                                 .semantics { contentDescription = "Stop session" }
                                 .clickable {
                                     view.performClickHaptic()
@@ -316,9 +316,9 @@ fun ContainerCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
-                                .clip(CutCornerShape(6.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(statusColor.copy(alpha = 0.12f))
-                                .border(1.dp, statusColor.copy(alpha = 0.22f), CutCornerShape(6.dp))
+                                .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -499,7 +499,7 @@ fun ContainerCard(
                                 containerColor = Color.Transparent,
                                 contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                             ),
-                            shape = CutCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
@@ -540,7 +540,7 @@ fun ContainerCard(
                                 containerColor = mutedAccent,
                                 contentColor = TextOnAccent
                             ),
-                            shape = CutCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
@@ -568,7 +568,7 @@ fun ContainerCard(
                                 containerColor = Color.Transparent,
                                 contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                             ),
-                            shape = CutCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
@@ -596,7 +596,7 @@ fun ContainerCard(
                             containerColor = accentColor,
                             contentColor = TextOnAccent
                         ),
-                        shape = CutCornerShape(12.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -769,7 +769,7 @@ private fun DualProgressBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                .background(trackColor, shape = CutCornerShape(cornerCut))
+                .background(trackColor, shape = RoundedCornerShape(cornerCut))
         )
         // System usage (grey) - drawn first as base layer
         if (systemProgress > 0f) {
@@ -778,7 +778,7 @@ private fun DualProgressBar(
                 modifier = Modifier
                     .fillMaxWidth(clampedProgress)
                     .height(barHeight)
-                    .background(systemFillColor, shape = CutCornerShape(cornerCut))
+                    .background(systemFillColor, shape = RoundedCornerShape(cornerCut))
             )
         }
         // Container usage (accent) - drawn on top
@@ -791,7 +791,7 @@ private fun DualProgressBar(
                     .offset(x = systemWidth)
                     .width(containerWidth)
                     .height(barHeight)
-                    .background(containerFillColor, shape = CutCornerShape(cornerCut))
+                    .background(containerFillColor, shape = RoundedCornerShape(cornerCut))
             )
         }
     }

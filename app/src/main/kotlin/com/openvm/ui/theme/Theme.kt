@@ -1,7 +1,6 @@
 package com.openvm.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -72,9 +71,9 @@ val LightColorScheme = lightColorScheme(
  * Sheets/dialogs stay softly rounded so large surfaces remain calm.
  */
 val PhosphorShapes = Shapes(
-    extraSmall = CutCornerShape(6.dp),
-    small = CutCornerShape(10.dp),
-    medium = CutCornerShape(14.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )

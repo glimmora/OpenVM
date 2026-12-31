@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -97,7 +97,7 @@ internal fun VariantStepContent(
                     else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                 }
                 Card(
-                    shape = CutCornerShape(14.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (selected) {
                             MaterialTheme.colorScheme.surfaceVariant
@@ -143,7 +143,7 @@ internal fun VariantStepContent(
                                         fontFamily = MonoFamily,
                                         letterSpacing = 0.2.sp,
                                         modifier = Modifier
-                                            .clip(CutCornerShape(3.dp))
+                                            .clip(RoundedCornerShape(3.dp))
                                             .background(Amber.copy(alpha = 0.9f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )

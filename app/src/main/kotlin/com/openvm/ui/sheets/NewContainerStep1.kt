@@ -7,7 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,11 +46,11 @@ internal fun StepIndicator(
                 modifier = Modifier
                     .weight(1f)
                     .height(8.dp)
-                    .background(if (isActive) accent else inactive, CutCornerShape(2.dp))
+                    .background(if (isActive) accent else inactive, RoundedCornerShape(2.dp))
                     .border(
                         width = if (isCurrent) 1.dp else 0.dp,
                         color = accent,
-                        shape = CutCornerShape(2.dp)
+                        shape = RoundedCornerShape(2.dp)
                     )
             )
         }
@@ -115,9 +115,9 @@ internal fun Step1Content(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
-                    .clip(CutCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF2A1515))
-                    .border(BorderStroke(1.dp, Red), CutCornerShape(12.dp))
+                    .border(BorderStroke(1.dp, Red), RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
                 Text(
@@ -333,7 +333,7 @@ internal fun Step1Content(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 20.dp, bottom = 20.dp),
-                shape = CutCornerShape(14.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 ),
@@ -464,9 +464,9 @@ internal fun DistroCard(
 
     Box(
         modifier = modifier
-            .clip(CutCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(bgC)
-            .border(BorderStroke(strokeW, strokeC), CutCornerShape(12.dp))
+            .border(BorderStroke(strokeW, strokeC), RoundedCornerShape(12.dp))
             .clickable(enabled = !isComingSoon, onClick = {
                 view.performClickHaptic()
                 onClick()
@@ -518,7 +518,7 @@ internal fun DistroCard(
                 .align(Alignment.TopEnd)
                 .background(
                     badgeBg.copy(alpha = 0.9f),
-                    shape = CutCornerShape(bottomStart = 5.dp),
+                    shape = RoundedCornerShape(bottomStart = 5.dp),
                 )
                 .padding(horizontal = 5.dp, vertical = 2.dp)
         ) {
@@ -556,9 +556,9 @@ internal fun DECard(
 
     Box(
         modifier = modifier
-            .clip(CutCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(bgC)
-            .border(BorderStroke(strokeW, strokeC), CutCornerShape(12.dp))
+            .border(BorderStroke(strokeW, strokeC), RoundedCornerShape(12.dp))
             .clickable(onClick = {
                 view.performClickHaptic()
                 onClick()
@@ -626,7 +626,7 @@ internal fun DECard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .background(badgeBg.copy(alpha = 0.86f), shape = CutCornerShape(bottomStart = 5.dp))
+                    .background(badgeBg.copy(alpha = 0.86f), shape = RoundedCornerShape(bottomStart = 5.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(

@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,7 +47,7 @@ internal fun SettingsGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        shape = CutCornerShape(8.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = modifier
             .fillMaxWidth()
@@ -161,7 +161,7 @@ internal fun PermissionRowItem(
             if (granted) {
                 Box(
                     modifier = Modifier
-                        .clip(CutCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(accentColor)
                         .clickable { onRevokeClick() }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -178,8 +178,8 @@ internal fun PermissionRowItem(
             } else {
                 Box(
                     modifier = Modifier
-                        .clip(CutCornerShape(6.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CutCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
                         .clickable { onGrantClick() }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center

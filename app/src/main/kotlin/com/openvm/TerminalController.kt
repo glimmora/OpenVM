@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import com.openvm.ui.screens.TerminalTheme
+import com.openvm.util.TarHardlinkSafeExtract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -169,15 +170,68 @@ class TerminalController(
      *                refuse on their own. tawcroot has no -i option, so restricted
      *                is only partially emulated on that runtime (logged).
      */
+    /**
+     * Which container a NEW terminal session belongs to, in priority order:
+     * 1. live sessions' container (duplicating/continuing the same environment),
+     * 2. the global activeContainerId,
+     * 3. the persisted openvm_state id,
+     * 4. the most recently installed container.
+     * Returns null only when the device has NO installed container at all.
+     */
+    private fun resolveSessionContainerId(): String? {
+        activeContainerIdProvider()?.let { return it }
+        terminalSessionManager.sessions.lastOrNull { it.isRunning }?.containerId?.let { return it }
+        try {
+            context.getSharedPreferences("openvm_state", Context.MODE_PRIVATE)
+                .getString("active_container_id", null)?.let { return it }
+        } catch (_: Exception) {
+        }
+        return mostRecentInstalledContainerId()
+    }
+
+    /** Newest installed container id (list order == creation order). */
+    private fun mostRecentInstalledContainerId(): String? =
+        try {
+            containerManager.getContainers().lastOrNull { it.isInstalled }?.id
+        } catch (_: Exception) {
+            null
+        }
+
     private fun prepareSessionPlan(startDir: String): SessionPlan {
         val filesDirStr = context.filesDir.absolutePath
         val runtime = ProotBinary.resolve(context, ProotBinary.Purpose.TERMINAL)
         val proot = runtime.launcherPath
-        val containerId = activeContainerIdProvider()
-        val rootfs = if (containerId != null) {
+        // Container resolution chain — NEVER fall straight to the legacy default
+        // rootfs: when activeContainerId is lost (process death / cleared stale
+        // state), the default dir is EMPTY and proot dies with the classic
+        // "'/bin/sh' not found (root = …/files/rootfs, $PATH=(null))" fatal.
+        var containerId = resolveSessionContainerId()
+        var rootfs = if (containerId != null) {
             containerManager.getContainerRootfsPath(containerId)
         } else {
             "$filesDirStr/rootfs"
+        }
+        // Guard: chosen rootfs must actually contain a guest shell. If not,
+        // try the most recently installed container before giving up with a
+        // readable error (a clean dialog, not a proot fatal).
+        if (!TarHardlinkSafeExtract.hasGuestShell(File(rootfs))) {
+            val fallback = mostRecentInstalledContainerId()
+            val fallbackRootfs = fallback?.let { containerManager.getContainerRootfsPath(it) }
+            if (fallbackRootfs != null && TarHardlinkSafeExtract.hasGuestShell(File(fallbackRootfs))) {
+                Log.w(
+                    "TerminalController",
+                    "rootfs '$rootfs' has no guest shell; falling back to container $fallback"
+                )
+                containerId = fallback
+                rootfs = fallbackRootfs
+                // Keep global state + prefs consistent with the real session.
+                context.getSharedPreferences("openvm_state", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("active_container_id", fallback).apply()
+            } else if (containerId == null && fallback == null) {
+                throw IllegalStateException(
+                    "No Linux environment is ready yet. Install an environment first, then open the terminal."
+                )
+            }
         }
         val rootfsFileForGpu = File(rootfs)
         val configuredForSetup = bootstrap?.getConfiguredGpuDriverMode(rootfsFileForGpu) ?: "auto"
@@ -492,7 +546,8 @@ class TerminalController(
             args = plan.args,
             env = plan.env,
             terminalBridge = terminalBridge,
-            currentDir = plan.workDir
+            currentDir = plan.workDir,
+            containerId = plan.containerId
         )
         session.appearance = plan.appearance
         session.emulator.applyColorScheme(plan.appearance.scheme)

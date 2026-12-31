@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -390,7 +389,7 @@ fun ContainerSettingsSheet(
                         onValueChange = { deleteConfirmInput = it },
                         placeholder = { Text("Type 'delete' to confirm", fontFamily = FontFamily.Default) },
                         textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, color = textPrimaryColor),
-                        shape = CutCornerShape(8.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Red,
                             unfocusedBorderColor = strokeColor
@@ -429,7 +428,7 @@ fun ContainerSettingsSheet(
                 }
             },
             containerColor = backgroundSheetColor,
-            shape = CutCornerShape(8.dp)
+            shape = RoundedCornerShape(8.dp)
         )
     }
 
@@ -486,7 +485,7 @@ fun ContainerSettingsSheet(
                 modifier = Modifier
                     .width(40.dp)
                     .height(4.dp)
-                    .background(dividerColor, shape = CutCornerShape(2.dp))
+                    .background(dividerColor, shape = RoundedCornerShape(2.dp))
                     .align(Alignment.CenterHorizontally)
             )
 
@@ -513,7 +512,7 @@ fun ContainerSettingsSheet(
                     fontSize = 14.sp,
                     color = textPrimaryColor
                 ),
-                shape = CutCornerShape(8.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accentColor,
                     unfocusedBorderColor = accentColor,
@@ -823,7 +822,7 @@ fun ContainerSettingsSheet(
                         containerColor = Color.Transparent,
                         contentColor = textPrimaryColor
                     ),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -856,7 +855,7 @@ fun ContainerSettingsSheet(
                         containerColor = Color.Transparent,
                         contentColor = textPrimaryColor
                     ),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -891,7 +890,7 @@ fun ContainerSettingsSheet(
                             containerColor = Color.Transparent,
                             contentColor = textPrimaryColor
                         ),
-                        shape = CutCornerShape(8.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp)
@@ -912,7 +911,7 @@ fun ContainerSettingsSheet(
                 Button(
                     onClick = { showDeleteConfirm = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD05252).copy(alpha = 0.85f)),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -948,16 +947,16 @@ fun <T> SegmentedToggleButtonGroup(
         modifier = Modifier
             .fillMaxWidth()
             .height(40.dp)
-            .border(1.dp, strokeColor, CutCornerShape(8.dp))
-            .clip(CutCornerShape(8.dp))
+            .border(1.dp, strokeColor, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
     ) {
         options.forEachIndexed { index, option ->
             val isSelected = option == selectedOption
             val shape = when {
-                options.size == 1 -> CutCornerShape(8.dp)
+                options.size == 1 -> RoundedCornerShape(8.dp)
                 index == 0 -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
                 index == options.size - 1 -> RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
-                else -> CutCornerShape(0.dp)
+                else -> RoundedCornerShape(0.dp)
             }
 
             Box(
@@ -1037,12 +1036,12 @@ fun PillSelectionGroup(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = if (hasAnyTag) 54.dp else 40.dp)
-                            .clip(CutCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (selected) accentColor.copy(alpha = 0.16f) else unselectedBg)
                             .border(
                                 1.dp,
                                 if (selected) accentColor.copy(alpha = 0.65f) else strokeColor,
-                                CutCornerShape(8.dp)
+                                RoundedCornerShape(8.dp)
                             )
                             .clickable(enabled = enabled) {
                                 view.performClickHaptic()
@@ -1074,7 +1073,7 @@ fun PillSelectionGroup(
                                     letterSpacing = 0.08.sp,
                                     color = tagColor,
                                     modifier = Modifier
-                                        .clip(CutCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(tagColor.copy(alpha = 0.16f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )

@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -63,7 +63,7 @@ fun SoftwareCard(
 ) {
     val view = LocalView.current
     Card(
-        shape = CutCornerShape(10.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(
             width = 1.dp,
             color = if (isSelected) Cyan else StrokeLight

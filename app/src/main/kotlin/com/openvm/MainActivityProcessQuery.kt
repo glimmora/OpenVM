@@ -201,6 +201,20 @@ internal fun MainActivity.hasLiveSessionEvidence(): Boolean {
 internal fun MainActivity.ensureActiveContainerIdForTerminalSessions(): String? {
     if (terminalSessions.isEmpty()) return activeContainerId
     activeContainerId?.let { return it }
+    // The live sessions KNOW which container they run in (stored at spawn) —
+    // prefer that. The old fallback (first installed container) pinned
+    // "Terminal running" + Stop to the FIRST environment ever created even
+    // when the shell belonged to a newer one.
+    terminalSessions.lastOrNull { it.isRunning }?.containerId?.let {
+        setActiveContainerId(it)
+        Log.i("MainActivity", "Bound activeContainerId=$it from live terminal session")
+        return it
+    }
+    terminalSessions.lastOrNull()?.containerId?.takeIf { it.isNotBlank() }?.let {
+        setActiveContainerId(it)
+        Log.i("MainActivity", "Bound activeContainerId=$it from terminal session (idle tab)")
+        return it
+    }
     val prefs = getSharedPreferences("openvm_state", Context.MODE_PRIVATE)
     val fromPrefs = prefs.getString("active_container_id", null)
     val fromKeepAlive = try {
@@ -212,7 +226,7 @@ internal fun MainActivity.ensureActiveContainerIdForTerminalSessions(): String? 
         memoryId = null,
         keepAliveId = fromKeepAlive,
         prefsId = fromPrefs
-    ) ?: containerManager.getContainers().firstOrNull { it.isInstalled }?.id
+    ) ?: containerManager.getContainers().lastOrNull { it.isInstalled }?.id
     if (recovered != null) {
         setActiveContainerId(recovered)
         Log.i("MainActivity", "Bound activeContainerId=$recovered for live terminal tabs")

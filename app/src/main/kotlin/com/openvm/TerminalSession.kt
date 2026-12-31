@@ -27,7 +27,13 @@ class TerminalSession(
     val env: Array<String>,
     private val terminalBridge: TerminalBridge,
     var onSessionUpdated: (() -> Unit)? = null,
-    var currentDir: String = ""
+    var currentDir: String = "",
+    /** Container this session runs in (null = legacy default rootfs). Kept on
+     *  the session so Home cards can bind Stop/running state to the RIGHT
+     *  container even when the global activeContainerId was lost (process
+     *  death) — the old fallback picked the first installed container and
+     *  pinned "Terminal running" + Stop to the wrong card. */
+    val containerId: String? = null
 ) {
     var ptyFd: Int = -1
     var ptyPfd: ParcelFileDescriptor? = null

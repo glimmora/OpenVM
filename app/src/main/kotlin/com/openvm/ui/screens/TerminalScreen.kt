@@ -23,7 +23,7 @@ import com.openvm.terminalImeBottomSpace
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -396,7 +396,7 @@ fun TerminalScreen(
                 // Home — back arrow + label; keeps terminal sessions running.
                 Row(
                     modifier = Modifier
-                        .clip(CutCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
                             view.performClickHaptic()
                             onHideKeyboard()
@@ -439,7 +439,7 @@ fun TerminalScreen(
                         Box(contentAlignment = Alignment.CenterEnd) {
                             Row(
                                 modifier = Modifier
-                                    .clip(CutCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(bgColor)
                                     .clickable {
                                         view.performClickHaptic()
@@ -454,7 +454,7 @@ fun TerminalScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
-                                            .background(canvasCursor, CutCornerShape(2.dp))
+                                            .background(canvasCursor, RoundedCornerShape(2.dp))
                                     )
                                 }
                                 Text(

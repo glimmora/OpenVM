@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +75,7 @@ fun InstallCompleteDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(horizontal = 8.dp),
-            shape = CutCornerShape(22.dp),
+            shape = RoundedCornerShape(22.dp),
             color = cardBg,
             shadowElevation = 12.dp,
         ) {
@@ -111,7 +111,7 @@ fun InstallCompleteDialog(
                         containerColor = accent,
                         contentColor = onAccentInk,
                     ),
-                    shape = CutCornerShape(20.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -137,7 +137,7 @@ fun InstallCompleteDialog(
                         containerColor = Color.Transparent,
                         contentColor = textPrimary,
                     ),
-                    shape = CutCornerShape(20.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),

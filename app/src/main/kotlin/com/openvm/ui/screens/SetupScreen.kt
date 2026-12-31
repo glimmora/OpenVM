@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -198,7 +198,7 @@ fun SetupScreen(
                         onToggleLogsClick()
                     }
                 },
-                shape = CutCornerShape(8.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
@@ -234,7 +234,7 @@ fun SetupScreen(
             modifier = modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            shape = CutCornerShape(14.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -332,7 +332,7 @@ private fun InstallStageTimeline(
     val pendingColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
 
     Card(
-        shape = CutCornerShape(14.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
         ),

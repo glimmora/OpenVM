@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,7 +53,7 @@ internal fun Step2Content(
             onValueChange = onUsernameChanged,
             label = { Text("Linux Username (non-root)", fontFamily = FontFamily.Default) },
             textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground),
-            shape = CutCornerShape(8.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = distroColor,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -69,7 +69,7 @@ internal fun Step2Content(
             onValueChange = onContainerNameChanged,
             label = { Text("Container Name (e.g. Work Lab)", fontFamily = FontFamily.Default) },
             textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground),
-            shape = CutCornerShape(8.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = distroColor,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
@@ -110,7 +110,7 @@ internal fun Step2Content(
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
                 .clickable { onInstallRecommendsChanged(false) },
-            shape = CutCornerShape(14.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 width = if (!installRecommends) 2.dp else 1.dp,
@@ -141,7 +141,7 @@ internal fun Step2Content(
                 .fillMaxWidth()
                 .padding(bottom = 20.dp)
                 .clickable { onInstallRecommendsChanged(true) },
-            shape = CutCornerShape(14.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 width = if (installRecommends) 2.dp else 1.dp,
@@ -208,7 +208,7 @@ internal fun SessionIdentitySection(
                     .fillMaxWidth()
                     .padding(bottom = if (index == identityOptions.lastIndex) 20.dp else 8.dp)
                     .clickable { onUserTypeSelected(option.id) },
-                shape = CutCornerShape(14.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (isSelected) {
                         MaterialTheme.colorScheme.surfaceVariant

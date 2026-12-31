@@ -26,7 +26,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -303,7 +303,7 @@ fun OnboardingScreen(
                                     modifier = Modifier
                                         .height(8.dp)
                                         .width(width)
-                                        .background(color, CutCornerShape(2.dp))
+                                        .background(color, RoundedCornerShape(2.dp))
                                 )
                             }
                         }
@@ -354,7 +354,7 @@ fun OnboardingScreen(
                                 containerColor = accentColor,
                                 contentColor = TextOnAccent
                             ),
-                            shape = CutCornerShape(14.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -449,9 +449,9 @@ private fun OnboardingPageContent(
             modifier = Modifier
                 .padding(bottom = 4.dp)
                 .size(if (topAligned) 68.dp else 88.dp)
-                .clip(CutCornerShape(if (topAligned) 18.dp else 24.dp))
+                .clip(RoundedCornerShape(if (topAligned) 18.dp else 24.dp))
                 .background(accentColor.copy(alpha = 0.14f))
-                .border(1.dp, accentColor.copy(alpha = 0.32f), CutCornerShape(if (topAligned) 18.dp else 24.dp)),
+                .border(1.dp, accentColor.copy(alpha = 0.32f), RoundedCornerShape(if (topAligned) 18.dp else 24.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -459,7 +459,7 @@ private fun OnboardingPageContent(
                 contentDescription = null,
                 modifier = Modifier
                     .size(if (topAligned) 56.dp else 72.dp)
-                    .clip(CutCornerShape(if (topAligned) 14.dp else 18.dp))
+                    .clip(RoundedCornerShape(if (topAligned) 14.dp else 18.dp))
             )
         }
 
@@ -557,9 +557,9 @@ private fun OnboardingPageContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(CutCornerShape(18.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(cardBg)
-                            .border(1.dp, cardBorder, CutCornerShape(18.dp))
+                            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -622,9 +622,9 @@ private fun BatteryOptimizationCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(cardBg)
-            .border(1.dp, cardBorder, CutCornerShape(12.dp))
+            .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -675,7 +675,7 @@ private fun BatteryOptimizationCard(
                         containerColor = accentColor,
                         contentColor = Color.White
                     ),
-                    shape = CutCornerShape(8.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.height(38.dp)
                 ) {
                     Text(

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -232,7 +232,7 @@ fun AddContainerDashedTile(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.background)
             .drawBehind {
                 drawRoundRect(
@@ -256,7 +256,7 @@ fun AddContainerDashedTile(
             modifier = Modifier
                 .padding(bottom = 12.dp)
                 .size(36.dp)
-                .border(2.dp, accentColor, CutCornerShape(8.dp)),
+                .border(2.dp, accentColor, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
