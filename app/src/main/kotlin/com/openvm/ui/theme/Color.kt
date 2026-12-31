@@ -12,20 +12,20 @@ import androidx.compose.ui.graphics.Color
 // ════════════════════════════════════════════════════════════════════
 
 // ── Primary Brand Colors (Phosphor: electric mint core) ───────────
-val Cyan = Color(0xFF00E5A0)          // brand mint — phosphor glow
-val CyanDark = Color(0xFF00B882)      // pressed / deep mint
-val CyanLight = Color(0xFF8CFFD9)     // mint tint for on-accent reads
+val Cyan = Color(0xFF00E5A0) // brand mint — phosphor glow
+val CyanDark = Color(0xFF00B882) // pressed / deep mint
+val CyanLight = Color(0xFF8CFFD9) // mint tint for on-accent reads
 val CyanAlpha20 = Color(0x3300E5A0)
-val PrimaryBlue = Color(0xFF2EE6A8)   // primary role (kept name, mint value)
+val PrimaryBlue = Color(0xFF2EE6A8) // primary role (kept name, mint value)
 
 // ── Accent Colors ───────────────────────────────────────────────────
-val Magenta = Color(0xFFFF6B5E)       // coral — destructive/destructive-adjacent
-val Yellow = Color(0xFFFFC24B)        // solar amber — pending states
+val Magenta = Color(0xFFFF6B5E) // coral — destructive/destructive-adjacent
+val Yellow = Color(0xFFFFC24B) // solar amber — pending states
 val YellowAlpha20 = Color(0x33FFC24B)
 val Red = Color(0xFFFF5D55)
 val RedAlpha15 = Color(0x26FF5D55)
 val RedClose = Color(0xFFFF4438)
-val InstallBlue = Color(0xFF2EE6A8)   // installing state rides the mint
+val InstallBlue = Color(0xFF2EE6A8) // installing state rides the mint
 
 // ── Distro Accent Colors (distro brand hues — information, not theme) ──
 val DistroAlpine = Color(0xFF00E5FF)
