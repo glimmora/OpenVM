@@ -76,10 +76,10 @@ fun HomeScreen(
                 .padding(top = 12.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MissionControlHeader(environmentCount = environmentCount)
+            MissionControlHeader(environmentCount = environmentCount, isDarkTheme = isDarkTheme)
             Spacer(modifier = Modifier.height(12.dp))
             if (!hasContainers) {
-                EmptyHomeState(onAddContainer = onAddContainer)
+                EmptyHomeState(onAddContainer = onAddContainer, isDarkTheme = isDarkTheme)
             } else {
                 // Grid includes the dashed "Add environment" tile as the last cell.
                 containerCards()
@@ -98,7 +98,8 @@ fun HomeScreen(
                     actionLabel = "Tips",
                     onOpen = onShowTips,
                     onDismiss = onDismissTips,
-                    dismissContentDescription = "Dismiss tips"
+                    dismissContentDescription = "Dismiss tips",
+                    isDarkTheme = isDarkTheme
                 )
             }
             onShowFeedback != null -> {
@@ -109,7 +110,8 @@ fun HomeScreen(
                     actionLabel = "Share",
                     onOpen = onShowFeedback,
                     onDismiss = onDismissFeedback,
-                    dismissContentDescription = "Dismiss feedback strip"
+                    dismissContentDescription = "Dismiss feedback strip",
+                    isDarkTheme = isDarkTheme
                 )
             }
         }
@@ -122,7 +124,7 @@ fun HomeScreen(
  * launcher homes.
  */
 @Composable
-private fun MissionControlHeader(environmentCount: Int) {
+private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
     val accent = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
 
@@ -189,7 +191,8 @@ private fun HomeBottomStrip(
     actionLabel: String,
     onOpen: () -> Unit,
     onDismiss: (() -> Unit)?,
-    dismissContentDescription: String
+    dismissContentDescription: String,
+    isDarkTheme: Boolean
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
@@ -264,7 +267,7 @@ private fun HomeBottomStrip(
 }
 
 @Composable
-private fun EmptyHomeState(onAddContainer: () -> Unit) {
+private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
     val accentColor = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
 
