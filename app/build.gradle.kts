@@ -226,7 +226,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.2")
@@ -241,7 +241,7 @@ dependencies {
     // Must stay >= the version Robolectric pulls transitively (its bc-jdk18on-bom
     // manages 1.86): an older pin loses the version-conflict and the test runtime
     // resolves a bcprov without the NIST PQ classes.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // Jetpack Compose
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
