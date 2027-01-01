@@ -46,20 +46,24 @@ const OQ_SCRIPT = `#!/system/bin/sh
 # the wterm shell user (u0_a82): /data/local/tmp is root:shell rw (probe fails)
 # and /sdcard/Download turned read-only FUSE ("can't create .../e: Read-only
 # file system" x3 -> DUMPFAIL on every query, whole run fell back to OCR).
-# Run 58: the probe itself was the bug — Android FUSE /sdcard REJECTS hidden
-# filenames (leading dot), so 'touch .ow' failed everywhere and oq.sh reported
-# no-writable-scratch even though /sdcard/Download accepted the pushed APK.
-# Probe with a VISIBLE filename, and also try the terminal's own app cache
-# dirs via $HOME subpaths. Take the FIRST writable one.
+# Run 58: probing with a HIDDEN filename is useless on FUSE /sdcard (dotfiles
+# rejected). Run 59: the 'touch' binary appears unavailable in the wterm
+# shell — every probe failed even though runs 34-55 happily wrote dumps to
+# /data/local/tmp via plain shell redirection. Probe with PURE REDIRECTION
+# (no external binary), keep a visible filename, and when nothing works say
+# WHY (uid/HOME/PWD) in the DUMPFAIL line so the next run is diagnosable.
 D=
 for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download /sdcard; do
   [ -n "$_c" ] || continue
-  if touch "$_c/oqprobe.tmp" 2>/dev/null; then D="$_c"; break; fi
+  if ( echo ok > "$_c/oqprobe.tmp" ) 2>/dev/null; then D="$_c"; break; fi
 done
 for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download /sdcard; do
   [ -n "$_c" ] && rm -f "$_c/oqprobe.tmp" 2>/dev/null
 done
-if [ -z "$D" ]; then echo "DUMPFAIL:no-writable-scratch"; exit 0; fi
+if [ -z "$D" ]; then
+  echo "DUMPFAIL:no-writable-scratch(uid=$(id 2>/dev/null),HOME=$HOME,PWD=$PWD,TMPDIR=$TMPDIR)"
+  exit 0
+fi
 U="$D/u"
 E="$D/e"
 DUMP() {
