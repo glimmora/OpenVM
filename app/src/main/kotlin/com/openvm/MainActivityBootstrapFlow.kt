@@ -29,22 +29,32 @@ internal fun MainActivity.startFullBootstrap() {
 
     logToMini("Starting Advanced UI Setup Wizard (background-capable)...")
 
-    // Request POST_NOTIFICATIONS permission on Android 13+
+    // Delegate the entire install to the foreground service so it can
+    // continue even when the user navigates away / closes the app.
+    // Pass the active container's config so the service applies the preset.
+    //
+    // The service MUST be started BEFORE the POST_NOTIFICATIONS request below:
+    // requestPermissions puts the system dialog on top and the activity loses
+    // focus — on Android 14+ (observed on Android 17) a startForegroundService
+    // fired from that paused state is rejected by the system, the service is
+    // never created, and the install silently never starts (the container
+    // card stays "Not installed" forever). Starting the FGS while the app is
+    // fully foreground is always permitted; the notification permission only
+    // controls drawer visibility, not the FGS itself.
+    val configJson = activeContainerId?.let { id ->
+        containerManager.getContainer(id)?.toJson()?.toString()
+    }
+    SetupForegroundService.start(this, configJson)
+    switchToHomeTab()
+
+    // Request POST_NOTIFICATIONS permission on Android 13+ — after the FGS
+    // start, so a paused activity can never block the install kick-off.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9001)
         }
     }
-
-    // Delegate the entire install to the foreground service so it can
-    // continue even when the user navigates away / closes the app.
-    // Pass the active container's config so the service applies the preset
-    val configJson = activeContainerId?.let { id ->
-        containerManager.getContainer(id)?.toJson()?.toString()
-    }
-    SetupForegroundService.start(this, configJson)
-    switchToHomeTab()
 }
 
 internal fun MainActivity.onSetupComplete(completedContainerId: String? = null) {

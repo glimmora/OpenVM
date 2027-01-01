@@ -534,10 +534,11 @@ try {
 
   // ------------------------------------------------------------- phase 5 ---
   try {
+    // launchApp() is idempotent (am start reorders the existing task to
+    // front). Do NOT send BACK after it: from the Home tab, BACK minimizes
+    // the app to the launcher, and run 68's 'Settings' tap then opened the
+    // LAUNCHER's home settings instead of the app's settings tab.
     await launchApp();
-    // A failed install can leave the install-progress screen up — BACK out
-    // to Home so the deck bar is reachable (run 65).
-    await phone.keyevent(4).catch(() => {});
     await sleep(2000);
     if (!(await phone.tapText('Settings'))) {
       await phone.term('input draganddrop 540 1500 540 1800 400', { timeout: 30000, tries: 1 }).catch(() => {});
