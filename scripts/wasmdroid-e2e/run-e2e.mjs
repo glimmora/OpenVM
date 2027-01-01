@@ -286,22 +286,27 @@ try {
   let createTapped = await phone.tapText('Create environment');
   if (!createTapped) {
     await closeTipsIfOpen();
-    await phone.term('input swipe 540 1000 540 400 400', { timeout: 30000, tries: 1 }).catch(() => {});
-    await sleep(2000);
+    // Run 62-64 discovery: on this wasmdroid image `input swipe` only emits
+    // DOWN+UP at the START point — a tap, never a scroll (run 60's "swipe"
+    // at y1500 opened the tips strip; 62-64's at y1000 hit a dead area and
+    // the home never scrolled). `input draganddrop` emits real drag events.
+    await phone.term('input draganddrop 540 1100 540 350 900', { timeout: 30000, tries: 1 }).catch(() => {});
+    await sleep(2500);
     await closeTipsIfOpen();
     createTapped = await phone.tapText('Create environment');
     if (!createTapped) {
+      await phone.term('input draganddrop 540 1100 540 500 900', { timeout: 30000, tries: 1 }).catch(() => {});
+      await sleep(2500);
       await closeTipsIfOpen();
       createTapped = await phone.tapText('Create environment');
     }
   }
   if (!createTapped) {
-    // Run 62: the mint CTA pill renders but tesseract cannot read it on the
-    // wasmdroid canvas (body copy reads fine). The pill's POSITION is
-    // deterministic though: full-width, right between the last boot step
-    // ("Open desktop or terminal…") and the tips strip. Sweep the candidate
-    // band and verify by the wizard header appearing.
-    for (const y of [1150, 1050, 1250, 950]) {
+    // The mint CTA pill renders but tesseract cannot read it on the wasmdroid
+    // canvas (body copy reads fine). After the drag-scroll the pill sits in
+    // the former step-list band (~y1000-1400 phone). Sweep and verify by the
+    // wizard header appearing.
+    for (const y of [1150, 1250, 1050, 1350]) {
       await closeTipsIfOpen();
       await phone.tap(540, y).catch(() => {});
       await sleep(2500);
