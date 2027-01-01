@@ -46,17 +46,18 @@ const OQ_SCRIPT = `#!/system/bin/sh
 # the wterm shell user (u0_a82): /data/local/tmp is root:shell rw (probe fails)
 # and /sdcard/Download turned read-only FUSE ("can't create .../e: Read-only
 # file system" x3 -> DUMPFAIL on every query, whole run fell back to OCR).
-# So probe a list in order and take the FIRST writable one: $TMPDIR, $PWD,
-# $HOME (the terminal's own app-files dir is always writable), then the two
-# legacy paths. U = dump file, E = dump stderr — both DEFINED before use
-# (run 55 also grepped an empty "$U" because it was never set).
+# Run 58: the probe itself was the bug — Android FUSE /sdcard REJECTS hidden
+# filenames (leading dot), so 'touch .ow' failed everywhere and oq.sh reported
+# no-writable-scratch even though /sdcard/Download accepted the pushed APK.
+# Probe with a VISIBLE filename, and also try the terminal's own app cache
+# dirs via $HOME subpaths. Take the FIRST writable one.
 D=
-for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download; do
+for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download /sdcard; do
   [ -n "$_c" ] || continue
-  if touch "$_c/.ow" 2>/dev/null; then D="$_c"; break; fi
+  if touch "$_c/oqprobe.tmp" 2>/dev/null; then D="$_c"; break; fi
 done
-for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download; do
-  [ -n "$_c" ] && rm -f "$_c/.ow" 2>/dev/null
+for _c in "$TMPDIR" "$PWD" "$HOME" /data/local/tmp /sdcard/Download /sdcard; do
+  [ -n "$_c" ] && rm -f "$_c/oqprobe.tmp" 2>/dev/null
 done
 if [ -z "$D" ]; then echo "DUMPFAIL:no-writable-scratch"; exit 0; fi
 U="$D/u"
@@ -506,6 +507,13 @@ export class Phone {
     const clip = { x: Math.max(0, box.x - 6), y: Math.max(0, box.y - 6), width: box.width + 12, height: box.height + 12 };
     await this.page.screenshot({ path: file, clip, timeout: 15000 });
     const variants = [{ file, scale: 1, psm: '3', canvas: false }];
+    // Run 58: word-level hits are NOT enough — "Create environment" matched the
+    // word "environment" inside the body copy "…Linux environment to get
+    // started" and the tap landed on a paragraph, not the CTA pill. Require
+    // ALL significant words of the phrase to sit on ONE text line (clustered
+    // by y-overlap and reading order), and only then tap that line's span.
+    const need = String(what).toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    const words = new Set(need);
     try {
       for (const [name, binarize] of [['up2bin', true], ['up2', false]]) {
         const dataUrl = await this.page.evaluate((bin) => {
@@ -534,7 +542,6 @@ export class Phone {
         variants.push({ file: vf, scale: 2, psm: '11', canvas: true });
       }
     } catch { /* canvas unavailable or tainted — raw variant only */ }
-    const words = new Set(String(what).toLowerCase().split(/\s+/).filter((w) => w.length > 2));
     const sx = cw / box.width;
     const sy = ch / box.height;
     const hits = [];
@@ -543,6 +550,11 @@ export class Phone {
       try {
         ({ stdout } = await execFileP('tesseract', [v.file, 'stdout', '--psm', v.psm, 'tsv'], { timeout: 60000 }));
       } catch { continue; }
+      // Group words by OCR line (block/par/line ids in TSV cols 3-5) so a
+      // phrase only matches when all its words sit on the SAME line, in
+      // reading order — a lone "environment" inside body copy can never
+      // stand in for the "Create environment" button again (run 58).
+      const lines = new Map();
       for (const line of stdout.split('\n').slice(1)) {
         const c = line.split('\t');
         if (c.length < 12) continue;
@@ -566,7 +578,22 @@ export class Phone {
           x2 = Math.round((px1 + +c[8]) * sx);
           y2 = Math.round((py1 + +c[9]) * sy);
         }
-        if (x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch) hits.push([x1, y1, x2, y2]);
+        if (!(x2 > x1 + 4 && y2 > y1 + 4 && x1 >= 0 && y1 >= 0 && x2 <= cw && y2 <= ch)) continue;
+        const key = `${c[2]}|${c[3]}|${c[4]}`;
+        const l = lines.get(key) || { words: [], x1: Infinity, y1: Infinity, x2: -1, y2: -1 };
+        l.words.push(text.toLowerCase());
+        l.x1 = Math.min(l.x1, x1); l.y1 = Math.min(l.y1, y1);
+        l.x2 = Math.max(l.x2, x2); l.y2 = Math.max(l.y2, y2);
+        lines.set(key, l);
+      }
+      for (const l of lines.values()) {
+        const uniq = new Set(l.words);
+        const matched = need.filter((w) => uniq.has(w)).length;
+        // Single-word targets match on the word alone; multi-word phrases
+        // require every significant word on that line.
+        if (need.length <= 1 ? l.words.length >= 1 : matched === need.length) {
+          hits.push([l.x1, l.y1, l.x2, l.y2]);
+        }
       }
       // Run 56: do NOT stop at the first variant that sees a word — the raw
       // psm3 pass saw "Agree" only inside the legal paragraph (y~1240) while

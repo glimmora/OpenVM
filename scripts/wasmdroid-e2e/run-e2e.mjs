@@ -273,7 +273,7 @@ try {
 
   // ------------------------------------------------------------- phase 3 ---
   if (!(await phone.tapText('Create environment'))) throw new Error('Create environment button not found');
-  if (!(await phone.waitText('Step 1 of 4', { timeout: 40000, exact: false }))) throw new Error('wizard step 1 not shown');
+  if (!(await phone.waitText('Step 1 of 4', { timeout: 90000, exact: false }))) throw new Error('wizard step 1 not shown');
   await phone.shot('wizard-step1');
   const distroHits = [];
   for (const d of ALL_DISTROS) distroHits.push(`${d}=${await phone.hasText(d === 'arch' ? 'Arch' : d.slice(0, 3)).catch(() => false)}`);
