@@ -272,14 +272,28 @@ try {
   pass('onboarding', '4 pages walked, home empty state reached', [...onboardingShots, await phone.shot('home-empty')]);
 
   // ------------------------------------------------------------- phase 3 ---
-  // Short phone canvases (1080x1920) scroll the CTA below the fold — run 59's
-  // OCR saw the step list and the tips strip but never the pill itself. Tap;
-  // on miss, scroll the home column up and try again before giving up.
+  // Short phone canvases (1080x1920) keep the CTA below the fold (run 59/60
+  // OCR never saw the pill; only body copy mentioning "Create an
+  // environment"). Tap; on miss, scroll — FROM THE MIDDLE of the content
+  // column: a swipe that starts on the tips strip opens the Package tips
+  // sheet (run 60) — and if that sheet is up, BACK it out before retrying.
+  const closeTipsIfOpen = async () => {
+    if (await phone.hasText('Package tips').catch(() => false)) {
+      await phone.keyevent(4).catch(() => {});
+      await sleep(1600);
+    }
+  };
   let createTapped = await phone.tapText('Create environment');
   if (!createTapped) {
-    await phone.term('input swipe 540 1500 540 600 300', { timeout: 30000, tries: 1 }).catch(() => {});
-    await sleep(1800);
+    await closeTipsIfOpen();
+    await phone.term('input swipe 540 1000 540 400 400', { timeout: 30000, tries: 1 }).catch(() => {});
+    await sleep(2000);
+    await closeTipsIfOpen();
     createTapped = await phone.tapText('Create environment');
+    if (!createTapped) {
+      await closeTipsIfOpen();
+      createTapped = await phone.tapText('Create environment');
+    }
   }
   if (!createTapped) throw new Error('Create environment button not found');
   if (!(await phone.waitText('Step 1 of 4', { timeout: 90000, exact: false }))) throw new Error('wizard step 1 not shown');
