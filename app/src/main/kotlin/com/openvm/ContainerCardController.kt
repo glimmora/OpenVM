@@ -45,10 +45,13 @@ open class ContainerCardController(
     fun getInstallingContainerId(): String? = installingContainerId
     fun getInstallProgressMessage(): String = installProgressMessage
     fun getInstallProgressPercent(): Int = installProgressPercent
+
     @Synchronized
     fun getActiveContainerId(): String? = activeContainerId
+
     @Synchronized
     fun isGuiSessionActive(): Boolean = isGuiActive
+
     @Synchronized
     fun isShellSessionActive(): Boolean = isShellActive
     fun getStats(containerId: String): Stats? = containerStats[containerId]
