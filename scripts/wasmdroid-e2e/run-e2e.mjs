@@ -295,6 +295,22 @@ try {
       createTapped = await phone.tapText('Create environment');
     }
   }
+  if (!createTapped) {
+    // Run 62: the mint CTA pill renders but tesseract cannot read it on the
+    // wasmdroid canvas (body copy reads fine). The pill's POSITION is
+    // deterministic though: full-width, right between the last boot step
+    // ("Open desktop or terminal…") and the tips strip. Sweep the candidate
+    // band and verify by the wizard header appearing.
+    for (const y of [1150, 1050, 1250, 950]) {
+      await closeTipsIfOpen();
+      await phone.tap(540, y).catch(() => {});
+      await sleep(2500);
+      if (await phone.waitText('Step 1 of 4', { timeout: 9000, exact: false })) {
+        createTapped = true;
+        break;
+      }
+    }
+  }
   if (!createTapped) throw new Error('Create environment button not found');
   if (!(await phone.waitText('Step 1 of 4', { timeout: 90000, exact: false }))) throw new Error('wizard step 1 not shown');
   await phone.shot('wizard-step1');
