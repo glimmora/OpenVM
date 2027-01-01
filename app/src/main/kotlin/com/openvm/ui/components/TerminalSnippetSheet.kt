@@ -130,7 +130,7 @@ fun TerminalSnippetSheet(
                         onClick = { showAddDialog = true },
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(accentColor.copy(alpha = 0.15f))
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add Snippet", tint = accentColor)
@@ -165,7 +165,7 @@ fun TerminalSnippetSheet(
                                         onExecuteSnippet(snippet)
                                         onDismiss()
                                     },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = StrokeLight.copy(alpha = 0.25f))
                             ) {
                                 Row(
@@ -193,7 +193,7 @@ fun TerminalSnippetSheet(
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .clip(RoundedCornerShape(6.dp))
                                                         .background(accentColor.copy(alpha = 0.12f))
                                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 )

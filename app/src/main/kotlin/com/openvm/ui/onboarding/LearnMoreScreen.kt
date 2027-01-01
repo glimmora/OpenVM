@@ -66,6 +66,7 @@ import com.openvm.ui.theme.TextLightPrimary
 import com.openvm.ui.theme.TextLightSecondary
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 
 private data class LearnTopic(
@@ -458,9 +459,9 @@ fun LearnMoreScreen(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
-                            contentColor = Color.White
+                            contentColor = onAccentInk(accentColor)
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)

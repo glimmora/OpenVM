@@ -2,38 +2,59 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [1.8.0] — 2027-01-01
 
 ### Features
+
+- **Interrupted-install recovery, hardened** — the installer now survives every
+  common interruption with zero lost progress: process death mid-download resumes
+  the kept `.tmp` via HTTP Range (and the checkpoint restarts the extract stage
+  cleanly instead of trusting a half-extracted rootfs), a stale overlong `.tmp`
+  that used to deadlock retries with HTTP 416 is now discarded and restarted,
+  orphaned parallel-chunk `.mtmp` files are cleaned up on the next attempt, and
+  free-space preflights run before download AND extract (crediting bytes already
+  on disk) with a friendly "need ~N MB, have M MB" message. The card status shows
+  "Resuming interrupted install…" instead of a bare "Resume" marker.
+- **Autofix diagnostics, expanded** — Diagnostics now also checks the guest rootfs
+  layout (core dirs + usr-merge symlinks), the package database state (dpkg
+  status / pacman local), and write permissions on critical rootfs paths, plus an
+  absolute 256 MB disk-space floor that runs even outside a container. Every FAIL
+  names the repair step or the manual fix; the one-tap Repair remains idempotent.
+- **PRoot launch preflight** — before any guest exec the launcher validates the
+  rootfs (present, non-empty, has `/bin/sh`, has `/usr/bin/env`) and fails with a
+  readable instruction pointing at Diagnostics → Repair instead of a raw
+  "'/bin/sh' not found (root = …, $PATH=(null))" fatal. Guest environments are
+  built through a single choke point that always exports a valid PATH and never
+  forwards Android host-only variables.
 
 - **Phosphor design system — full UI/UX identity overhaul** — the app sheds the
   indigo-violet "Aurora" look for a distinct **phosphor-mint-on-carbon** identity
   (electric mint `#00E5A0`, green-tinted carbon surfaces, coral/amber accents) with a
-  **cut-corner (beveled) shape language** across every surface: cards, buttons,
-  chips, dialogs, progress bars and the new Material 3 shape ramp. Typography moves
-  to **Chakra Petch** (squared display) + **JetBrains Mono** (instrument labels,
-  stats readouts, status badges — both SIL OFL, bundled with licenses). Nothing about
-  the interaction logic changed — same flows, callbacks and semantics, entirely new
-  chassis.
+  **rounded-corner shape language** — soft radii from a single Material 3 shape ramp —
+  across every surface: cards, buttons, chips, dialogs, progress bars and sheets.
+  Typography moves to **Chakra Petch** (squared display) + **JetBrains Mono**
+  (instrument labels, stats readouts, status badges — both SIL OFL, bundled with
+  licenses). Nothing about the interaction logic changed — same flows, callbacks and
+  semantics, entirely new chassis.
 - **Mission Control home** — Home now opens with an instrument-panel header (brand
   tick, Chakra Petch title, mono `NN ENV` readout, hairline with mint leader) and a
   terminal-boot styled empty state (`01/02/03` mono steps with `>` prompt arrows).
 - **Console-row container cards** — environments render as console rows: distro brand
-  edge strip down the left side, beveled distro tile, status LED next to the mono
-  subtitle, mono storage/`INSTALLING` readouts, beveled progress bars and action
+  edge strip down the left side, rounded distro tile, status LED next to the mono
+  subtitle, mono storage/`INSTALLING` readouts, fully rounded progress bars and action
   buttons.
 - **Command Deck navigation** — the floating pill bottom bar is replaced by an
-  edge-to-edge carbon deck with a hairline top edge, cut-corner segment plates and
+  edge-to-edge carbon deck with a hairline top edge, rounded segment plates and
   mono uppercase labels (HOME / SETTINGS), animating mint fill on selection.
-- **Gallery-style install wizard** — the New environment wizard gets beveled distro /
-  DE / variant tiles, a segmented beveled step indicator, mono section headers
-  (DISTRIBUTION / VARIANT / ACCOUNT / …), mono size readouts, cut-corner corner
-  badges and beveled CTA plates.
-- **Terminal chrome** — session tabs are now mono with beveled plates and an active
+- **Gallery-style install wizard** — the New environment wizard gets rounded distro /
+  DE / variant tiles, a segmented step indicator, mono section headers
+  (DISTRIBUTION / VARIANT / ACCOUNT / …), mono size readouts, rounded corner
+  badges and CTA plates.
+- **Terminal chrome** — session tabs are now mono with rounded plates and an active
   session status square; the default terminal palette is **Phosphor Night**
   (mint cursor and ANSI green/cyan on green-tinted carbon).
 - **New brand mark** — the launcher (adaptive + monochrome + splash) and in-app logo
-  are a cut-corner OV monogram on mint; splash and window backgrounds are
+  are a rounded OV monogram on mint; splash and window backgrounds are
   green-tinted carbon; all XML themes migrated to the new palette.
 
 - **4-step install wizard (New environment)** — the prebuilt install flow is now a
@@ -105,6 +126,18 @@ All notable changes to this project are documented in this file.
     plus instrumented coverage of the PQ backup path.
 
 ### Bug fixes
+
+- **Session status badge/Stop button** — the controller now exposes the active
+  session state through synchronized, id-scoped accessors: only the container
+  that actually runs shows "Terminal/Desktop running" and the Stop action,
+  terminate/abort always clear the state, and a null container id can never
+  keep stale session flags (regression tests cover rapid successive launches).
+- **Rounded-corner consistency pass** — every surface now sits on the rounded
+  Material 3 shape ramp (dialogs 24dp, buttons/tiles 14dp, chips 6-10dp); the
+  status LED and terminal active markers are circles, storage readouts show a
+  shimmer skeleton while measuring, cards animate size/state changes, and the
+  off-palette blue in the desktop coach plus white-on-mint ink were replaced by
+  theme colors (`onAccentInk`).
 
 - **Install-time credentials actually reach the guest** (audit fixes):
   - catalog installs no longer let the image's embedded `.openvm_config.json`

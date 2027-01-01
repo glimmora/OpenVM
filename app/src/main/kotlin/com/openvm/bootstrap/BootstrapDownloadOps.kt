@@ -225,6 +225,16 @@ internal class BootstrapDownloadOps(
     fun isShortDownload(resumeFrom: Long, totalRead: Long, totalSize: Long): Boolean =
         totalSize > 0 && resumeFrom + totalRead < totalSize
 
+    /**
+     * True when the response to a `Range: bytes=$resumeFrom-` resume means the
+     * kept ".tmp" is stale: 416 (Range Not Satisfiable) is returned when the
+     * offset lies past the end of the current asset, i.e. the partial holds
+     * leftover bytes from a different/older download. Without this the resume
+     * attempt fails on every retry until the 24h orphan GC removes the file.
+     */
+    fun isStaleTmpRangeResponse(responseCode: Int, resumeFrom: Long): Boolean =
+        responseCode == 416 && resumeFrom > 0
+
     fun parallelThreadCount(contentLength: Long): Int {
         return when {
             contentLength >= 400L * 1024 * 1024 -> 8
@@ -247,12 +257,23 @@ internal class BootstrapDownloadOps(
         // leaves a contiguous partial file that can be continued with an HTTP
         // Range request (probe already verified 206 support). Parallel chunks
         // are scattered across a sparse file (".mtmp") and can never be
-        // resumed — those are deleted on failure instead.
+        // resumed — those are deleted on failure instead. An orphan from a
+        // killed parallel attempt is dropped whenever this run does not take
+        // the parallel path itself, so it cannot sit on disk and count against
+        // the next free-space check until the 24h GC runs.
+        val partFile = File(outputFile.absolutePath + ".mtmp")
+        fun discardOrphanPartFile() {
+            if (partFile.exists() && partFile.delete()) {
+                Log.i(tag, "Discarded orphan parallel download file ${partFile.name}")
+            }
+        }
+
         if (tempFile.exists() && tempFile.length() > 0) {
             val have = tempFile.length()
             when (tempResumeAction(have, contentLength, probe.rangesSupported)) {
                 TempResumeAction.FINALIZE_TMP -> {
                     Log.i(tag, "Download already complete in .tmp ($have bytes) — finalizing")
+                    discardOrphanPartFile()
                     if (!tempFile.renameTo(outputFile)) {
                         throw Exception("Failed to rename temp download file to target")
                     }
@@ -266,6 +287,7 @@ internal class BootstrapDownloadOps(
                 }
                 TempResumeAction.RESUME_RANGE -> {
                     Log.i(tag, "Resuming interrupted download: $have/$contentLength bytes kept")
+                    discardOrphanPartFile()
                     downloadFile(finalUrl, outputFile, callback)
                     return
                 }
@@ -282,6 +304,7 @@ internal class BootstrapDownloadOps(
 
         if (!probe.rangesSupported || contentLength < DL_MIN_SIZE_FOR_PARALLEL) {
             Log.i(tag, "Single-stream download (ranges=${probe.rangesSupported} len=$contentLength)")
+            discardOrphanPartFile()
             downloadFile(finalUrl, outputFile, callback)
             return
         }
@@ -293,7 +316,6 @@ internal class BootstrapDownloadOps(
 
         // Pre-allocate sparse file so each thread can seek independently.
         // ".mtmp" never resumes: scattered chunk holes are undetectable by size.
-        val partFile = File(outputFile.absolutePath + ".mtmp")
         if (partFile.exists()) partFile.delete()
         java.io.RandomAccessFile(partFile, "rw").use { it.setLength(contentLength) }
 
@@ -418,6 +440,17 @@ internal class BootstrapDownloadOps(
                 }
 
                 if (responseCode != 200 && responseCode != 206) {
+                    if (isStaleTmpRangeResponse(responseCode, resumeFrom)) {
+                        // Stale ".tmp" (longer than the current asset): drop it and
+                        // restart from byte 0 instead of failing every retry until
+                        // the orphan GC runs. A plain GET sends no Range header, so
+                        // this cannot loop.
+                        Log.w(tag, "Range resume rejected (416) — discarding stale .tmp, restarting from 0")
+                        connection.disconnect()
+                        tempFile.delete()
+                        resumeFrom = 0L
+                        continue
+                    }
                     val host = publicHostLabel(currentUrl)
                     Log.e(tag, "Download HTTP $responseCode host=$host url=$currentUrl")
                     connection.disconnect()

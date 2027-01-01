@@ -264,7 +264,7 @@ fun BigScreenSettingsScreen(
                                 copyClip(context, deviceIp)
                                 copiedNotice = "Wi‑Fi IP address copied to the clipboard."
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -282,7 +282,7 @@ fun BigScreenSettingsScreen(
                                 copyClip(context, cmd)
                                 copiedNotice = "adb connect command copied to the clipboard."
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -350,7 +350,7 @@ fun BigScreenSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             try {
                                 uriHandler.openUri(ScrcpySetupGuide.OFFICIAL_REPO)

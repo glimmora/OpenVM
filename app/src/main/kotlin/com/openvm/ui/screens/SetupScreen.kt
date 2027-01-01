@@ -198,7 +198,7 @@ fun SetupScreen(
                         onToggleLogsClick()
                     }
                 },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)

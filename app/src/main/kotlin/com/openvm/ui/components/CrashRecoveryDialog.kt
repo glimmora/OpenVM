@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openvm.CrashReportCoordinator
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 
 /**
@@ -70,7 +71,7 @@ fun CrashRecoveryDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .padding(horizontal = 6.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(24.dp),
             color = cardBg,
             shadowElevation = 12.dp,
         ) {
@@ -126,9 +127,10 @@ fun CrashRecoveryDialog(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color.White,
+                        // Dark ink on the bright mint accent keeps the CTA readable.
+                        contentColor = onAccentInk(accent),
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -152,7 +154,7 @@ fun CrashRecoveryDialog(
                         containerColor = Color.Transparent,
                         contentColor = textPrimary,
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),

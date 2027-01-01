@@ -11,9 +11,9 @@ import com.openvm.R
 // ════════════════════════════════════════════════════════════════════
 //  PHOSPHOR TYPE SYSTEM — v2.0
 //  Chakra Petch (squared display) + JetBrains Mono (instrument labels)
-//  + platform sans (long-form body). The squared terminals echo the
-//  cut-corner shape language; the mono labels give every stat and
-//  badge a mission-control readout feel.
+//  + platform sans (long-form body). The squared display terminals play
+//  against the rounded shape language; the mono labels give every stat
+//  and badge a mission-control readout feel.
 // ════════════════════════════════════════════════════════════════════
 
 /** Instrument mono: stats, badges, key bars, status readouts, terminal chrome. */
@@ -24,7 +24,7 @@ val MonoFamily = FontFamily(
 )
 
 /** Phosphor display family: Chakra Petch (SIL OFL 1.1, google/fonts).
- *  Squared-off terminals pair with the cut-corner shape language. */
+ *  Squared-off terminals give the rounded chassis its instrument-panel edge. */
 val DisplayFamily = FontFamily(
     Font(R.font.chakrapetch_regular, weight = FontWeight.Normal),
     Font(R.font.chakrapetch_semibold, weight = FontWeight.SemiBold),

@@ -77,6 +77,15 @@ class InstallCardProgress {
         // Real download steps show "Downloading (vX): A/B MB" — % lives only above the card bar.
         // Install/extract steps show the phase name only (no size; totals are not bytes).
         if (isPhaseStyleProgressLabel(fileName)) {
+            // The pipeline's "Resume" marker only advances the bar. When no
+            // specific phase text has arrived yet (generic startup line, e.g.
+            // the app was killed together with the service and the phase
+            // broadcast was missed), say what is happening instead of leaving
+            // the bare marker as the card status.
+            if (fileName == RESUME_MARKER && isGenericStartupPhase()) {
+                phase = RESUME_STATUS
+                dots = ""
+            }
             downloadCurrentBytes = -1L
             downloadTotalBytes = -1L
             downloading = ""
@@ -108,7 +117,7 @@ class InstallCardProgress {
         if (fileName == "System Setup" ||
             fileName == "Finalizing" ||
             fileName == "Complete" ||
-            fileName == "Resume" ||
+            fileName == RESUME_MARKER ||
             fileName == "Catalog" ||
             fileName == "DE Convert"
         ) {
@@ -116,6 +125,16 @@ class InstallCardProgress {
         }
         return fileName.startsWith("Image cached") ||
             fileName.startsWith("Verifying")
+    }
+
+    /** True while the card still shows a placeholder instead of a real install phase. */
+    private fun isGenericStartupPhase(): Boolean {
+        val current = phase.trim()
+        return current.isEmpty() ||
+            current == "Starting setup..." ||
+            current == "Starting setup…" ||
+            current == "Initializing…" ||
+            current == "Setup in progress…"
     }
 
     fun hydrateFromService(pct: Int, msg: String) {
@@ -136,7 +155,7 @@ class InstallCardProgress {
             // Service/notification may still embed "N% · size"; card status must not show %.
             downloading = stripInlinePercent(cleanMsg)
         } else if (cleanMsg.isNotBlank()) {
-            phase = stripInlinePercent(cleanMsg)
+            phase = if (cleanMsg == RESUME_MARKER) RESUME_STATUS else stripInlinePercent(cleanMsg)
             downloading = ""
         }
     }
@@ -144,6 +163,16 @@ class InstallCardProgress {
     companion object {
         /** Minimum total bytes before we render A/B size (avoids percent totals → "0.0/0.0 MB"). */
         private const val MIN_SIZE_BYTES_FOR_LABEL = 1024L * 1024L // 1 MB
+
+        /**
+         * Internal marker the install pipeline sends (onDownloadProgress) when it picks
+         * up after an interruption. It is never meant to be read as status text — the
+         * specific phase line arrives via onProgress right before it.
+         */
+        const val RESUME_MARKER = "Resume"
+
+        /** Card status for the marker when no specific resume phase text is available. */
+        const val RESUME_STATUS = "Resuming interrupted install…"
 
         /**
          * True when [fileName]/[totalBytes] represent a real file download, not install %

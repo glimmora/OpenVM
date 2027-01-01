@@ -48,12 +48,14 @@ import com.openvm.ui.theme.BackgroundDark
 import com.openvm.ui.theme.BackgroundLight
 import com.openvm.ui.theme.DividerDark
 import com.openvm.ui.theme.DividerLight
+import com.openvm.ui.theme.PrimaryBlue
 import com.openvm.ui.theme.StrokeDark
 import com.openvm.ui.theme.TextLightPrimary
 import com.openvm.ui.theme.TextLightSecondary
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.*
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 import org.json.JSONObject
 
@@ -285,8 +287,11 @@ fun FeedbackAndSuggestionsSheet(
                     onDismiss()
                 },
                 enabled = !saving,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5A0)),
-                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryBlue,
+                    contentColor = onAccentInk(PrimaryBlue)
+                ),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

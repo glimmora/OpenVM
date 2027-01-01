@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import com.openvm.ui.theme.ErrorRed
 import com.openvm.ui.utils.performClickHaptic
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -910,7 +911,7 @@ fun ContainerSettingsSheet(
                 // Delete container button
                 Button(
                     onClick = { showDeleteConfirm = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD05252).copy(alpha = 0.85f)),
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed.copy(alpha = 0.85f)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()

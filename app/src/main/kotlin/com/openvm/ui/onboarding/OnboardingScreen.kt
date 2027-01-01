@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 import com.openvm.ui.utils.performLightHaptic
 import androidx.compose.ui.text.font.FontFamily
@@ -673,9 +674,9 @@ private fun BatteryOptimizationCard(
                     onClick = onEnable,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accentColor,
-                        contentColor = Color.White
+                        contentColor = onAccentInk(accentColor)
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.height(38.dp)
                 ) {
                     Text(

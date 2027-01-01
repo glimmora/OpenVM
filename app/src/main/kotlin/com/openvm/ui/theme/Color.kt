@@ -1,6 +1,7 @@
 package com.openvm.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // ════════════════════════════════════════════════════════════════════
 //  PHOSPHOR DESIGN SYSTEM — v2.0 (2026-12)
@@ -126,6 +127,14 @@ val PrimaryContainerTint = Color(0xFF0D3A2B)
 
 /** Dark ink for text placed on filled accent surfaces (both themes). */
 val TextOnAccent = Color(0xFF02261A)
+
+/**
+ * Ink for text/icons on an accent-filled surface. Bright accents (the phosphor
+ * mint) need dark ink to stay readable; a user-picked dark accent needs white.
+ * Keeps every filled button/plate legible in both themes.
+ */
+fun onAccentInk(accent: Color): Color =
+    if (accent.luminance() > 0.5f) TextOnAccent else TextWhite
 
 // ── Setup / Diagnostics / Account-management (reliability overhaul) ──
 /** Amber accent used by the setup timeline, variant chips and account sheet. */

@@ -396,7 +396,7 @@ fun TerminalScreen(
                 // Home — back arrow + label; keeps terminal sessions running.
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             view.performClickHaptic()
                             onHideKeyboard()
@@ -439,7 +439,7 @@ fun TerminalScreen(
                         Box(contentAlignment = Alignment.CenterEnd) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(bgColor)
                                     .clickable {
                                         view.performClickHaptic()
@@ -449,12 +449,12 @@ fun TerminalScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                // Active session marker: beveled status square.
+                                // Active session marker: small rounded status dot.
                                 if (isSelected) {
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
-                                            .background(canvasCursor, RoundedCornerShape(2.dp))
+                                            .background(canvasCursor, RoundedCornerShape(50))
                                     )
                                 }
                                 Text(

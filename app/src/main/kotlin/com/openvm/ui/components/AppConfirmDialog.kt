@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openvm.ui.theme.Red
 import com.openvm.ui.theme.TextWhite
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 
 /**
@@ -56,7 +57,8 @@ fun AppConfirmDialog(
     val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
     val outlineBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     val confirmBg = if (request.destructive) Red else MaterialTheme.colorScheme.primary
-    val confirmFg = if (request.destructive) TextWhite else Color.White
+    // Dark ink on the bright mint accent keeps the CTA readable in dark mode.
+    val confirmFg = if (request.destructive) TextWhite else onAccentInk(confirmBg)
 
     Dialog(
         onDismissRequest = request.onDismiss,
@@ -70,7 +72,8 @@ fun AppConfirmDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(14.dp),
+            // Dialog chassis rides the large step of the rounded shape ramp.
+            shape = MaterialTheme.shapes.large,
             color = cardBg,
             shadowElevation = 12.dp,
         ) {
@@ -107,7 +110,7 @@ fun AppConfirmDialog(
                         containerColor = confirmBg,
                         contentColor = confirmFg,
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -131,7 +134,7 @@ fun AppConfirmDialog(
                         containerColor = Color.Transparent,
                         contentColor = textPrimary,
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),

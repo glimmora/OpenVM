@@ -37,6 +37,130 @@ object DiagnosticsCenter {
         val detail: String
     )
 
+    // ── Pure decision helpers (no Android framework calls; unit-tested) ─────
+
+    /** Core directories every supported rootfs must have (symlinks count). */
+    internal val CORE_ROOTFS_DIRS = listOf("bin", "etc", "usr")
+
+    /**
+     * Minimum free space kept on the app data partition — headroom for the
+     * persisted log, repair steps and package operations.
+     */
+    internal const val MIN_FREE_BYTES: Long = 256L * 1024 * 1024
+
+    /**
+     * Missing mandatory core directories of [rootfs] (empty = healthy).
+     * Uses [TarHardlinkSafeExtract.existsInRootfs] so usr-merge layouts
+     * (bin → usr/bin) and guest-absolute symlinks count as present.
+     */
+    internal fun missingCoreDirs(rootfs: File): List<String> =
+        CORE_ROOTFS_DIRS.filter { !TarHardlinkSafeExtract.existsInRootfs(File(rootfs, it)) }
+
+    /** resolv.conf classification for the DNS check. */
+    internal enum class DnsVerdict { OK, MISSING, SYSTEMD_RESOLVED_STUB, NO_NAMESERVER }
+
+    /** Extract the `nameserver X` entries from resolv.conf content. */
+    internal fun parseNameservers(content: String): List<String> =
+        content.lineSequence()
+            .filter { it.trim().startsWith("nameserver") }
+            .map { it.trim().removePrefix("nameserver").trim() }
+            .toList()
+
+    /**
+     * Classify etc/resolv.conf content ([content] null = file missing):
+     * the systemd-resolved stub 127.0.0.53 fails under PRoot, and a file
+     * without nameserver entries leaves the guest without DNS.
+     */
+    internal fun classifyDns(content: String?): DnsVerdict = when {
+        content == null -> DnsVerdict.MISSING
+        content.contains("127.0.0.53") -> DnsVerdict.SYSTEMD_RESOLVED_STUB
+        parseNameservers(content).isEmpty() -> DnsVerdict.NO_NAMESERVER
+        else -> DnsVerdict.OK
+    }
+
+    /** Free-space verdict; [rootfsBytes] 0 = rootfs size unknown/not applicable. */
+    internal enum class DiskVerdict { OK, LOW_HEADROOM, CRITICAL, UNMEASURABLE }
+
+    /**
+     * Absolute floor first (friendly threshold on the app data partition),
+     * then the relative 2x-rootfs recommendation.
+     */
+    internal fun diskSpaceVerdict(usableBytes: Long, rootfsBytes: Long): DiskVerdict = when {
+        usableBytes < 0 -> DiskVerdict.UNMEASURABLE
+        usableBytes < MIN_FREE_BYTES -> DiskVerdict.CRITICAL
+        rootfsBytes > 0 && usableBytes < rootfsBytes -> DiskVerdict.CRITICAL
+        rootfsBytes > 0 && usableBytes < 2 * rootfsBytes -> DiskVerdict.LOW_HEADROOM
+        else -> DiskVerdict.OK
+    }
+
+    /**
+     * Pure package-database verdict. dpkg needs var/lib/dpkg/status with
+     * content (repair step 2 can rebuild it); pacman needs a populated
+     * var/lib/pacman/local (no local repair exists — reinstall). Distros using
+     * another package manager (apk, xbps, rpm…) are reported as not checked.
+     * Every FAIL detail names its fix (repair step or manual instruction).
+     */
+    internal fun packageDbVerdict(
+        dpkgDirExists: Boolean,
+        dpkgStatusExists: Boolean,
+        dpkgStatusBytes: Long,
+        pacmanLocalExists: Boolean,
+        pacmanLocalEntries: Int
+    ): CheckResult = when {
+        dpkgDirExists && !dpkgStatusExists -> CheckResult(
+            "Package database",
+            Status.FAIL,
+            "var/lib/dpkg/status is missing — apt/dpkg will fail. Run repair " +
+                "(step 2 rebuilds the dpkg directory and status file)."
+        )
+        dpkgDirExists && dpkgStatusBytes == 0L -> CheckResult(
+            "Package database",
+            Status.WARN,
+            "var/lib/dpkg/status is empty — no packages recorded. Run repair, " +
+                "then reinstall the container if apt still fails."
+        )
+        dpkgDirExists -> CheckResult(
+            "Package database",
+            Status.OK,
+            "dpkg status present ($dpkgStatusBytes bytes)."
+        )
+        pacmanLocalExists && pacmanLocalEntries < 0 -> CheckResult(
+            "Package database",
+            Status.WARN,
+            "var/lib/pacman/local exists but could not be inspected."
+        )
+        pacmanLocalExists && pacmanLocalEntries == 0 -> CheckResult(
+            "Package database",
+            Status.FAIL,
+            "var/lib/pacman/local is empty — pacman cannot see installed packages. " +
+                "Repair does not touch the pacman database: reinstall the container."
+        )
+        pacmanLocalExists -> CheckResult(
+            "Package database",
+            Status.OK,
+            "pacman local database populated ($pacmanLocalEntries entries)."
+        )
+        else -> CheckResult(
+            "Package database",
+            Status.WARN,
+            "No dpkg/pacman database found — the distro uses another package " +
+                "manager (not checked)."
+        )
+    }
+
+    /**
+     * Critical-path permission verdict under PRoot constraints. Android owns
+     * the whole rootfs tree (app uid), so ownership checks are meaningless —
+     * what matters is that the repair path itself can write the rootfs, etc/
+     * (DNS rewrite) and var/ (dpkg/pacman state).
+     */
+    internal fun permissionsVerdict(
+        rootfsWritable: Boolean,
+        etcWritable: Boolean,
+        varWritable: Boolean
+    ): Status =
+        if (rootfsWritable && etcWritable && varWritable) Status.OK else Status.FAIL
+
     // ── Runtime checks ───────────────────────────────────────────────────────
 
     /**
@@ -59,12 +183,14 @@ object DiagnosticsCenter {
                 Log.e(TAG, "guestChecks failed", t)
                 results += CheckResult("Guest rootfs", Status.FAIL, "Check failed: ${t.message}")
             }
-            try {
-                results += diskSpaceCheck(context, containerId)
-            } catch (t: Throwable) {
-                Log.e(TAG, "diskSpaceCheck failed", t)
-                results += CheckResult("Disk space", Status.FAIL, "Check failed: ${t.message}")
-            }
+        }
+        // (c) runs even without a container: the app data partition hosts the
+        // persisted log and every rootfs, so its headroom always matters.
+        try {
+            results += diskSpaceCheck(context, containerId)
+        } catch (t: Throwable) {
+            Log.e(TAG, "diskSpaceCheck failed", t)
+            results += CheckResult("Disk space", Status.FAIL, "Check failed: ${t.message}")
         }
         try {
             results += installLogCheck(containerId)
@@ -211,7 +337,7 @@ object DiagnosticsCenter {
         return out
     }
 
-    /** (b) Guest rootfs, distro identity and DNS configuration. */
+    /** (b) Guest rootfs layout, distro identity, package DB, permissions and DNS. */
     private fun guestChecks(context: Context, containerId: String): List<CheckResult> {
         val out = mutableListOf<CheckResult>()
         val rootfs = File(ContainerManager(context).getContainerRootfsPath(containerId))
@@ -226,7 +352,8 @@ object DiagnosticsCenter {
             !rootfs.isDirectory -> CheckResult(
                 "Guest rootfs",
                 Status.FAIL,
-                "No rootfs directory at ${rootfs.absolutePath} — the container is not installed."
+                "No rootfs directory at ${rootfs.absolutePath} — the container is not " +
+                    "installed. Install it again from the home screen."
             )
             hasShell -> CheckResult(
                 "Guest rootfs",
@@ -237,8 +364,34 @@ object DiagnosticsCenter {
                 "Guest rootfs",
                 Status.FAIL,
                 "Rootfs exists but /bin/sh is missing — extraction is incomplete. " +
-                    "Delete and reinstall the container."
+                    "Run repair first (step 1 rebuilds the /bin/sh symlink); if the " +
+                    "shell is still missing, delete and reinstall the container."
             )
+        }
+
+        // Core directory layout — missing bin/etc/usr means the extraction is
+        // incomplete (repair cannot recreate these; reinstall is the fix).
+        if (rootfs.isDirectory) {
+            val missing = missingCoreDirs(rootfs)
+            out += if (missing.isEmpty()) {
+                CheckResult(
+                    "Guest rootfs layout",
+                    Status.OK,
+                    "Core directories present: ${CORE_ROOTFS_DIRS.joinToString(", ")}."
+                )
+            } else {
+                CheckResult(
+                    "Guest rootfs layout",
+                    Status.FAIL,
+                    "Missing core directories: ${missing.joinToString(", ")}. Extraction " +
+                        "is incomplete — delete and reinstall the container " +
+                        "(repair cannot recreate these)."
+                )
+            }
+            if (missing.isEmpty()) {
+                out += packageDbCheck(rootfs)
+                out += permissionsCheck(rootfs)
+            }
         }
 
         val osRelease = File(rootfs, "etc/os-release")
@@ -278,105 +431,169 @@ object DiagnosticsCenter {
         }
 
         val resolv = File(rootfs, "etc/resolv.conf")
-        out += when {
-            !resolv.isFile -> CheckResult(
+        val resolvText = if (!resolv.isFile) {
+            null
+        } else {
+            try {
+                resolv.readText()
+            } catch (t: Throwable) {
+                Log.w(TAG, "resolv.conf read: ${t.message}")
+                ""
+            }
+        }
+        out += when (classifyDns(resolvText)) {
+            DnsVerdict.OK -> CheckResult(
+                "Guest DNS (resolv.conf)",
+                Status.OK,
+                "nameserver ${parseNameservers(resolvText.orEmpty()).joinToString(", ")}"
+            )
+            DnsVerdict.MISSING -> CheckResult(
                 "Guest DNS (resolv.conf)",
                 Status.WARN,
                 "etc/resolv.conf missing — the guest has no DNS. Run repair to write " +
                     "nameservers 8.8.8.8 / 1.1.1.1."
             )
-            else -> {
-                val content = try {
-                    resolv.readText()
-                } catch (t: Throwable) {
-                    Log.w(TAG, "resolv.conf read: ${t.message}")
-                    ""
-                }
-                val servers = content.lineSequence()
-                    .filter { it.trim().startsWith("nameserver") }
-                    .map { it.trim().removePrefix("nameserver").trim() }
-                    .toList()
-                when {
-                    content.contains("127.0.0.53") -> CheckResult(
-                        "Guest DNS (resolv.conf)",
-                        Status.WARN,
-                        "resolv.conf points at the systemd-resolved stub 127.0.0.53, " +
-                            "which fails under PRoot. Run repair to rewrite it."
-                    )
-                    servers.isEmpty() -> CheckResult(
-                        "Guest DNS (resolv.conf)",
-                        Status.WARN,
-                        "resolv.conf has no nameserver entry — DNS will fail. " +
-                            "Run repair to rewrite it."
-                    )
-                    else -> CheckResult(
-                        "Guest DNS (resolv.conf)",
-                        Status.OK,
-                        "nameserver ${servers.joinToString(", ") { it }}"
-                    )
-                }
-            }
+            DnsVerdict.SYSTEMD_RESOLVED_STUB -> CheckResult(
+                "Guest DNS (resolv.conf)",
+                Status.WARN,
+                "resolv.conf points at the systemd-resolved stub 127.0.0.53, " +
+                    "which fails under PRoot. Run repair to rewrite it."
+            )
+            DnsVerdict.NO_NAMESERVER -> CheckResult(
+                "Guest DNS (resolv.conf)",
+                Status.WARN,
+                "resolv.conf has no nameserver entry — DNS will fail. " +
+                    "Run repair to rewrite it."
+            )
         }
 
         return out
     }
 
-    /** (c) Usable space vs 2x the rootfs size (room for package operations). */
-    private fun diskSpaceCheck(context: Context, containerId: String): List<CheckResult> {
-        val rootfs = File(ContainerManager(context).getContainerRootfsPath(containerId))
-        if (!rootfs.isDirectory) return emptyList()
+    /** dpkg/pacman database health via the pure [packageDbVerdict]. */
+    private fun packageDbCheck(rootfs: File): CheckResult {
+        val dpkgDir = File(rootfs, "var/lib/dpkg")
+        val status = File(dpkgDir, "status")
+        val dpkgDirExists = TarHardlinkSafeExtract.existsInRootfs(dpkgDir)
+        val dpkgStatusExists = TarHardlinkSafeExtract.existsInRootfs(status)
+        val dpkgStatusBytes = try {
+            if (status.isFile) status.length() else 0L
+        } catch (t: Throwable) {
+            Log.w(TAG, "dpkg status length: ${t.message}")
+            0L
+        }
+        val pacmanLocal = File(rootfs, "var/lib/pacman/local")
+        val pacmanEntries = try {
+            pacmanLocal.list()?.size ?: -1
+        } catch (t: Throwable) {
+            Log.w(TAG, "pacman local list: ${t.message}")
+            -1
+        }
+        return packageDbVerdict(
+            dpkgDirExists = dpkgDirExists,
+            dpkgStatusExists = dpkgStatusExists,
+            dpkgStatusBytes = dpkgStatusBytes,
+            pacmanLocalExists = pacmanLocal.isDirectory,
+            pacmanLocalEntries = pacmanEntries
+        )
+    }
 
+    /** Critical-path writability via the pure [permissionsVerdict]. */
+    private fun permissionsCheck(rootfs: File): CheckResult {
+        val verdict = permissionsVerdict(
+            rootfsWritable = rootfs.canWrite(),
+            etcWritable = File(rootfs, "etc").canWrite(),
+            varWritable = File(rootfs, "var").canWrite()
+        )
+        return if (verdict == Status.OK) {
+            CheckResult(
+                "Rootfs permissions",
+                Status.OK,
+                "Rootfs, etc/ and var/ are writable by the app — repairs can apply."
+            )
+        } else {
+            CheckResult(
+                "Rootfs permissions",
+                Status.FAIL,
+                "Rootfs, etc/ or var/ is not writable by the app — repairs and " +
+                    "package installs will fail. Fix: Android Settings → Apps → " +
+                    "OpenVM → Storage → Clear storage (removes all containers), " +
+                    "then reinstall the app."
+            )
+        }
+    }
+
+    /**
+     * (c) Usable space on the app data partition: an absolute minimum first
+     * (friendly threshold), then 2x the rootfs size for package operations.
+     */
+    private fun diskSpaceCheck(context: Context, containerId: String?): List<CheckResult> {
+        val name = if (containerId != null) "Disk space" else "Disk space (app data)"
+        // Every rootfs lives under filesDir, so filesDir.usableSpace measures
+        // the same partition even when the container's rootfs is missing.
         val usable = try {
-            rootfs.usableSpace
+            context.filesDir.usableSpace
         } catch (t: Throwable) {
             Log.w(TAG, "usableSpace: ${t.message}")
             -1L
         }
-        val rootfsBytes = try {
-            var total = 0L
-            rootfs.walkBottomUp().forEach { f ->
-                if (f.isFile) total += f.length()
+        val rootfsBytes = if (containerId == null) {
+            0L
+        } else {
+            val rootfs = File(ContainerManager(context).getContainerRootfsPath(containerId))
+            if (!rootfs.isDirectory) {
+                0L
+            } else {
+                try {
+                    var total = 0L
+                    rootfs.walkBottomUp().forEach { f ->
+                        if (f.isFile) total += f.length()
+                    }
+                    total
+                } catch (t: Throwable) {
+                    Log.w(TAG, "rootfs size walk incomplete: ${t.message}")
+                    0L
+                }
             }
-            total
-        } catch (t: Throwable) {
-            Log.w(TAG, "rootfs size walk incomplete: ${t.message}")
-            -1L
-        }
-        if (usable < 0 || rootfsBytes < 0) {
-            return listOf(
-                CheckResult(
-                    "Disk space",
-                    Status.WARN,
-                    "Could not measure free space / rootfs size reliably."
-                )
-            )
         }
         val mb = { v: Long -> "%.1f MB".format(v / (1024.0 * 1024.0)) }
-        return when {
-            usable < rootfsBytes -> listOf(
-                CheckResult(
-                    "Disk space",
-                    Status.FAIL,
-                    "Only ${mb(usable)} usable — less than the rootfs itself (${mb(rootfsBytes)}). " +
-                        "Free space before doing anything else."
-                )
+        val result = when (diskSpaceVerdict(usable, rootfsBytes)) {
+            DiskVerdict.UNMEASURABLE -> CheckResult(
+                name,
+                Status.WARN,
+                "Could not measure free space reliably."
             )
-            usable < 2 * rootfsBytes -> listOf(
-                CheckResult(
-                    "Disk space",
-                    Status.WARN,
-                    "${mb(usable)} usable vs ${mb(rootfsBytes)} rootfs — below the 2x " +
-                        "recommendation. Package installs may run out of space."
-                )
+            DiskVerdict.CRITICAL -> CheckResult(
+                name,
+                Status.FAIL,
+                if (rootfsBytes > 0 && usable < rootfsBytes) {
+                    "Only ${mb(usable)} usable — less than the rootfs itself " +
+                        "(${mb(rootfsBytes)}). Free space before doing anything else " +
+                        "(delete unused containers or files)."
+                } else {
+                    "Only ${mb(usable)} usable on the app data partition — below the " +
+                        "${mb(MIN_FREE_BYTES)} minimum. Free space before doing anything " +
+                        "else (delete unused containers or files)."
+                }
             )
-            else -> listOf(
-                CheckResult(
-                    "Disk space",
-                    Status.OK,
+            DiskVerdict.LOW_HEADROOM -> CheckResult(
+                name,
+                Status.WARN,
+                "${mb(usable)} usable vs ${mb(rootfsBytes)} rootfs — below the 2x " +
+                    "recommendation. Package installs may run out of space."
+            )
+            DiskVerdict.OK -> CheckResult(
+                name,
+                Status.OK,
+                if (rootfsBytes > 0) {
                     "${mb(usable)} usable for a ${mb(rootfsBytes)} rootfs (≥ 2x headroom)."
-                )
+                } else {
+                    "${mb(usable)} usable on the app data partition " +
+                        "(≥ ${mb(MIN_FREE_BYTES)} headroom)."
+                }
             )
         }
+        return listOf(result)
     }
 
     /** (d) Tail of the last persisted install log. */

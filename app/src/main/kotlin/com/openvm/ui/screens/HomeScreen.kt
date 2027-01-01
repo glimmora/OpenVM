@@ -1,5 +1,11 @@
 package com.openvm.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,30 +95,38 @@ fun HomeScreen(
 
         // Fixed above bottom navigation — not on container cards.
         // Tips take priority; feedback reuses the same strip slot once tips are gone.
-        when {
-            onShowTips != null -> {
-                HomeBottomStrip(
-                    emoji = "💡",
-                    title = "Install apps like Firefox or OpenCode",
-                    subtitle = "Tap for distro tips · dismiss anytime",
-                    actionLabel = "Tips",
-                    onOpen = onShowTips,
-                    onDismiss = onDismissTips,
-                    dismissContentDescription = "Dismiss tips",
-                    isDarkTheme = isDarkTheme
-                )
-            }
-            onShowFeedback != null -> {
-                HomeBottomStrip(
-                    emoji = "⭐",
-                    title = "Feedback & suggestions",
-                    subtitle = "Rate OpenVM · share ideas · dismiss anytime",
-                    actionLabel = "Share",
-                    onOpen = onShowFeedback,
-                    onDismiss = onDismissFeedback,
-                    dismissContentDescription = "Dismiss feedback strip",
-                    isDarkTheme = isDarkTheme
-                )
+        // The slot expands/collapses instead of popping, so dismissing never jumps
+        // the deck above it.
+        AnimatedVisibility(
+            visible = onShowTips != null || onShowFeedback != null,
+            enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
+        ) {
+            when {
+                onShowTips != null -> {
+                    HomeBottomStrip(
+                        emoji = "💡",
+                        title = "Install apps like Firefox or OpenCode",
+                        subtitle = "Tap for distro tips · dismiss anytime",
+                        actionLabel = "Tips",
+                        onOpen = onShowTips,
+                        onDismiss = onDismissTips,
+                        dismissContentDescription = "Dismiss tips",
+                        isDarkTheme = isDarkTheme
+                    )
+                }
+                onShowFeedback != null -> {
+                    HomeBottomStrip(
+                        emoji = "⭐",
+                        title = "Feedback & suggestions",
+                        subtitle = "Rate OpenVM · share ideas · dismiss anytime",
+                        actionLabel = "Share",
+                        onOpen = onShowFeedback,
+                        onDismiss = onDismissFeedback,
+                        dismissContentDescription = "Dismiss feedback strip",
+                        isDarkTheme = isDarkTheme
+                    )
+                }
             }
         }
     }
@@ -133,11 +147,11 @@ private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Brand tick: beveled mint block — echoes the launcher mark.
+            // Brand tick: rounded mint block — echoes the launcher mark.
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .background(accent, RoundedCornerShape(4.dp))
+                    .background(accent, RoundedCornerShape(6.dp))
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
@@ -177,7 +191,7 @@ private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
                 modifier = Modifier
                     .width(48.dp)
                     .height(2.dp)
-                    .background(accent, RoundedCornerShape(1.dp))
+                    .background(accent, RoundedCornerShape(1.5.dp))
             )
         }
     }
@@ -211,7 +225,7 @@ private fun HomeBottomStrip(
             modifier = Modifier
                 .width(3.dp)
                 .height(30.dp)
-                .background(accent, RoundedCornerShape(1.dp))
+                .background(accent, RoundedCornerShape(1.5.dp))
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = emoji, fontSize = 18.sp)
@@ -280,9 +294,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
         Box(
             modifier = Modifier
                 .size(96.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(accentColor.copy(alpha = 0.14f))
-                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(26.dp)),
+                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -290,7 +304,7 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
                 contentDescription = "OpenVM",
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(14.dp))
             )
         }
 
@@ -323,9 +337,9 @@ private fun EmptyHomeState(onAddContainer: () -> Unit, isDarkTheme: Boolean) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, if (isDarkTheme) StrokeDark else DividerLight, RoundedCornerShape(16.dp))
+                .border(1.dp, if (isDarkTheme) StrokeDark else DividerLight, RoundedCornerShape(14.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -366,8 +380,8 @@ private fun EmptyStep(number: String, title: String, detail: String) {
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .background(accent.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
+                .background(accent.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(

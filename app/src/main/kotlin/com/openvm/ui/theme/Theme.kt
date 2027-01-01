@@ -67,8 +67,12 @@ val LightColorScheme = lightColorScheme(
 )
 
 /**
- * Phosphor shape language: beveled cut corners on the component chassis.
- * Sheets/dialogs stay softly rounded so large surfaces remain calm.
+ * Phosphor shape language: soft rounded corners on every surface. The ramp is the
+ * single source of truth — extraSmall (chips, badges, key slots), small (icon
+ * buttons, inputs, terminal chrome), medium (buttons, settings tiles, wizard
+ * tiles), large (dialogs, bottom sheets) and extraLarge (sheet chrome).
+ * Container cards sit one step between medium and large (18dp) so the card
+ * chassis and the dashed "add environment" tile in the grid stay in lockstep.
  */
 val PhosphorShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),

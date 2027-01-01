@@ -35,6 +35,12 @@ class ProotRunner(
             return TarHardlinkSafeExtract.hasGuestShell(root)
         }
 
+        /** `/usr/bin/env -i` launches every guest command; it must exist in the rootfs. */
+        private fun hasGuestEnv(rootFsPath: String): Boolean {
+            // File(parent, "/abs") is resolved under parent, but keep it explicit.
+            return TarHardlinkSafeExtract.existsInRootfs(File(rootFsPath, GUEST_ENV_LAUNCHER.removePrefix("/")))
+        }
+
         /** Guest env: host rootfs path of the current session (sudo re-exec wrapper). */
         const val ENV_PROOT_ROOTFS = "OPENVM_PROOT_ROOTFS"
 
@@ -43,6 +49,156 @@ class ProotRunner(
 
         /** Guest env: host directory bound as guest /tmp for this session. */
         const val ENV_HOST_TMP = "OPENVM_HOST_TMP"
+
+        /**
+         * Guest PATH exported after `env -i` on every launch path. A guest without
+         * PATH is the historical "'/bin/sh' not found (root = …, $PATH=(null))"
+         * fatal, so a blank caller PATH is ignored in favour of this one.
+         */
+        const val GUEST_DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+        /** First guest program: the rootfs `env -i` wipes the host env before any shell runs. */
+        const val GUEST_ENV_LAUNCHER = "/usr/bin/env"
+
+        /** Guest marker written by tawcroot sessions (the launch script picks DE paths from it). */
+        private const val ENV_OPENVM_RUNTIME = "OPENVM_RUNTIME"
+
+        /**
+         * Android/zygote and proot-loader variables that only ever make sense on
+         * the host; callers must not forward them into the guest env. libhybris
+         * legitimately sets ANDROID_ROOT / LD_LIBRARY_PATH to *guest* values, so
+         * those two keys stay allowed.
+         */
+        private val HOST_ONLY_ENV_KEYS = setOf(
+            "ANDROID_DATA",
+            "ANDROID_RUNTIME_ROOT",
+            "ANDROID_ART_ROOT",
+            "ANDROID_TZDATA_ROOT",
+            "ANDROID_I18N_ROOT",
+            "ANDROID_PROPERTY_WORKSPACE",
+            "EXTERNAL_STORAGE",
+            "BOOTCLASSPATH",
+            "DEX2OATBOOTCLASSPATH",
+            "ASEC_MOUNTPOINT",
+            "DOWNLOAD_CACHE",
+            "PROOT_LOADER",
+            "PROOT_TMP_DIR",
+            "PROROOT_TMP_DIR"
+        )
+
+        /** `env` needs a portable name; anything else would be parsed as the command. */
+        private val ENV_KEY_PATTERN = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
+
+        /**
+         * `KEY=VALUE` assignments appended after [GUEST_ENV_LAUNCHER] `-i`. Pure
+         * so the guest-env contract is unit-testable on the JVM:
+         *  - PATH is always exported and never blank;
+         *  - nothing is inherited from the Android host — the guest only receives
+         *    the defaults below plus caller-provided [extraEnv] keys
+         *    ([HOST_ONLY_ENV_KEYS] are refused).
+         *
+         * `env` applies assignments in order, so caller values override defaults.
+         *
+         * @param extraEnv caller vars after any libhybris merge.
+         * @param tawcroot adds the tawcroot-only defaults and pins OPENVM_RUNTIME.
+         */
+        internal fun guestEnvAssignments(
+            rootFsPath: String,
+            workingDir: String,
+            prootBinPath: String,
+            hostTmpBind: String?,
+            extraEnv: Map<String, String> = emptyMap(),
+            tawcroot: Boolean = false
+        ): List<String> {
+            val out = ArrayList<String>(16 + extraEnv.size)
+            fun put(key: String, value: String) {
+                // Empty values are dropped (unset == empty for `env -i` guests); a
+                // blank PATH would leave the shell unable to find any command.
+                if (!ENV_KEY_PATTERN.matches(key) || value.isEmpty()) return
+                if (key == "PATH" && value.isBlank()) return
+                out.add("$key=$value")
+            }
+            val home = extraEnv["HOME"]
+                ?: if (workingDir == "/" || workingDir.isBlank()) "/root" else workingDir
+            val user = extraEnv["USER"] ?: extraEnv["OPENVM_USERNAME"] ?: "root"
+            put("HOME", home)
+            put("PATH", GUEST_DEFAULT_PATH)
+            put("USER", user)
+            put("LOGNAME", user)
+            put("TERM", "xterm-256color")
+            put("LANG", "C.UTF-8")
+            if (tawcroot) {
+                put("LC_ALL", "C.UTF-8")
+                put("TMPDIR", "/tmp")
+            }
+            put("PWD", extraEnv["PWD"] ?: workingDir)
+            if (tawcroot) put(ENV_OPENVM_RUNTIME, "tawcroot")
+            // Session identity env for the guest sudo re-exec wrapper (restricted-user
+            // mode). Host paths; callers that already pass them win (no duplicates).
+            if (!extraEnv.containsKey(ENV_PROOT_ROOTFS)) put(ENV_PROOT_ROOTFS, rootFsPath)
+            if (!extraEnv.containsKey(ENV_PROOT_BIN)) put(ENV_PROOT_BIN, prootBinPath)
+            hostTmpBind?.let {
+                if (!extraEnv.containsKey(ENV_HOST_TMP)) put(ENV_HOST_TMP, it)
+            }
+            // Inject caller vars (last, so they win); keep OPENVM_RUNTIME pinned on tawcroot.
+            for ((key, value) in extraEnv) {
+                if (key in HOST_ONLY_ENV_KEYS) continue
+                if (tawcroot && key == ENV_OPENVM_RUNTIME) continue
+                put(key, value)
+            }
+            return out
+        }
+
+        /** Outcome of [preflightRootfs]. */
+        sealed class Preflight {
+            data object Ok : Preflight()
+
+            /** [message] is user-facing: what is wrong and what to do about it. */
+            data class Failed(val reason: Reason, val message: String) : Preflight()
+
+            enum class Reason { ROOTFS_MISSING, ROOTFS_EMPTY, SHELL_MISSING, ENV_MISSING }
+        }
+
+        /**
+         * Validate the guest rootfs BEFORE exec so a broken install surfaces as a
+         * readable instruction instead of a raw PRoot fatal such as
+         * "'/bin/sh' not found (root = …/files/rootfs, $PATH=(null))". Pure: no
+         * Context and no logging — the entry points decide how to report.
+         */
+        internal fun preflightRootfs(rootFsPath: String): Preflight {
+            val root = File(rootFsPath)
+            if (!root.isDirectory) {
+                return Preflight.Failed(
+                    Preflight.Reason.ROOTFS_MISSING,
+                    "No Linux rootfs at ${root.absolutePath} — the environment is not installed " +
+                        "(or its files were removed). Install it again, or open Diagnostics " +
+                        "from the container card and run Repair."
+                )
+            }
+            val empty = try {
+                root.list()?.isEmpty() == true
+            } catch (_: Exception) {
+                false
+            }
+            if (empty || !hasGuestShell(rootFsPath)) {
+                val shFile = File(rootFsPath, "bin/sh")
+                val state = if (empty) " (the rootfs directory is empty)" else ""
+                return Preflight.Failed(
+                    if (empty) Preflight.Reason.ROOTFS_EMPTY else Preflight.Reason.SHELL_MISSING,
+                    "bin/sh not found at ${shFile.absolutePath}. Rootfs extraction failed$state. " +
+                        "Open Diagnostics from the container card and run Repair, " +
+                        "or delete and reinstall the container."
+                )
+            }
+            if (!hasGuestEnv(rootFsPath)) {
+                return Preflight.Failed(
+                    Preflight.Reason.ENV_MISSING,
+                    "$GUEST_ENV_LAUNCHER not found in ${root.absolutePath} — the rootfs is incomplete " +
+                        "and no guest command can start. Delete and reinstall the container."
+                )
+            }
+            return Preflight.Ok
+        }
 
         /**
          * Session identity → proot identity arguments.
@@ -153,6 +309,21 @@ class ProotRunner(
     }
 
     /**
+     * Run [preflightRootfs] and report a failure to the user log; null = proceed.
+     * Shared by every entry point below so no launch path can skip the check.
+     */
+    private fun preflightFailureOrNull(rootFsPath: String): String? {
+        return when (val result = preflightRootfs(rootFsPath)) {
+            Preflight.Ok -> null
+            is Preflight.Failed -> {
+                onLogUpdate("! CRITICAL ERROR: ${result.message}")
+                Log.e(TAG, "Preflight ${result.reason} for $rootFsPath: ${result.message}")
+                result.message
+            }
+        }
+    }
+
+    /**
      * Build the PRoot command with all bindings.
      * Uses /usr/bin/env -i to create a completely clean guest environment,
      * matching how Termux's proot-distro isolates the guest from Android.
@@ -255,33 +426,18 @@ class ProotRunner(
             addBind(host, guest)
         }
 
-        val defaultHome = guestExtraEnv["HOME"]
-            ?: if (workingDir == "/" || workingDir.isBlank()) "/root" else workingDir
-        val defaultUser = guestExtraEnv["USER"]
-            ?: guestExtraEnv["OPENVM_USERNAME"]
-            ?: "root"
-        cmd.addAll(listOf(
-            "-w", workingDir,
-            "/usr/bin/env", "-i",
-            "HOME=$defaultHome",
-            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "USER=$defaultUser",
-            "LOGNAME=$defaultUser",
-            "TERM=xterm-256color",
-            "LANG=C.UTF-8",
-            "PWD=${guestExtraEnv["PWD"] ?: workingDir}"
-        ))
-        // Session identity env for the guest sudo re-exec wrapper (restricted-user
-        // mode). Host paths; callers that already pass them win (no duplicates).
-        if (!guestExtraEnv.containsKey(ENV_PROOT_ROOTFS)) cmd.add("$ENV_PROOT_ROOTFS=$rootFsPath")
-        if (!guestExtraEnv.containsKey(ENV_PROOT_BIN)) cmd.add("$ENV_PROOT_BIN=$guestIdentityProotBinPath")
-        hostTmpBind?.let {
-            if (!guestExtraEnv.containsKey(ENV_HOST_TMP)) cmd.add("$ENV_HOST_TMP=$it")
-        }
-        val hybrisEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv)
-        for ((key, value) in hybrisEnv) {
-            cmd.add("$key=$value")
-        }
+        cmd.addAll(listOf("-w", workingDir, GUEST_ENV_LAUNCHER, "-i"))
+        // Only the keys we list reach the guest (no Android host vars); PATH is
+        // always among them — see [guestEnvAssignments].
+        cmd.addAll(
+            guestEnvAssignments(
+                rootFsPath = rootFsPath,
+                workingDir = workingDir,
+                prootBinPath = guestIdentityProotBinPath,
+                hostTmpBind = hostTmpBind,
+                extraEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv)
+            )
+        )
         return cmd
     }
 
@@ -372,43 +528,22 @@ class ProotRunner(
             addBind(host, guest)
         }
 
-        val defaultHome = guestExtraEnv["HOME"]
-            ?: if (workingDir == "/" || workingDir.isBlank()) "/root" else workingDir
-        val defaultUser = guestExtraEnv["USER"]
-            ?: guestExtraEnv["OPENVM_USERNAME"]
-            ?: "root"
-        val pwd = guestExtraEnv["PWD"] ?: workingDir
-
         // Guest isolation: only keys we list (plus guestExtraEnv) reach the shell.
         cmd.add("--")
-        cmd.add("/usr/bin/env")
+        cmd.add(GUEST_ENV_LAUNCHER)
         cmd.add("-i")
-        cmd.add("HOME=$defaultHome")
-        cmd.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-        cmd.add("USER=$defaultUser")
-        cmd.add("LOGNAME=$defaultUser")
-        cmd.add("TERM=xterm-256color")
-        cmd.add("LANG=C.UTF-8")
-        cmd.add("LC_ALL=C.UTF-8")
-        cmd.add("TMPDIR=/tmp")
-        cmd.add("PWD=$pwd")
-        // Launch script uses this to pick tawcroot-stable DE paths (mini-session).
-        cmd.add("OPENVM_RUNTIME=tawcroot")
-        // Session identity env for the guest sudo re-exec wrapper (restricted-user
-        // mode). OPENVM_PROOT_BIN always points at the classic proot binary because
-        // the wrapper speaks the classic proot CLI.
-        if (!guestExtraEnv.containsKey(ENV_PROOT_ROOTFS)) cmd.add("$ENV_PROOT_ROOTFS=$rootAbs")
-        if (!guestExtraEnv.containsKey(ENV_PROOT_BIN)) cmd.add("$ENV_PROOT_BIN=$guestIdentityProotBinPath")
-        hostTmpBind?.let {
-            if (!guestExtraEnv.containsKey(ENV_HOST_TMP)) cmd.add("$ENV_HOST_TMP=$it")
-        }
-        // Inject caller vars; skip empty values and avoid clobbering TMPDIR with "".
-        val hybrisEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv)
-        for ((key, value) in hybrisEnv) {
-            if (key.isBlank() || value.isEmpty()) continue
-            if (key == "OPENVM_RUNTIME") continue
-            cmd.add("$key=$value")
-        }
+        // Only the keys we list reach the guest (no Android host vars); PATH is
+        // always among them — see [guestEnvAssignments].
+        cmd.addAll(
+            guestEnvAssignments(
+                rootFsPath = rootAbs,
+                workingDir = workingDir,
+                prootBinPath = guestIdentityProotBinPath,
+                hostTmpBind = hostTmpBind,
+                extraEnv = hybrisGuestEnv(rootFsPath, guestExtraEnv),
+                tawcroot = true
+            )
+        )
         return cmd
     }
 
@@ -449,12 +584,8 @@ class ProotRunner(
         extraEnv: Map<String, String> = emptyMap(),
         extraBinds: Map<String, String> = emptyMap()
     ) {
-        if (!hasGuestShell(rootFsPath)) {
-            val shFile = File(rootFsPath, "bin/sh")
-            val msg = "bin/sh not found at ${shFile.absolutePath}. Rootfs extraction failed."
-            onLogUpdate("! CRITICAL ERROR: $msg")
-            Log.e(TAG, msg)
-            throw IllegalStateException(msg)
+        preflightFailureOrNull(rootFsPath)?.let { message ->
+            throw IllegalStateException(message)
         }
 
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
@@ -688,12 +819,7 @@ class ProotRunner(
         hostTmpDir: String,
         extraEnv: Map<String, String> = emptyMap()
     ) {
-        if (!hasGuestShell(rootFsPath)) {
-            val shFile = File(rootFsPath, "bin/sh")
-            onLogUpdate("! CRITICAL ERROR: bin/sh not found at ${shFile.absolutePath}")
-            Log.e(TAG, "bin/sh not found at ${shFile.absolutePath}")
-            return
-        }
+        if (preflightFailureOrNull(rootFsPath) != null) return
 
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
         val guestProg = buildList {
@@ -789,12 +915,7 @@ class ProotRunner(
         extraEnv: Map<String, String> = emptyMap(),
         onReady: (webPort: Int) -> Unit
     ): Process? {
-        if (!hasGuestShell(rootFsPath)) {
-            val shFile = File(rootFsPath, "bin/sh")
-            onLogUpdate("! CRITICAL ERROR: bin/sh not found at ${shFile.absolutePath}")
-            Log.e(TAG, "bin/sh not found at ${shFile.absolutePath}")
-            return null
-        }
+        if (preflightFailureOrNull(rootFsPath) != null) return null
 
         val command = prootCommand(
             rootFsPath,
@@ -865,12 +986,7 @@ class ProotRunner(
         /** Guest "uid:gid" for desktop sessions (e.g. "1000:1000"). Null = root (-0). */
         changeId: String? = null
     ): Process? {
-        if (!hasGuestShell(rootFsPath)) {
-            val shFile = File(rootFsPath, "bin/sh")
-            onLogUpdate("! CRITICAL ERROR: bin/sh not found at ${shFile.absolutePath}")
-            Log.e(TAG, "bin/sh not found at ${shFile.absolutePath}")
-            return null
-        }
+        if (preflightFailureOrNull(rootFsPath) != null) return null
 
         val command = prootCommand(
             rootFsPath,
@@ -927,10 +1043,7 @@ class ProotRunner(
         workingDir: String = "/",
         extraEnv: Map<String, String> = emptyMap()
     ): Int {
-        if (!hasGuestShell(rootFsPath)) {
-            onLogUpdate("! CRITICAL ERROR: bin/sh not found.")
-            return -1
-        }
+        if (preflightFailureOrNull(rootFsPath) != null) return -1
 
         val hasStdbuf = File(rootFsPath, "usr/bin/stdbuf").exists() || File(rootFsPath, "bin/stdbuf").exists()
         val guestProg = buildList {
@@ -981,6 +1094,8 @@ class ProotRunner(
         commandStr: String,
         extraEnv: Map<String, String> = emptyMap()
     ): String {
+        if (preflightFailureOrNull(rootFsPath) != null) return ""
+
         val command = prootCommand(rootFsPath, "/", guestExtraEnv = extraEnv).apply {
             appendTawcrootGuest("/", listOf("/bin/sh", "-c", commandStr))
         }

@@ -1,5 +1,7 @@
 package com.openvm.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -62,14 +65,25 @@ fun SoftwareCard(
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
+    // Selection feedback cross-fades so ticking a tile never flashes the grid.
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) Cyan else StrokeLight,
+        animationSpec = tween(180),
+        label = "softwareTileBorder"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) CyanAlpha20 else SurfaceElevated,
+        animationSpec = tween(180),
+        label = "softwareTileContainer"
+    )
     Card(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isSelected) Cyan else StrokeLight
+            color = borderColor
         ),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) CyanAlpha20 else SurfaceElevated
+            containerColor = containerColor
         ),
         modifier = modifier
             .padding(4.dp)

@@ -1,5 +1,18 @@
 package com.openvm.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -11,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,6 +37,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -176,8 +192,11 @@ fun ContainerCard(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         // Spacing between cards is owned by the parent grid/list.
+        // Size changes (install → ready, stats arriving, session going live) glide
+        // instead of popping, so the grid never jumps under the thumb.
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(260))
             .semantics {
                 contentDescription = buildString {
                     append(container.name)
@@ -214,9 +233,9 @@ fun ContainerCard(
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(iconBg)
-                            .border(1.dp, distroAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                            .border(1.dp, distroAccent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -270,11 +289,16 @@ fun ContainerCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
-                            // Status LED: small beveled square that glows with the status color.
+                            // Status LED: small rounded dot that glows with the status color.
+                            val ledColor by animateColorAsState(
+                                targetValue = statusColor,
+                                animationSpec = tween(300),
+                                label = "statusLedColor"
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .background(statusColor, RoundedCornerShape(2.dp))
+                                    .background(ledColor, RoundedCornerShape(50))
                             )
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
@@ -289,48 +313,61 @@ fun ContainerCard(
                     }
 
                     // Stop — top right of the card while desktop/terminal is live.
-                    if (sessionLive) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(RedAlpha15)
-                                .border(1.dp, Red.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                                .semantics { contentDescription = "Stop session" }
-                                .clickable {
-                                    view.performClickHaptic()
-                                    onTerminate()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Stop,
-                                contentDescription = null,
-                                tint = Red,
-                                modifier = Modifier.size(22.dp)
-                            )
+                    AnimatedVisibility(
+                        visible = sessionLive,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f, animationSpec = tween(120))
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(RedAlpha15)
+                                    .border(1.dp, Red.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                    .semantics { contentDescription = "Stop session" }
+                                    .clickable {
+                                        view.performClickHaptic()
+                                        onTerminate()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Stop,
+                                    contentDescription = null,
+                                    tint = Red,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
-                    } else if (!container.isInstalled && !isInstalling) {
+                    }
+                    AnimatedVisibility(
+                        visible = !container.isInstalled && !isInstalling,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.9f, animationSpec = tween(120))
+                    ) {
                         // Pending chip only when not yet installed.
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(statusColor.copy(alpha = 0.12f))
-                                .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = statusText,
-                                color = statusColor,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = MonoFamily,
-                                letterSpacing = 0.25.sp,
-                                maxLines = 1
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(statusColor.copy(alpha = 0.12f))
+                                    .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    color = statusColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = MonoFamily,
+                                    letterSpacing = 0.25.sp,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -372,6 +409,15 @@ fun ContainerCard(
                             isDarkTheme = isDarkTheme
                         )
                     }
+                } else if (container.isInstalled && !isInstalling) {
+                    // Storage figures are still being measured — hold the exact layout
+                    // with a soft shimmer so the card never pops when they land.
+                    StorageSkeleton(
+                        isDarkTheme = isDarkTheme,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (sessionLive) 10.dp else 12.dp)
+                    )
                 }
 
                 // Live session: RAM timeseries (same card background; label top-left).
@@ -499,7 +545,7 @@ fun ContainerCard(
                                 containerColor = Color.Transparent,
                                 contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
@@ -540,7 +586,7 @@ fun ContainerCard(
                                 containerColor = mutedAccent,
                                 contentColor = TextOnAccent
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
@@ -568,7 +614,7 @@ fun ContainerCard(
                                 containerColor = Color.Transparent,
                                 contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
@@ -596,7 +642,7 @@ fun ContainerCard(
                             containerColor = accentColor,
                             contentColor = TextOnAccent
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -755,7 +801,20 @@ private fun DualProgressBar(
     val systemFillColor = if (isDarkTheme) systemColor else systemColor.copy(alpha = 0.35f)
     val containerFillColor = if (isDarkTheme) containerColor else containerColor.copy(alpha = 0.5f)
     val barHeight = 12.dp
-    val cornerCut = 4.dp
+    // Fully rounded bar ends (half the bar height) — matches the rounded chassis.
+    val barCorner = 6.dp
+
+    // Fill widths glide instead of stepping, so install/storage ticks read as motion.
+    val animatedSystem by animateFloatAsState(
+        targetValue = systemProgress.coerceIn(0f, 1f),
+        animationSpec = tween(300),
+        label = "systemBarProgress"
+    )
+    val animatedContainer by animateFloatAsState(
+        targetValue = containerProgress.coerceIn(0f, 1f),
+        animationSpec = tween(300),
+        label = "containerBarProgress"
+    )
 
     BoxWithConstraints(
         modifier = modifier
@@ -764,35 +823,82 @@ private fun DualProgressBar(
         contentAlignment = Alignment.CenterStart
     ) {
         val width = maxWidth
-        // Track (empty background) — beveled to match the console chassis.
+        // Track (empty background) — rounded to match the console chassis.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                .background(trackColor, shape = RoundedCornerShape(cornerCut))
+                .background(trackColor, shape = RoundedCornerShape(barCorner))
         )
         // System usage (grey) - drawn first as base layer
-        if (systemProgress > 0f) {
-            val clampedProgress = systemProgress.coerceIn(0f, 1f)
+        if (animatedSystem > 0f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(clampedProgress)
+                    .fillMaxWidth(animatedSystem)
                     .height(barHeight)
-                    .background(systemFillColor, shape = RoundedCornerShape(cornerCut))
+                    .background(systemFillColor, shape = RoundedCornerShape(barCorner))
             )
         }
         // Container usage (accent) - drawn on top
-        if (containerProgress > 0f) {
-            val clampedProgress = containerProgress.coerceIn(0f, 1f)
-            val systemWidth = width * systemProgress.coerceIn(0f, 1f)
-            val containerWidth = width * clampedProgress
+        if (animatedContainer > 0f) {
+            val systemWidth = width * animatedSystem
+            val containerWidth = width * animatedContainer
             Box(
                 modifier = Modifier
                     .offset(x = systemWidth)
                     .width(containerWidth)
                     .height(barHeight)
-                    .background(containerFillColor, shape = RoundedCornerShape(cornerCut))
+                    .background(containerFillColor, shape = RoundedCornerShape(barCorner))
             )
         }
+    }
+}
+
+/**
+ * Placeholder for the storage readout while the async measurement is in flight.
+ * Mirrors the final label + bar footprint (same heights, same radii) so the real
+ * content lands without a layout jump, with a slow shimmer sweep instead of text.
+ */
+@Composable
+private fun StorageSkeleton(
+    isDarkTheme: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val base = if (isDarkTheme) TrackColor else DividerLight
+    // Sweep towards a lighter tint of the track so the shimmer reads as a highlight
+    // in both themes (dark surfaces need a subtle lift, light ones a stronger one).
+    val highlight = lerp(base, Color.White, if (isDarkTheme) 0.14f else 0.65f)
+    val shimmer = rememberInfiniteTransition(label = "storageSkeleton")
+    val sweep by shimmer.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing)
+        ),
+        label = "storageSkeletonSweep"
+    )
+    val brush = Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(sweep * 600f, 0f),
+        end = Offset((sweep + 1f) * 600f, 80f)
+    )
+
+    Column(modifier = modifier) {
+        // Label line — same height as the mono storage readout it stands in for.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.62f)
+                .height(15.dp)
+                .background(brush, RoundedCornerShape(6.dp))
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        // Bar row — 16dp slot with the 12dp track centered, like DualProgressBar.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(16.dp)
+                .padding(vertical = 2.dp)
+                .background(brush, RoundedCornerShape(6.dp))
+        )
     }
 }

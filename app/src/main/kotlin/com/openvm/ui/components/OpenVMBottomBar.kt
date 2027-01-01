@@ -54,7 +54,7 @@ import com.openvm.ui.utils.performClickHaptic
 
 /**
  * Phosphor "Command Deck" navigation: an edge-to-edge carbon deck with a
- * hairline top edge and cut-corner segment plates. Active segments fill
+ * hairline top edge and softly rounded segment plates. Active segments fill
  * with the mint accent and dark ink (instrument panel feel); mono labels
  * with wide tracking replace the previous rounded-pill bar.
  *
@@ -188,7 +188,7 @@ private fun DeckSegment(
         darkChrome -> TextSecondary
         else -> TextLightSecondary
     }
-    // Cut-corner plate echoes the Phosphor shape language.
+    // Rounded plate rides the small step of the Phosphor shape ramp.
     val horizontalPadding by animateDpAsState(
         targetValue = if (covered) 10.dp else 14.dp,
         animationSpec = tween(220),

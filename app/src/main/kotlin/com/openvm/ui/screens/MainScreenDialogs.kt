@@ -231,7 +231,8 @@ private fun InstallFailedDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(14.dp),
+        // Dialog chassis rides the large step of the rounded shape ramp.
+        shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
@@ -282,7 +283,7 @@ private fun InstallFailedDialog(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
                     text = "Retry install",
@@ -296,7 +297,7 @@ private fun InstallFailedDialog(
             Column {
                 OutlinedButton(
                     onClick = onViewLogs,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -310,7 +311,7 @@ private fun InstallFailedDialog(
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(
                         onClick = onDelete,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color.Transparent,
                             contentColor = ErrorRed

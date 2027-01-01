@@ -45,8 +45,24 @@ open class ContainerCardController(
     fun getInstallingContainerId(): String? = installingContainerId
     fun getInstallProgressMessage(): String = installProgressMessage
     fun getInstallProgressPercent(): Int = installProgressPercent
+    @Synchronized
+    fun getActiveContainerId(): String? = activeContainerId
+    @Synchronized
+    fun isGuiSessionActive(): Boolean = isGuiActive
+    @Synchronized
+    fun isShellSessionActive(): Boolean = isShellActive
     fun getStats(containerId: String): Stats? = containerStats[containerId]
 
+    /**
+     * Single source of truth for "does this card read as running": the container
+     * must be the bound active id AND at least one session flag must be live.
+     * Keeps the rule identical to the per-card gating in ContainerCardsGrid.
+     */
+    @Synchronized
+    fun isSessionActiveFor(containerId: String): Boolean =
+        activeContainerId == containerId && (isGuiActive || isShellActive)
+
+    @Synchronized
     open fun setInstallingContainer(containerId: String?) {
         installingContainerId = containerId
         // Reset monotonic % so a new install never inherits progress from an aborted run.
@@ -54,6 +70,7 @@ open class ContainerCardController(
         installProgressPercent = -1
     }
 
+    @Synchronized
     open fun updateInstallProgress(message: String, percent: Int = -1) {
         installProgressMessage = message
         // Keep progress monotonic so late/out-of-order updates never reverse the bar
@@ -68,14 +85,21 @@ open class ContainerCardController(
         }
     }
 
+    /**
+     * Bind which container is live plus its session flags in one atomic snapshot.
+     * A null id means "no session": the flags are force-cleared so the controller
+     * can never hold a stale "running with no container" (or wrong-card) state
+     * after terminate / rapid successive launches of different containers.
+     */
+    @Synchronized
     open fun setActiveContainer(
         containerId: String?,
         guiActive: Boolean = false,
         shellActive: Boolean = false
     ) {
         activeContainerId = containerId
-        isGuiActive = guiActive
-        isShellActive = shellActive
+        isGuiActive = containerId != null && guiActive
+        isShellActive = containerId != null && shellActive
     }
 
     open fun updateStats(

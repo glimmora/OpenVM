@@ -111,10 +111,17 @@ class SetupBroadcastHandler(
                 } else {
                     ""
                 }
-                val statusText = if (sizePart.isNotEmpty()) {
-                    "%s: %d%% · %s".format(fileName, progress, sizePart)
+                // The pipeline's bare "Resume" marker is plumbing, not user copy —
+                // surface the friendly resume status instead of "Resume: 90%".
+                val statusLabel = if (fileName == InstallCardProgress.RESUME_MARKER) {
+                    InstallCardProgress.RESUME_STATUS
                 } else {
-                    "%s: %d%%".format(fileName, progress)
+                    fileName
+                }
+                val statusText = if (sizePart.isNotEmpty()) {
+                    "%s: %d%% · %s".format(statusLabel, progress, sizePart)
+                } else {
+                    "%s: %d%%".format(statusLabel, progress)
                 }
                 activity.tvProgressStatus.text = statusText
                 activity.installCardProgress.applyDownloadProgress(fileName, progress, current, total)

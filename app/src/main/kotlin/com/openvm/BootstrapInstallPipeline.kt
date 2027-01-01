@@ -139,6 +139,53 @@ internal fun Bootstrap.gcOrphanDownloadTemps() {
     }
 }
 
+// ── Interruption recovery helpers (pure — unit tested) ───────────────────
+
+/** Free-space floor when the catalog ships no image size (bytes). */
+internal const val UNKNOWN_IMAGE_FREE_BYTES = 2L * 1024 * 1024 * 1024
+
+/**
+ * Free bytes the image download needs before it starts: the compressed bytes
+ * still missing plus ~3× the archive for the extract workspace (same factor
+ * as the extract preflight in RestoreArchiveOps.extractBackupIntoRootfs).
+ * Bytes already kept in an interrupted ".tmp" count as downloaded, so a retry
+ * after "storage full" is not blocked by space the partial already occupies.
+ */
+internal fun downloadFreeBytesRequired(archiveBytes: Long, keptTmpBytes: Long = 0L): Long {
+    if (archiveBytes <= 0) return UNKNOWN_IMAGE_FREE_BYTES
+    val kept = keptTmpBytes.coerceIn(0L, archiveBytes)
+    return archiveBytes * 4 - kept
+}
+
+/** Free bytes the extract stage needs once the archive is already on disk. */
+internal fun extractFreeBytesRequired(archiveBytes: Long): Long =
+    if (archiveBytes > 0) archiveBytes * 3 else UNKNOWN_IMAGE_FREE_BYTES
+
+/**
+ * User-facing shortage line: required vs available plus the next step. The
+ * finished steps are kept (".tmp" partial / cached archive), so the user is
+ * told a retry will not start over.
+ */
+internal fun freeSpaceShortageMessage(requiredBytes: Long, usableBytes: Long): String {
+    val needMb = requiredBytes / (1024 * 1024)
+    val haveMb = usableBytes.coerceAtLeast(0L) / (1024 * 1024)
+    return "Not enough free storage. Need ~${needMb} MB, have ${haveMb} MB. " +
+        "Free up space and try again — finished steps are kept, so you won't start over."
+}
+
+/**
+ * Whether the legacy pipeline must (re-)run the rootfs extract stage after a
+ * restart. Extract is skipped only when the rootfs on disk looks complete AND
+ * the checkpoint does not say the extract was still running: EXTRACT_ROOTFS
+ * is written *before* extraction starts, so a process death mid-extract leaves
+ * it set with a half-extracted tree that must never be mistaken for a finished
+ * rootfs (that used to skip straight to DNS/GUI setup on a broken rootfs).
+ */
+internal fun legacyNeedsRootfsExtract(
+    lastPhase: Bootstrap.InstallPhase,
+    hasExtractedRootfs: Boolean
+): Boolean = lastPhase == Bootstrap.InstallPhase.EXTRACT_ROOTFS || !hasExtractedRootfs
+
 /**
  * Prebuilt-image and legacy package install pipelines for [Bootstrap].
  */
@@ -238,13 +285,12 @@ internal fun Bootstrap.performPrebuiltImageInstall(
                 callback.onProgress("Cached image outdated — re-downloading $versionLabel…")
                 cacheFile.delete()
             }
-            // Free space before download: compressed size + copy + ~2× for the
-            // extract workspace. usable == 0 must fail here.
-            val needBytes = if (image.sizeBytes > 0) {
-                image.sizeBytes * 4
-            } else {
-                2L * 1024 * 1024 * 1024
-            }
+            // Free space before download: the bytes still missing plus the
+            // extract workspace (~3× the archive — same factor as the extract
+            // preflight). usable == 0 must fail here.
+            val keptTmpBytes = File(cacheFile.absolutePath + ".tmp")
+                .takeIf { it.isFile }?.length() ?: 0L
+            val needBytes = downloadFreeBytesRequired(image.sizeBytes, keptTmpBytes)
             var usable = context.filesDir.usableSpace
             if (usable < needBytes) {
                 // One-shot eviction of the shared image cache before giving up —
@@ -261,9 +307,7 @@ internal fun Bootstrap.performPrebuiltImageInstall(
                 usable = context.filesDir.usableSpace
             }
             if (usable < needBytes) {
-                val needMb = needBytes / (1024 * 1024)
-                val haveMb = usable / (1024 * 1024)
-                throw Exception("Not enough free storage. Need ~${needMb} MB, have ${haveMb} MB.")
+                throw Exception(freeSpaceShortageMessage(needBytes, usable))
             }
             saveCheckpoint(containerId, Bootstrap.InstallPhase.DOWNLOAD_ROOTFS)
             callback.onProgress("Downloading container image $versionLabel…")
@@ -448,7 +492,9 @@ internal fun Bootstrap.performLegacyPackageInstall(
     val hasExtractedRootfs = com.openvm.util.TarHardlinkSafeExtract.hasGuestShell(rootfsDir) ||
         File(rootfsDir, "etc/os-release").exists()
 
-    if (lastPhase.ordinal < Bootstrap.InstallPhase.EXTRACT_ROOTFS.ordinal && !hasExtractedRootfs) {
+    // A half-extracted rootfs (process died mid-extract) must re-run the extract,
+    // never be skipped to DNS/GUI setup as if it were complete.
+    if (legacyNeedsRootfsExtract(lastPhase, hasExtractedRootfs)) {
         val containerManager = ContainerManager(context)
         val isXz = getRootfsUrl().endsWith(".xz")
 
@@ -466,6 +512,14 @@ internal fun Bootstrap.performLegacyPackageInstall(
             rootfsTar = cachedTar
         } else {
             val cachePath = containerManager.getRootfsCachePath(selectedDistro, isXz)
+            // Free-space preflight (same rule as the prebuilt path). These
+            // tarballs carry no size metadata, so the flat floor applies; a
+            // kept ".tmp" is still resumed by downloadFileMultiThreaded.
+            val needBytes = downloadFreeBytesRequired(0L)
+            val usable = context.filesDir.usableSpace
+            if (usable < needBytes) {
+                throw Exception(freeSpaceShortageMessage(needBytes, usable))
+            }
             callback.onProgress("Downloading $selectedDistro rootfs...")
             saveCheckpoint(containerId, Bootstrap.InstallPhase.DOWNLOAD_ROOTFS)
             downloadFileMultiThreaded(getRootfsUrl(), cachePath, callback)
@@ -473,6 +527,20 @@ internal fun Bootstrap.performLegacyPackageInstall(
         }
 
         saveCheckpoint(containerId, Bootstrap.InstallPhase.EXTRACT_ROOTFS)
+
+        // Restart the extract on a clean slate — never overlay a half-extracted
+        // tree left behind by a process death mid-extract.
+        if (rootfsDir.exists() && rootfsDir.listFiles()?.isNotEmpty() == true) {
+            callback.onProgress("Clearing partially extracted rootfs…")
+            wipePartialRootfs(rootfsDir)
+        }
+        // Extract workspace preflight: the archive is already on disk, the
+        // extracted tree needs ~3× its size.
+        val extractBytes = extractFreeBytesRequired(rootfsTar.length())
+        val usableForExtract = context.filesDir.usableSpace
+        if (usableForExtract < extractBytes) {
+            throw Exception(freeSpaceShortageMessage(extractBytes, usableForExtract))
+        }
 
         callback.onProgress("Extracting rootfs (this may take a while)...")
         callback.onDownloadProgress(

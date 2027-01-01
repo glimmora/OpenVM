@@ -27,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -272,6 +273,26 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                                 )
                             }
                         } else {
+                            // One-line summary so failures are visible without
+                            // tapping through every row (FAIL rows start expanded).
+                            val failCount = checks.count { it.status == DiagnosticsCenter.Status.FAIL }
+                            val warnCount = checks.count { it.status == DiagnosticsCenter.Status.WARN }
+                            Text(
+                                text = when {
+                                    failCount > 0 -> "$failCount failed, $warnCount warning(s) — " +
+                                        "see the expanded rows; Repair fixes what it can."
+                                    warnCount > 0 -> "No failures, $warnCount warning(s)."
+                                    else -> "All checks passed."
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when {
+                                    failCount > 0 -> ErrorRed
+                                    warnCount > 0 -> Yellow
+                                    else -> SuccessGreen
+                                },
+                                modifier = Modifier.padding(start = 28.dp, end = 4.dp, top = 10.dp)
+                            )
                             checks.forEachIndexed { index, result ->
                                 CheckResultRow(
                                     result = result,
@@ -465,7 +486,11 @@ private fun CheckResultRow(
     isDarkTheme: Boolean,
     showDivider: Boolean
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    // FAIL rows start expanded so the failure detail (and its fix) is visible
+    // without an extra tap; the state resets when the result list refreshes.
+    var expanded by remember(result) {
+        mutableStateOf(result.status == DiagnosticsCenter.Status.FAIL)
+    }
     val (icon, tint, statusLabel) = when (result.status) {
         DiagnosticsCenter.Status.OK -> Triple(Icons.Filled.CheckCircle, SuccessGreen, "OK")
         DiagnosticsCenter.Status.WARN -> Triple(Icons.Filled.Warning, Yellow, "WARN")

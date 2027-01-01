@@ -65,6 +65,7 @@ import com.openvm.R
 import com.openvm.ui.components.GuiFirstRunCoachOverlay
 import com.openvm.ui.components.GuiFirstRunCoachPrefs
 import com.openvm.ui.components.SpecialKeysBar
+import com.openvm.ui.theme.Amber
 import com.openvm.ui.theme.Black
 import com.openvm.ui.theme.Cyan
 import com.openvm.ui.theme.CyanDark
@@ -73,6 +74,7 @@ import com.openvm.ui.theme.DividerDark
 import com.openvm.ui.theme.DisplayFamily
 import com.openvm.ui.theme.GuiKeyBarBg
 import com.openvm.ui.theme.GuiLoadingBg
+import com.openvm.ui.theme.PrimaryContainerTint
 import com.openvm.ui.theme.SurfaceElevated
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.utils.performLightHaptic
@@ -259,7 +261,8 @@ fun FancyGuiLoadingOverlay(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF1A1E3C),
+                        // Deep mint tint — the retired indigo glow is gone.
+                        PrimaryContainerTint,
                         GuiLoadingBg,
                         Color(0xFF070B0A)
                     )
@@ -384,7 +387,7 @@ fun FancyGuiLoadingOverlay(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = hintText,
-                    color = Color(0xFFFFD9A0),
+                    color = Amber.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Default,
                     textAlign = TextAlign.Center,
@@ -468,8 +471,8 @@ private fun DraggableFabMenu(
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .width(stripW)
                 .height(stripH)
-                .shadow(6.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
+                .shadow(6.dp, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(pillColor)
                 .pointerInput(Unit) {
                     awaitEachGesture {

@@ -83,7 +83,7 @@ internal fun ThemeAppearanceSection(
     SettingsSectionLabel("APPEARANCE")
 
     Card(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.openvm.ui.theme.BackgroundCard
 import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.onAccentInk
 import com.openvm.ui.utils.performClickHaptic
 
 object GuiFirstRunCoachPrefs {
@@ -64,7 +66,8 @@ fun GuiFirstRunCoachOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .padding(16.dp),
-            shape = RoundedCornerShape(16.dp),
+            // Coach card rides the large step of the rounded shape ramp.
+            shape = MaterialTheme.shapes.large,
             color = BackgroundCard,
             shadowElevation = 10.dp,
         ) {
@@ -96,10 +99,11 @@ fun GuiFirstRunCoachOverlay(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2D88FF),
-                        contentColor = Color.White,
+                        // Phosphor mint accent (was a leftover off-palette blue).
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = onAccentInk(MaterialTheme.colorScheme.primary),
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),

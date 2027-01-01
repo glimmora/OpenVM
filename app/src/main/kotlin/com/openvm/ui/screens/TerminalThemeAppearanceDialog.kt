@@ -111,7 +111,7 @@ fun TerminalThemeAppearanceDialog(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
                 ) {},
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             color = PanelBackground,
             tonalElevation = 0.dp,
             shadowElevation = 12.dp
@@ -336,7 +336,7 @@ private fun FontFamilySection(
                 onClick = onExpandDropdown,
                 color = Color(0xFF2A2A34),
                 border = BorderStroke(1.dp, PanelTrack),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -362,7 +362,7 @@ private fun FontFamilySection(
                 onDismissRequest = onDismissDropdown,
                 modifier = Modifier
                     .background(PanelBackground)
-                    .border(1.dp, PanelTrack, RoundedCornerShape(8.dp))
+                    .border(1.dp, PanelTrack, RoundedCornerShape(10.dp))
             ) {
                 val context = LocalContext.current
                 TerminalFontOption.values().filter { it.isListed(context) }.forEach { font ->
@@ -453,7 +453,7 @@ private fun ThemeChoiceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (selected) Color(0xFF2A2A34) else Color.Transparent)
             .pointerInput(theme.id) {
                 awaitEachGesture {
@@ -511,7 +511,7 @@ private fun ThemeChoiceRow(
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(if (selected) theme.accentColor else PanelTrack)
             )
             Text(
@@ -528,19 +528,19 @@ private fun ThemeChoiceRow(
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(theme.backgroundColor)
             )
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(theme.tabBarColor)
             )
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(theme.accentColor)
             )
         }
