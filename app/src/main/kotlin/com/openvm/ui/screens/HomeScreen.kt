@@ -90,6 +90,10 @@ fun HomeScreen(
         ) {
             MissionControlHeader(environmentCount = environmentCount, isDarkTheme = isDarkTheme)
             Spacer(modifier = Modifier.height(12.dp))
+            // Newer-release banner (self-contained: checks at most once a day,
+            // silent when offline / up to date / dismissed).
+            com.openvm.ui.components.UpdateBannerCard(isDarkTheme = isDarkTheme)
+            Spacer(modifier = Modifier.height(12.dp))
             if (backupRestoreRunning) {
                 BackupRestoreProgressCard(
                     progress = backupRestoreProgress,
