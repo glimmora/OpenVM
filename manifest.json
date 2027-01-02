@@ -215,6 +215,19 @@
       "notes": "alpine xfce \u2014 Alpine Linux v3.25 (automated public build)"
     },
     {
+      "id": "archlinux-mate",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-archlinux-mate-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-archlinux-mate-aarch64-1.0.0.tar.gz",
+      "sha256": "713a42a54178bb1ec3a3e0c91a8592fcc46008e16309d4084ae86d59a1042d59",
+      "size_bytes": 718041327,
+      "arch": "aarch64",
+      "distro": "archlinux",
+      "desktop": "mate",
+      "notes": "archlinux mate \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "archlinux-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -813,5 +826,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:13:07Z"
+  "updated_at": "2027-01-02T09:15:04Z"
 }
