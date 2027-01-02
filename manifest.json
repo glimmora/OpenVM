@@ -345,6 +345,19 @@
       "notes": "alpine icewm \u2014 Alpine Linux v3.25 (automated public build)"
     },
     {
+      "id": "alpine-mate",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-alpine-mate-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-alpine-mate-aarch64-1.0.0.tar.gz",
+      "sha256": "9b1e928adb944d868b2880ae409fc6d30d0c0d3b6751a6f4c0ffbacb3938fa57",
+      "size_bytes": 163280475,
+      "arch": "aarch64",
+      "distro": "alpine",
+      "desktop": "mate",
+      "notes": "alpine mate \u2014 Alpine Linux v3.25 (automated public build)"
+    },
+    {
       "id": "alpine-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -1021,5 +1034,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:39:25Z"
+  "updated_at": "2027-01-02T09:42:22Z"
 }
