@@ -20,6 +20,19 @@
       "notes": "debian cinnamon \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
     },
     {
+      "id": "debian-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-debian-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "591519732aadf61a58a1251c66ba172159ba59f32dc05c605077e9ed1717c232",
+      "size_bytes": 138225386,
+      "arch": "aarch64",
+      "distro": "debian",
+      "desktop": "icewm",
+      "notes": "debian icewm \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
+    },
+    {
       "id": "debian-kde",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -943,5 +956,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:30:41Z"
+  "updated_at": "2027-01-02T09:32:08Z"
 }
