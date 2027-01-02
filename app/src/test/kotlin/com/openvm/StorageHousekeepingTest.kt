@@ -102,6 +102,10 @@ class DesktopSafetyBackupTest {
             val newer = File(tmp, "abc-2000.ovbk").apply { writeText("new") }
             File(tmp, "other-3000.ovbk").apply { writeText("other container") }
             File(tmp, "abc-notes.txt").apply { writeText("not a snapshot") }
+            // Explicit mtimes: files created microseconds apart can share a
+            // timestamp on CI runners, which would make the sort ambiguous.
+            old.setLastModified(1_000L)
+            newer.setLastModified(2_000L)
 
             val list = DesktopSafetyBackup.snapshotsIn(tmp, "abc")
             assertEquals(listOf("abc-2000.ovbk", "abc-1000.ovbk"), list.map { it.name })
