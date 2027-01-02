@@ -1095,16 +1095,20 @@ jobs:
                 ;;
               alpine)
                 base="dbus-x11 font-dejavu xterm"
+                # Package names verified against pkgs.alpinelinux.org (v3.25,
+                # aarch64): Alpine ships no `mate`/`lxqt`/`plasma`/`lxde` meta
+                # packages; cinnamon-session and lxde-common are not packaged,
+                # so those two combos fail the session gate and are skipped.
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
-                  mate)     core="mate mate-terminal";;
-                  lxqt)     core="lxqt";;
-                  kde)      core="plasma";;
-                  cinnamon) core="cinnamon";;
+                  mate)     core="mate-session-manager mate-panel marco mate-terminal";;
+                  lxqt)     core="lxqt-desktop";;
+                  kde)      core="plasma-desktop plasma-workspace konsole";;
+                  cinnamon) core="cinnamon-desktop";;
                   icewm)    core="icewm";;
                   i3)       core="i3";;
                   openbox)  core="openbox";;
-                  lxde)     core="lxde";;
+                  lxde)     core="lxsession lxpanel pcmanfm lxterminal";;
                 esac
                 guest "$rootfs" "apk add --no-interactive $base $core"
                 ;;
@@ -1269,8 +1273,13 @@ jobs:
             echo "|---|---|---|---|---|---|---|"
           } >> "$SUMMARY"
 
+          FAILED=""
           for distro in $DISTRO_LIST; do
             echo "==> Building $distro / $desktop"
+            # Subshell per distro: a failing combo (missing package, gate,
+            # upload) is reported and the remaining distros still build.
+            status=0
+            (
 
             # ---- (h) version: forced, or next patch for this distro+desktop ----
             ver=""
@@ -1440,7 +1449,18 @@ jobs:
             mb=$((size / 1024 / 1024))
             echo "| $distro | ${os_pretty:-—} | $ver | \`$file\` | ${mb} MB | \`${sha:0:12}\`… | /$bin |" >> "$SUMMARY"
             sudo rm -rf "$rootfs"   # free disk for the next distro
+            ) || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::warning::$distro/$desktop failed — continuing with the next distro"
+              sudo rm -rf "$WORK/rootfs-$distro" 2>/dev/null || true
+              FAILED="$FAILED $distro"
+              echo "| $distro | — | — | — | — | — | **failed** |" >> "$SUMMARY"
+            fi
           done
+          if [ -n "$FAILED" ]; then
+            echo "::error::desktop=$desktop failed for:$FAILED (other distros were built and published)"
+            exit 1
+          fi
 
           {
             echo
