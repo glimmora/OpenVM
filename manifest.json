@@ -59,6 +59,19 @@
       "notes": "debian xfce (automated public build)"
     },
     {
+      "id": "ubuntu-lxqt",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-ubuntu-lxqt-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-ubuntu-lxqt-aarch64-1.0.0.tar.gz",
+      "sha256": "b3d04bc14ee8d2561b4b23b33abec1b927a733a0cd7bbbe38a7cfa9a9fc6278c",
+      "size_bytes": 795979531,
+      "arch": "aarch64",
+      "distro": "ubuntu",
+      "desktop": "lxqt",
+      "notes": "ubuntu lxqt \u2014 Ubuntu 26.04.1 LTS (automated public build)"
+    },
+    {
       "id": "ubuntu-mate",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -774,5 +787,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:06:55Z"
+  "updated_at": "2027-01-02T09:09:18Z"
 }
