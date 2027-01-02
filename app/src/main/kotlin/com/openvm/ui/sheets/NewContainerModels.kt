@@ -143,6 +143,65 @@ internal fun comingSoonCardsForCatalog(
 internal val firstRowDistroOrder = listOf("alpine", "debian")
 
 /**
+ * Package-family buckets for the Step-1 picker filter chips. Families follow
+ * the package manager / lineage, not the vendor: Kali & Parrot are Debian,
+ * Manjaro & Omarchy are Arch, Rocky/Alma/CentOS/UBI are RPM.
+ */
+internal enum class DistroFamily(val label: String) {
+    DEBIAN("Debian"),
+    ARCH("Arch"),
+    RPM("RPM"),
+    SUSE("SUSE"),
+    ALPINE("Alpine"),
+    INDEPENDENT("Independent"),
+}
+
+/** Family bucket for a picker distro id (unknown ids are INDEPENDENT). */
+internal fun distroFamilyFor(distroId: String): DistroFamily = when (distroId) {
+    "debian", "ubuntu", "kali", "parrot", "devuan", "pardus", "trisquel",
+    "deepin", "openkylin",
+    -> DistroFamily.DEBIAN
+    "archlinux", "arch", "manjaro", "omarchy", "artix" -> DistroFamily.ARCH
+    "fedora", "rocky", "alma", "centos", "oracle", "ubi", "mageia", "alt",
+    "openeuler", "anolis", "tencentos", "amazonlinux", "azurelinux", "photon",
+    -> DistroFamily.RPM
+    "opensuse", "opensuse-tumbleweed", "suse" -> DistroFamily.SUSE
+    "alpine", "wolfi", "chimera", "adelie" -> DistroFamily.ALPINE
+    else -> DistroFamily.INDEPENDENT
+}
+
+/** Every family that has at least one card in [options], in enum order. */
+internal fun availableDistroFamilies(options: List<DistroOption>): List<DistroFamily> {
+    val present = options.map { distroFamilyFor(it.id) }.toSet()
+    return DistroFamily.entries.filter { it in present }
+}
+
+/**
+ * Case-insensitive picker search across name, id and description, optionally
+ * narrowed to one family. Blank query + null family returns [options] as-is.
+ */
+internal fun filterDistrosForSearch(
+    options: List<DistroOption>,
+    query: String,
+    family: DistroFamily?,
+): List<DistroOption> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty() && family == null) return options
+    return options.filter { opt ->
+        val familyOk = family == null || distroFamilyFor(opt.id) == family
+        if (!familyOk) {
+            false
+        } else if (q.isEmpty()) {
+            true
+        } else {
+            opt.name.lowercase().contains(q) ||
+                opt.id.lowercase().contains(q) ||
+                opt.desc.lowercase().contains(q)
+        }
+    }
+}
+
+/**
  * Alpine + Debian first (side by side in a 2-column grid), other distros after.
  * Missing Alpine/Debian ids are skipped; others keep relative [distros] order.
  */

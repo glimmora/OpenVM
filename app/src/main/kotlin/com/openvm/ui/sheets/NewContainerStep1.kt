@@ -5,10 +5,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.openvm.ui.utils.performClickHaptic
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -162,24 +167,132 @@ internal fun Step1Content(
         // One flat DISTRIBUTION list: every published distro (Alpine + Debian
         // first, then the rest) plus grayed SOON preview cards for announced
         // distros without an image yet — no "More" section header.
-        if (!catalogLoading) {
-            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-                val publishedIds = availableDistros.map { it.id }.toSet()
-                val soonCards = if (catalogMode) {
-                    comingSoonCardsForCatalog(publishedIds)
-                } else {
-                    emptyList()
+        // A search field + package-family chips tame the long flat list.
+        if (!catalogLoading && availableDistros.isNotEmpty()) {
+            var searchQuery by remember { mutableStateOf("") }
+            var activeFamily by remember { mutableStateOf<DistroFamily?>(null) }
+            val families = remember(availableDistros) { availableDistroFamilies(availableDistros) }
+            val hasFilter = searchQuery.isNotBlank() || activeFamily != null
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        "Search ${availableDistros.size} distributions…",
+                        fontFamily = MonoFamily,
+                        fontSize = 12.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Clear search",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontFamily = MonoFamily,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .heightIn(min = 52.dp)
+            )
+
+            if (families.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = activeFamily == null,
+                        onClick = { activeFamily = null },
+                        label = { Text("All", fontSize = 11.sp, fontFamily = MonoFamily) }
+                    )
+                    families.forEach { family ->
+                        FilterChip(
+                            selected = activeFamily == family,
+                            onClick = {
+                                activeFamily = if (activeFamily == family) null else family
+                            },
+                            label = {
+                                Text(family.label, fontSize = 11.sp, fontFamily = MonoFamily)
+                            }
+                        )
+                    }
                 }
-                DistroOptionGrid(
-                    distros = orderDistrosForPicker(availableDistros) + soonCards,
-                    selectedDistro = selectedDistro,
-                    onDistroSelected = onDistroSelected,
-                    toggleHidden = toggleHidden,
-                    recommendedDistroId = recommendedDistroId,
-                    comingSoonIds = soonCards.map { it.id }.toSet(),
-                    minimalSizeByDistro = minimalSizeByDistro,
-                )
             }
+
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+                if (hasFilter) {
+                    val matches = filterDistrosForSearch(
+                        orderDistrosForPicker(availableDistros),
+                        searchQuery,
+                        activeFamily
+                    )
+                    if (matches.isEmpty()) {
+                        Text(
+                            text = "No distributions match “${searchQuery.trim()}”.",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontFamily = MonoFamily,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                    } else {
+                        DistroOptionGrid(
+                            distros = matches,
+                            selectedDistro = selectedDistro,
+                            onDistroSelected = onDistroSelected,
+                            toggleHidden = toggleHidden,
+                            recommendedDistroId = recommendedDistroId,
+                            comingSoonIds = emptySet(),
+                            minimalSizeByDistro = minimalSizeByDistro,
+                        )
+                    }
+                } else {
+                    val publishedIds = availableDistros.map { it.id }.toSet()
+                    val soonCards = if (catalogMode) {
+                        comingSoonCardsForCatalog(publishedIds)
+                    } else {
+                        emptyList()
+                    }
+                    DistroOptionGrid(
+                        distros = orderDistrosForPicker(availableDistros) + soonCards,
+                        selectedDistro = selectedDistro,
+                        onDistroSelected = onDistroSelected,
+                        toggleHidden = toggleHidden,
+                        recommendedDistroId = recommendedDistroId,
+                        comingSoonIds = soonCards.map { it.id }.toSet(),
+                        minimalSizeByDistro = minimalSizeByDistro,
+                    )
+                }
+            }
+        } else if (!catalogLoading) {
+            // No published distros: keep a spacer so the section doesn't collapse.
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
         // DESKTOP ENVIRONMENT (hidden in the prebuilt 4-step wizard —
