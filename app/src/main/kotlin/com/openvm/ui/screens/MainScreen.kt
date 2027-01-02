@@ -79,7 +79,7 @@ data class MainScreenActions(
     val onDelete: (ContainerConfig) -> Unit,
     /** Settings sheet already confirmed (type “delete”) — delete immediately. */
     val onDeleteConfirmed: (ContainerConfig) -> Unit = onDelete,
-    val onBackupClick: () -> Unit,
+    /** Add environment → Import: opens the SAF picker for an .ovbk export. */
     val onRestoreClick: () -> Unit,
     val onToggleSetupLogs: () -> Unit,
     val onDownloadSetupLog: () -> Unit,
@@ -383,6 +383,11 @@ fun MainScreen(
                                     hasContainers = containerConfigs.isNotEmpty(),
                                     environmentCount = containerConfigs.size,
                                     isDarkTheme = isDarkTheme,
+                                    // Export / import progress (moved out of Settings with
+                                    // the actions themselves: kebab menu + Add environment).
+                                    backupRestoreRunning = backupRestoreRunningState,
+                                    backupRestoreProgress = backupRestoreProgressState,
+                                    backupRestoreMessage = backupRestoreMessageState,
                                     // Sticky bar above bottom nav; tips first, then feedback strip.
                                     onShowTips = if (!packageTipsHintsDismissed) {
                                         {
@@ -487,8 +492,6 @@ fun MainScreen(
                                     metricsCardVisible = setupMetricsVisible,
                                     installPath = setupInstallPath,
                                     storageStatus = setupStorageStatus,
-                                    onBackupClick = actions.onBackupClick,
-                                    onRestoreClick = actions.onRestoreClick,
                                     restoreSetupVisible = setupRestoreSetupVisible,
                                     onRestoreSetupClick = actions.onRestoreClick,
                                     logToggleText = setupLogToggleText,
@@ -677,8 +680,6 @@ fun MainScreen(
                                         )
                                     }
                                     SettingsScreen(
-                                        onBackupClick = actions.onBackupClick,
-                                        onRestoreClick = actions.onRestoreClick,
                                         onThemeChange = { newTheme ->
                                             sharedPrefs.edit().putString("openvm_theme", newTheme).apply()
                                             appThemeState = newTheme
@@ -702,9 +703,6 @@ fun MainScreen(
                                             viewModel.showLearnMoreState = true
                                         },
                                         onCoverBottomNav = { coverBottomNav = it },
-                                        isBackupRestoreRunning = backupRestoreRunningState,
-                                        backupRestoreProgress = backupRestoreProgressState,
-                                        backupRestoreMessage = backupRestoreMessageState,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -717,6 +715,22 @@ fun MainScreen(
                         onSelect = { actions.onNavigate(it) },
                         visible = currentScreen != Screen.GUI && currentScreen != Screen.TERMINAL,
                         covered = coverBottomNav
+                    )
+                }
+
+                // Add environment → Create new | Import (.ovbk). The tile, the
+                // empty-state button and the onboarding CTA all land here.
+                if (viewModel.showAddEnvironmentChooser) {
+                    AddEnvironmentChooserDialog(
+                        onCreateNew = {
+                            viewModel.showAddEnvironmentChooser = false
+                            viewModel.showNewContainerWizardState = true
+                        },
+                        onImport = {
+                            viewModel.showAddEnvironmentChooser = false
+                            actions.onRestoreClick()
+                        },
+                        onDismiss = { viewModel.showAddEnvironmentChooser = false }
                     )
                 }
 
@@ -758,8 +772,16 @@ fun MainScreen(
                         },
                         onViewLogs = { cid -> actions.onViewLogs(cid) },
                         onSettingsSaved = actions.onContainerSettingsSaved,
-                        isDarkTheme = isDarkTheme,
-                        onExport = { container -> actions.onExportClick(container) }
+                        isDarkTheme = isDarkTheme
+                    )
+                }
+
+                // Card ⋮ → Diagnostics (I-07 overlay for one environment).
+                val diagnosticsForId = viewModel.showDiagnosticsForId
+                if (diagnosticsForId != null) {
+                    DiagnosticsScreen(
+                        onClose = { viewModel.showDiagnosticsForId = null },
+                        containerId = diagnosticsForId
                     )
                 }
 

@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Cinnamon: amber disc with a cinnamon-stick leaf mark -->
+    <path
+        android:fillColor="#DC8522"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z"/>
+    <path
+        android:fillColor="#3B2410"
+        android:pathData="M12,5.5c-3.2,2.6 -4.6,5.3 -4.6,7.8 0,2.3 2,3.9 4.6,3.9s4.6,-1.6 4.6,-3.9c0,-2.5 -1.4,-5.2 -4.6,-7.8z"/>
+    <path
+        android:fillColor="#F3D9B4"
+        android:pathData="M12,8.2c-1.9,1.8 -2.8,3.6 -2.8,5.1 0,1.3 1.2,2.2 2.8,2.2s2.8,-0.9 2.8,-2.2c0,-1.5 -0.9,-3.3 -2.8,-5.1z"/>
+</vector>

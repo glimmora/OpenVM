@@ -1,0 +1,85 @@
+# Build desktop variants for the distros that already have a published image.
+#
+# One dispatch fans the "Build container images" pipeline (build-images.yml,
+# now also a reusable workflow) over several desktops: one job per desktop,
+# each building every distro in `distros` and publishing the images + the
+# manifest.json entry. The app already knows how to launch every desktop
+# listed here (XFCE, MATE, LXQt, KDE Plasma, Cinnamon, LXDE, IceWM, i3,
+# Openbox), so the variants show up in "Add environment → Variant" as soon as
+# the catalog carries them.
+#
+# Distros whose package map is wired for desktops (build-images.yml
+# install_desktop): debian, ubuntu, kali, parrot, trisquel, pardus, deepin,
+# devuan (apt), alpine (apk), archlinux, artix, manjaro (pacman), fedora
+# (dnf), void (xbps), opensuse + opensuse-tumbleweed (zypper). Minimal-only
+# distros (rocky, alma, gentoo, nixos, …) are rejected by the build itself.
+# Keep `distros` per dispatch small enough for the 180-minute job timeout
+# (the picker's top 6 distros take roughly 60–90 min per desktop).
+name: Build desktop variants
+
+on:
+  workflow_dispatch:
+    inputs:
+      distros:
+        description: "Comma-separated distros (picker top 6 by default)"
+        type: string
+        default: "debian,ubuntu,fedora,archlinux,alpine,kali"
+      desktops:
+        description: "Comma-separated desktops: mate, lxqt, kde, cinnamon, lxde, icewm, i3, openbox, xfce"
+        type: string
+        default: "mate,lxqt,kde,cinnamon,lxde,icewm"
+      version:
+        description: "Force a version (empty = next patch per distro+desktop)"
+        type: string
+        default: ""
+      publish:
+        description: "Upload to the v<version> release and update manifest.json"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Resolve desktop matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      desktops: ${{ steps.split.outputs.desktops }}
+    steps:
+      - name: Split the desktop list into a JSON matrix
+        id: split
+        env:
+          DESKTOPS: ${{ inputs.desktops }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          allowed = {"minimal", "xfce", "mate", "lxqt", "kde", "cinnamon",
+                     "icewm", "i3", "openbox", "lxde"}
+          desktops = [d.strip() for d in os.environ.get("DESKTOPS", "").split(",") if d.strip()]
+          unknown = [d for d in desktops if d not in allowed]
+          if unknown:
+              raise SystemExit(f"::error::unknown desktop(s): {unknown}")
+          if not desktops:
+              raise SystemExit("::error::no desktop selected")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("desktops=" + json.dumps(desktops) + "\n")
+          PY
+
+  build:
+    name: Build ${{ matrix.desktop }} for the selected distros
+    needs: prepare
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # Two desktops at a time; publish pushes to manifest.json retry on races.
+      max-parallel: 2
+      matrix:
+        desktop: ${{ fromJson(needs.prepare.outputs.desktops) }}
+    uses: ./.github/workflows/build-images.yml
+    with:
+      distros: ${{ inputs.distros }}
+      desktop: ${{ matrix.desktop }}
+      version: ${{ inputs.version }}
+      publish: ${{ inputs.publish }}

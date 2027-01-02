@@ -114,6 +114,22 @@ on:
         description: "Upload to the v<version> release and update manifest.json"
         type: boolean
         default: true
+  # Reusable entry point so build-desktop-variants.yml can fan one desktop per
+  # job over the same build/publish pipeline (inputs.* reads work for both).
+  workflow_call:
+    inputs:
+      distros:
+        type: string
+        default: "debian"
+      desktop:
+        type: string
+        default: "xfce"
+      version:
+        type: string
+        default: ""
+      publish:
+        type: boolean
+        default: true
 
 permissions:
   contents: write

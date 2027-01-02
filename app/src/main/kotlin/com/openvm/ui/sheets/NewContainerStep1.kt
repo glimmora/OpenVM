@@ -83,6 +83,8 @@ internal fun Step1Content(
     // Prebuilt 4-step wizard shows desktop variants on their own step, so
     // the desktop section stays hidden on the distro step there.
     showDesktopSection: Boolean = true,
+    /** Smallest minimal-image download size per distro id ("4 MB"), from the catalog. */
+    minimalSizeByDistro: Map<String, String> = emptyMap(),
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -168,6 +170,7 @@ internal fun Step1Content(
                         onDistroSelected = onDistroSelected,
                         toggleHidden = toggleHidden,
                         recommendedDistroId = recommendedDistroId,
+                        minimalSizeByDistro = minimalSizeByDistro,
                     )
                 }
                 val publishedIds = availableDistros.map { it.id }.toSet()
@@ -191,6 +194,7 @@ internal fun Step1Content(
                         toggleHidden = toggleHidden,
                         recommendedDistroId = recommendedDistroId,
                         comingSoonIds = soonIds,
+                        minimalSizeByDistro = minimalSizeByDistro,
                     )
                 }
             }
@@ -379,6 +383,7 @@ private fun DistroOptionGrid(
     toggleHidden: Boolean,
     recommendedDistroId: String,
     comingSoonIds: Set<String> = emptySet(),
+    minimalSizeByDistro: Map<String, String> = emptyMap(),
 ) {
     val rows = distros.chunked(2)
     rows.forEachIndexed { rowIndex, rowItems ->
@@ -392,6 +397,7 @@ private fun DistroOptionGrid(
                     toggleHidden = toggleHidden,
                     recommendedDistroId = recommendedDistroId,
                     isComingSoon = soon,
+                    minimalSizeLabel = if (soon) null else minimalSizeByDistro[distro.id],
                     modifier = Modifier
                         .weight(1f)
                         .padding(
@@ -445,6 +451,8 @@ internal fun DistroCard(
     modifier: Modifier = Modifier,
     recommendedDistroId: String = "debian",
     isComingSoon: Boolean = false,
+    /** "4 MB" — smallest terminal-only image for this distro (null = not published). */
+    minimalSizeLabel: String? = null,
 ) {
     val alphaVal = if (isComingSoon) 0.48f else 1f
 
@@ -502,7 +510,11 @@ internal fun DistroCard(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = distro.desc,
+                    text = if (minimalSizeLabel != null) {
+                        "${distro.desc} · Minimal $minimalSizeLabel"
+                    } else {
+                        distro.desc
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp,
                     fontFamily = MonoFamily,

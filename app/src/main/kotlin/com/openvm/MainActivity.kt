@@ -199,6 +199,8 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     // Dialog / Sheet states
     internal var showNewContainerWizardState: Boolean by bindState({ viewModel.showNewContainerWizardState }, { viewModel.showNewContainerWizardState = it })
+    /** Add environment → Create new | Import (.ovbk) chooser. */
+    internal var showAddEnvironmentChooser: Boolean by bindState({ viewModel.showAddEnvironmentChooser }, { viewModel.showAddEnvironmentChooser = it })
     internal var showGlobalSettingsState: Boolean by bindState({ viewModel.showGlobalSettingsState }, { viewModel.showGlobalSettingsState = it })
     internal var globalSettingsSectionState: String? by bindState({ viewModel.globalSettingsSectionState }, { viewModel.globalSettingsSectionState = it })
     internal var showContainerSettingsForId: String? by bindState({ viewModel.showContainerSettingsForId }, { viewModel.showContainerSettingsForId = it })
@@ -827,8 +829,17 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
         }
     }
 
+    /**
+     * “Add environment” entry point: Create new | Import (.ovbk) chooser.
+     * [autoInstall] (first-run setup button) skips the chooser and opens the
+     * wizard directly.
+     */
     internal fun showNewContainerWizard(autoInstall: Boolean = false) {
-        showNewContainerWizardState = true
+        if (autoInstall) {
+            showNewContainerWizardState = true
+        } else {
+            showAddEnvironmentChooser = true
+        }
     }
 
     internal val fullscreenRunnable = object : Runnable {

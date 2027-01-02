@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
@@ -782,6 +783,17 @@ private fun ContainerCardOverflowMenu(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Export to file (.ovbk)") },
+                onClick = { select { cardActions.onExport(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.UploadFile,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )

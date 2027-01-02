@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import com.openvm.MainActivity
 import com.openvm.Bootstrap
 import com.openvm.ContainerCloneOps
-import com.openvm.ContainerConfig
 import com.openvm.ContainerManager
 import com.openvm.FeatureGates
 import com.openvm.R
@@ -73,8 +72,7 @@ fun ContainerSettingsSheet(
     onDelete: () -> Unit,
     onViewLogs: (containerId: String) -> Unit = {},
     onSettingsSaved: () -> Unit,
-    isDarkTheme: Boolean,
-    onExport: (ContainerConfig) -> Unit = {}
+    isDarkTheme: Boolean
 ) {
     val context = LocalContext.current
     val containerManager = remember { ContainerManager(context) }
@@ -845,38 +843,8 @@ fun ContainerSettingsSheet(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Export to file (.ovbk) — SAF save with optional password.
-                OutlinedButton(
-                    onClick = {
-                        val cfg = containerManager.getContainer(containerId) ?: return@OutlinedButton
-                        onExport(cfg)
-                    },
-                    border = BorderStroke(1.dp, strokeColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = textPrimaryColor
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_download),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Export to file (.ovbk)",
-                        fontFamily = FontFamily.Default,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.05.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
+                // Export to file (.ovbk) lives in the environment card's kebab
+                // menu (per-environment action), not here.
 
                 // View logs — debug builds only (release hides install log surface)
                 if (FeatureGates.installLogsVisible()) {

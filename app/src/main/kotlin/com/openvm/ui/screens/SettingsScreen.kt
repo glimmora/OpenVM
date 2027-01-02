@@ -1,39 +1,51 @@
 package com.openvm.ui.screens
 
-import androidx.preference.PreferenceManager
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.openvm.ui.theme.*
-@OptIn(ExperimentalMaterial3Api::class)
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.preference.PreferenceManager
+import com.openvm.FeatureGates
+import com.openvm.ui.theme.Magenta
+
+/**
+ * Settings tab — a category menu. Each category opens its own full-screen
+ * page (back arrow, slide transition); the deeper sections (Output,
+ * Keyboard, Pointer, …) keep opening their dedicated pages through
+ * [onConfigureClick]. System back pops one level.
+ */
 @Composable
 fun SettingsScreen(
-    onBackupClick: () -> Unit,
-    onRestoreClick: () -> Unit,
     onThemeChange: (String) -> Unit,
     currentTheme: String,
     isDarkTheme: Boolean,
     onConfigureClick: (String) -> Unit,
     onShowLearnMore: () -> Unit = {},
     onCoverBottomNav: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier,
-    isBackupRestoreRunning: Boolean = false,
-    backupRestoreProgress: Float = 0f,
-    backupRestoreMessage: String = ""
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val sharedPrefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
-
-    val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
-    val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
-    val dividerColor = if (isDarkTheme) DividerDark else DividerLight
-    val strokeColor = Color.Transparent
+    val sharedPrefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
 
     val accentHex = remember { sharedPrefs.getString("openvm_accent", "#00E5A0") ?: "#00E5A0" }
     var selectedAccentHex by remember { mutableStateOf(accentHex) }
@@ -74,10 +86,15 @@ fun SettingsScreen(
     var showFeedbackSheet by remember { mutableStateOf(false) }
     var showDiagnosticsPage by remember { mutableStateOf(false) }
 
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // Which category page is open (null = category list). Survives rotation.
+    var openCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openCategory = SettingsCategory.fromId(openCategoryId)
+    BackHandler(enabled = openCategory != null) { openCategoryId = null }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
                 isStorageGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     android.os.Environment.isExternalStorageManager()
                 } else {
@@ -103,41 +120,78 @@ fun SettingsScreen(
         }
     }
 
-    val scrollState = rememberScrollState()
-
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-            SettingsScrollContent(
-                context = context,
-                sharedPrefs = sharedPrefs,
-                onBackupClick = onBackupClick,
-                onRestoreClick = onRestoreClick,
-                isBackupRestoreRunning = isBackupRestoreRunning,
-                backupRestoreProgress = backupRestoreProgress,
-                backupRestoreMessage = backupRestoreMessage,
-                isStorageGranted = isStorageGranted,
-                isNotificationGranted = isNotificationGranted,
-                currentTheme = currentTheme,
-                onThemeChange = onThemeChange,
-                isDarkTheme = isDarkTheme,
-                selectedAccentHex = selectedAccentHex,
-                onSelectedAccentHexChange = { selectedAccentHex = it },
-                accentColor = accentColor,
-                textPrimaryColor = textPrimaryColor,
-                textSecondaryColor = textSecondaryColor,
-                dividerColor = dividerColor,
-                strokeColor = strokeColor,
-                onConfigureClick = onConfigureClick,
-                onShowLearnMore = onShowLearnMore,
-                onShowDiagnostics = { showDiagnosticsPage = true },
-                onFeedbackClick = { showFeedbackSheet = true },
-            )
+        AnimatedContent(
+            targetState = openCategory,
+            transitionSpec = {
+                if (targetState != null) {
+                    // Opening a category: the page slides in from the right.
+                    (slideInHorizontally(initialOffsetX = { it / 4 }) + fadeIn()) togetherWith
+                        (slideOutHorizontally(targetOffsetX = { -it / 6 }) + fadeOut())
+                } else {
+                    // Back: the page slides out to the right, the list returns.
+                    (slideInHorizontally(initialOffsetX = { -it / 6 }) + fadeIn()) togetherWith
+                        (slideOutHorizontally(targetOffsetX = { it / 4 }) + fadeOut())
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "settingsCategory"
+        ) { category ->
+            Box(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                if (category == null) {
+                    SettingsCategoryListPage(
+                        accentColor = accentColor,
+                        isDarkTheme = isDarkTheme,
+                        onOpen = { openCategoryId = it.id }
+                    )
+                } else {
+                    SettingsPageScaffold(
+                        title = category.title,
+                        subtitle = category.kicker,
+                        onBack = { openCategoryId = null },
+                        accentColor = accentColor
+                    ) {
+                        when (category) {
+                            SettingsCategory.APPEARANCE -> AppearanceSettingsPage(
+                                currentTheme = currentTheme,
+                                onThemeChange = onThemeChange,
+                                isDarkTheme = isDarkTheme,
+                                selectedAccentHex = selectedAccentHex,
+                                onSelectedAccentHexChange = { selectedAccentHex = it },
+                                accentColor = accentColor,
+                                sharedPrefs = sharedPrefs
+                            )
+                            SettingsCategory.DISPLAY -> DisplayDesktopSettingsPage(
+                                isDarkTheme = isDarkTheme,
+                                experimentalVisible = FeatureGates.experimentalSettingsVisible(),
+                                onOpenSection = onConfigureClick
+                            )
+                            SettingsCategory.INPUT -> InputSettingsPage(
+                                isDarkTheme = isDarkTheme,
+                                onOpenSection = onConfigureClick
+                            )
+                            SettingsCategory.DATA -> DataPermissionsSettingsPage(
+                                context = context,
+                                isStorageGranted = isStorageGranted,
+                                isNotificationGranted = isNotificationGranted,
+                                accentColor = accentColor,
+                                isDarkTheme = isDarkTheme
+                            )
+                            SettingsCategory.SECURITY -> SecuritySettingsPage(
+                                isDarkTheme = isDarkTheme,
+                                onOpenSection = onConfigureClick
+                            )
+                            SettingsCategory.HELP -> HelpAboutSettingsPage(
+                                context = context,
+                                isDarkTheme = isDarkTheme,
+                                onDiagnostics = { showDiagnosticsPage = true },
+                                onLearnMore = onShowLearnMore,
+                                onFeedback = { showFeedbackSheet = true }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (showDiagnosticsPage) {

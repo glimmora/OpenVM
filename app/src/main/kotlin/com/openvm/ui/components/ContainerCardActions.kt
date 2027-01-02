@@ -25,7 +25,9 @@ data class ContainerCardActionHandlers(
     /** Open the Install-software sheet for this container. */
     val onInstallSoftware: (ContainerConfig) -> Unit,
     /** Open the Remove-software sheet for this container. */
-    val onRemoveSoftware: (ContainerConfig) -> Unit
+    val onRemoveSoftware: (ContainerConfig) -> Unit,
+    /** Export this environment to a .ovbk file (password prompt + SAF picker). */
+    val onExport: (ContainerConfig) -> Unit
 )
 
 val LocalContainerCardActions = staticCompositionLocalOf<ContainerCardActionHandlers?> {

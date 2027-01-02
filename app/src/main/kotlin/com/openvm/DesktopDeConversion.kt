@@ -19,6 +19,9 @@ object DesktopDeConversion {
             d == "xfce" || d == "xfce4" || d.contains("xfce") -> "xfce4"
             d == "mate" || d.contains("mate") -> "mate"
             d == "lxqt" || d.contains("lxqt") -> "lxqt"
+            d == "cinnamon" || d.contains("cinnamon") -> "cinnamon"
+            d == "lxde" || d.contains("lxde") -> "lxde"
+            d == "icewm" || d.contains("icewm") -> "icewm"
             d == "hyprland" || d.contains("hypr") -> "hyprland"
             else -> d
         }

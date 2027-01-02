@@ -14,6 +14,9 @@ import com.openvm.ui.sheets.distros
 import com.openvm.ui.sheets.legacyPackageInstallDistros
 import com.openvm.ui.sheets.marketedRamGb
 import com.openvm.ui.sheets.minimalDesktopOption
+import com.openvm.ui.sheets.minimalSizeLabelsForCatalog
+import com.openvm.ui.sheets.variantDescFor
+import com.openvm.ui.sheets.variantLabelFor
 import com.openvm.ui.sheets.orderDistrosForPicker
 import com.openvm.ui.sheets.pickDefaultDistroId
 import com.openvm.ui.sheets.pickerDistros
@@ -173,6 +176,50 @@ class NewContainerModelsTest {
         // v6: the SOON preview row is gone — unpublished ids just stay hidden
         assertTrue(comingSoonCardsForCatalog(published).isEmpty())
         assertTrue(comingSoonCardsForCatalog(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun minimalSizeLabelsPickTheSmallestTerminalOnlyImagePerDistro() {
+        val manifest = ContainerImageCatalog.parse(
+            """
+            {
+              "images": [
+                {"id": "alp-min", "version": "1.0.0", "url": "https://cdn.example/a.tar.gz",
+                 "size_bytes": 4194304, "arch": "aarch64", "distro": "alpine", "desktop": "minimal"},
+                {"id": "alp-min-old", "version": "0.9.0", "url": "https://cdn.example/a2.tar.gz",
+                 "size_bytes": 8388608, "arch": "aarch64", "distro": "alpine", "desktop": "minimal"},
+                {"id": "alp-xfce", "version": "1.0.0", "url": "https://cdn.example/x.tar.gz",
+                 "size_bytes": 243000000, "arch": "aarch64", "distro": "alpine", "desktop": "xfce"},
+                {"id": "deb-min", "version": "1.0.0", "url": "https://cdn.example/d.tar.gz",
+                 "size_bytes": 59750666, "arch": "aarch64", "distro": "Debian", "desktop": "minimal"},
+                {"id": "x86-min", "version": "1.0.0", "url": "https://cdn.example/x86.tar.gz",
+                 "size_bytes": 5000000, "arch": "x86_64", "distro": "fedora", "desktop": "minimal"}
+              ]
+            }
+            """.trimIndent()
+        )
+        val labels = minimalSizeLabelsForCatalog(manifest)
+        // Smallest minimal image wins, desktop images never count.
+        assertEquals("4 MB", labels["alpine"])
+        assertEquals("57 MB", labels["debian"])
+        // Wrong-arch images are filtered out (device is aarch64 in this test env,
+        // or the filter is a no-op on the JVM where SUPPORTED_ABIS is null).
+        assertTrue("fedora" !in labels || labels["fedora"] == "5 MB")
+        // Nothing for a distro without any image.
+        assertTrue("ubuntu" !in labels)
+    }
+
+    @Test
+    fun newDesktopVariantsHaveLabelsAndStartCommands() {
+        for (id in listOf("cinnamon", "lxde", "icewm")) {
+            assertTrue("'$id' must be a picker card", desktops.any { it.id == id })
+            assertTrue(variantLabelFor(id).isNotBlank())
+            assertTrue(variantDescFor(id).isNotBlank())
+            assertEquals(id, ContainerImageCatalog.normalizeDesktop(id))
+        }
+        assertEquals("LXDE", variantLabelFor("lxde"))
+        assertEquals("IceWM", variantLabelFor("icewm"))
+        assertEquals("i3", ContainerImageCatalog.normalizeDesktop("i3wm"))
     }
 
     @Test

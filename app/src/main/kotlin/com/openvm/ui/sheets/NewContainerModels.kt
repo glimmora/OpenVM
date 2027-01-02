@@ -306,6 +306,9 @@ internal val desktops = listOf(
     DEOption("mate", "MATE", "Classic & stable", R.drawable.ic_mate, Color(0xFF6ABF6A)),
     DEOption("lxqt", "LXQt", "Lightweight Qt", R.drawable.ic_lxqt, Color(0xFF0078D4)),
     DEOption("kde", "KDE Plasma", "Feature-rich", R.drawable.ic_kde, Color(0xFF31a1ff)),
+    DEOption("cinnamon", "Cinnamon", "GNOME-based desktop", R.drawable.ic_cinnamon, Color(0xFFDC8522)),
+    DEOption("lxde", "LXDE", "Very lightweight GTK", R.drawable.ic_lxde, Color(0xFF6C6C6C)),
+    DEOption("icewm", "IceWM", "Minimal window manager", R.drawable.ic_icewm, Color(0xFF8FB8D8)),
     DEOption("ubuntu-de", "Ubuntu DE", "Native Ubuntu", R.drawable.ic_ubuntu, Color(0xFFE95420)),
     DEOption("hyprland", "Hyprland", "Tiling Wayland", R.drawable.ic_hyprland, Color(0xFF58E1FF)),
 )
@@ -331,6 +334,30 @@ internal val minimalDesktopOption = DEOption(
 internal fun desktopOptionsForCatalog(catalogIds: List<String>): List<DEOption> {
     val cards = desktops.filter { it.id in catalogIds }
     return if ("none" in catalogIds) cards + minimalDesktopOption else cards
+}
+
+/**
+ * Smallest terminal-only ("minimal") image per distro as a ready label
+ * ("4 MB"), so the distro cards can show how small a Linux install gets.
+ * Distros without a published minimal image are simply absent.
+ */
+internal fun minimalSizeLabelsForCatalog(
+    manifest: ContainerImageCatalog.Manifest
+): Map<String, String> {
+    val smallest = mutableMapOf<String, Long>()
+    for (image in ContainerImageCatalog.imagesForDevice(manifest)) {
+        if (image.normalizedDesktop != "none" || image.sizeBytes <= 0) continue
+        val distro = image.normalizedDistro
+        if (distro.isBlank()) continue
+        val current = smallest[distro]
+        if (current == null || image.sizeBytes < current) {
+            smallest[distro] = image.sizeBytes
+        }
+    }
+    return smallest.mapNotNull { (distro, bytes) ->
+        val label = InstallCardProgress.formatDownloadSize(bytes, 0L)
+        if (label.isBlank()) null else distro to label
+    }.toMap()
 }
 
 internal val windowManagers = listOf(
@@ -412,6 +439,11 @@ internal fun variantLabelFor(desktopId: String): String = when (desktopId) {
     "mate" -> "MATE"
     "lxqt" -> "LXQt"
     "kde" -> "KDE Plasma"
+    "cinnamon" -> "Cinnamon"
+    "lxde" -> "LXDE"
+    "icewm" -> "IceWM"
+    "i3" -> "i3"
+    "openbox" -> "Openbox"
     "ubuntu-de" -> "Ubuntu Desktop"
     "hyprland" -> "Hyprland"
     else -> desktopId.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -423,6 +455,13 @@ internal fun variantDescFor(desktopId: String): String = when (desktopId) {
     "mate" -> "Classic desktop"
     "lxqt" -> "Lightweight Qt desktop"
     "kde" -> "Feature-rich desktop"
+    "cinnamon" -> "Modern GNOME-based desktop"
+    "lxde" -> "Very lightweight GTK desktop"
+    "icewm" -> "Bare window manager · tiny"
+    "i3" -> "Tiling window manager"
+    "openbox" -> "Floating window manager"
+    "ubuntu-de" -> "Native Ubuntu session"
+    "hyprland" -> "Tiling Wayland compositor"
     else -> "Desktop environment image"
 }
 
@@ -448,7 +487,10 @@ internal fun variantOptionsForCatalog(
             }
         }
     }
-    val order = listOf("none", "xfce4", "mate", "lxqt", "kde", "ubuntu-de", "hyprland")
+    val order = listOf(
+        "none", "xfce4", "mate", "lxqt", "kde", "cinnamon", "lxde", "icewm",
+        "i3", "openbox", "ubuntu-de", "hyprland"
+    )
     val ids = (byDesktop.keys + (desktops.map { it.id } + "none"))
         .distinct()
         .sortedBy { id -> order.indexOf(id).let { if (it >= 0) it else order.size } }

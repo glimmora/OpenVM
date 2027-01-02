@@ -583,7 +583,8 @@ internal fun MainActivity.performOnCreateSetup() {
                 etTerminalInput = etTerminalInput,
                 actions = MainScreenActions(
                     onAddContainer = {
-                        showNewContainerWizardState = true
+                        // Create new | Import (.ovbk) — the wizard opens from the chooser.
+                        showAddEnvironmentChooser = true
                     },
                     onLaunchGui = { onLaunchGui(it) },
                     onLaunchShell = { onLaunchShell(it) },
@@ -597,7 +598,6 @@ internal fun MainActivity.performOnCreateSetup() {
                     onAbortInstall = { onAbortInstall(it) },
                     onDelete = { onDelete(it) },
                     onDeleteConfirmed = { handleOnDeleteConfirmed(it) },
-                    onBackupClick = { confirmBackup() },
                     onRestoreClick = { confirmRestore() },
                     onExportClick = { requestExportBackup(it) },
                     onToggleSetupLogs = {

@@ -54,6 +54,22 @@ class GuiStartCmdMappingTest {
     }
 
     @Test
+    fun cinnamonLxdeAndIcewmMapToTheirSessions() {
+        // Desktop variants published by build-desktop-variants.yml.
+        assertEquals("cinnamon-session-cinnamon", resolveStartCmd(false, "x11", "cinnamon", "none"))
+        assertEquals("startlxde", resolveStartCmd(false, "x11", "lxde", "none"))
+        assertEquals("icewm-session", resolveStartCmd(false, "x11", "icewm", "none"))
+        assertEquals("i3", resolveStartCmd(false, "x11", "i3", "none"))
+        assertEquals("openbox-session", resolveStartCmd(false, "x11", "openbox", "none"))
+        // Arch rootfs never gets the XFCE mini session for these.
+        assertEquals("cinnamon-session-cinnamon", resolveStartCmd(true, "x11", "cinnamon", "none"))
+        // Fallback resolver agrees.
+        assertEquals("cinnamon-session-cinnamon", resolveStartCmdFallback(false, "x11", "cinnamon", "none"))
+        assertEquals("startlxde", resolveStartCmdFallback(false, "x11", "lxde", "none"))
+        assertEquals("icewm-session", resolveStartCmdFallback(false, "x11", "icewm", "none"))
+    }
+
+    @Test
     fun ubuntuDesktopMapsToGnomeSession() {
         assertEquals(
             "gnome-session --disable-acceleration-check",

@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,7 +70,12 @@ fun HomeScreen(
     environmentCount: Int = -1,
     /** In-app theme state (openvm_theme pref) — NOT isSystemInDarkTheme(), which
      *  ignores the user's in-app override (wrong chrome when forcing dark/light). */
-    isDarkTheme: Boolean = isSystemInDarkTheme()
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    /** Export / import (.ovbk) progress — the actions live on this screen
+     *  (card ⋮ menu, Add environment → Import), so the progress does too. */
+    backupRestoreRunning: Boolean = false,
+    backupRestoreProgress: Float = 0f,
+    backupRestoreMessage: String = ""
 ) {
     val scrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxSize()) {
@@ -84,6 +90,14 @@ fun HomeScreen(
         ) {
             MissionControlHeader(environmentCount = environmentCount, isDarkTheme = isDarkTheme)
             Spacer(modifier = Modifier.height(12.dp))
+            if (backupRestoreRunning) {
+                BackupRestoreProgressCard(
+                    progress = backupRestoreProgress,
+                    message = backupRestoreMessage,
+                    isDarkTheme = isDarkTheme
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             if (!hasContainers) {
                 EmptyHomeState(onAddContainer = onAddContainer, isDarkTheme = isDarkTheme)
             } else {
@@ -192,6 +206,67 @@ private fun MissionControlHeader(environmentCount: Int, isDarkTheme: Boolean) {
                     .width(48.dp)
                     .height(2.dp)
                     .background(accent, RoundedCornerShape(1.5.dp))
+            )
+        }
+    }
+}
+
+/**
+ * Export / import progress strip under the mission-control header. Replaces the
+ * old Settings progress bar (the actions moved to the card ⋮ menu and the
+ * Add environment chooser).
+ */
+@Composable
+private fun BackupRestoreProgressCard(
+    progress: Float,
+    message: String,
+    isDarkTheme: Boolean
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (isDarkTheme) StrokeDark else DividerLight,
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = "Export / import in progress",
+            color = accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = MonoFamily,
+            letterSpacing = 0.3.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        val fraction = progress.coerceIn(0f, 1f)
+        if (fraction > 0f) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        }
+        if (message.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Default,
+                lineHeight = 15.sp
             )
         }
     }

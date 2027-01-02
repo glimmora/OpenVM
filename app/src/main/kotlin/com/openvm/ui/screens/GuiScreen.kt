@@ -70,6 +70,8 @@ import com.openvm.R
 import com.openvm.ui.components.GuiFirstRunCoachOverlay
 import com.openvm.ui.components.GuiFirstRunCoachPrefs
 import com.openvm.ui.components.SpecialKeysBar
+import com.openvm.ui.components.specialKeysBarHeightDp
+import com.openvm.ui.components.specialKeysBarRows
 import com.openvm.ui.theme.Amber
 import com.openvm.ui.theme.Black
 import com.openvm.ui.theme.Cyan
@@ -102,18 +104,23 @@ private fun loadButtonPosition(context: Context): Pair<Float, Float> {
     return prefs.getFloat("xr", -1f) to prefs.getFloat("yr", -1f)
 }
 
-/** Height of the SpecialKeysBar (dp); the display must clear this when the bar is shown. */
+/** Height of the single-row SpecialKeysBar (dp); two-row mode is [specialKeysBarHeightDp](2). */
 internal const val GUI_KEY_BAR_HEIGHT_DP = 48
 
 /**
  * Fixed extra bottom padding for the display view, on top of the navigation-bar
  * inset padding. The SpecialKeysBar itself is a navigationBarsPadding +
  * [GUI_KEY_BAR_HEIGHT_DP] stack anchored to the screen bottom, so in reseed
- * (resize) mode the display clears the same 48.dp. In pan mode (reseed off) the
- * display deliberately stays full-height and the key bar overlays it.
+ * (resize) mode the display clears the same height (48.dp for one row, 92.dp
+ * when Settings → Keyboard → Shortcut bar rows is "2 rows"). In pan mode
+ * (reseed off) the display deliberately stays full-height and the key bar
+ * overlays it.
  */
-internal fun guiDisplayExtraBottomPadding(showKeyBar: Boolean, reseed: Boolean): Dp =
-    if (showKeyBar && reseed) GUI_KEY_BAR_HEIGHT_DP.dp else 0.dp
+internal fun guiDisplayExtraBottomPadding(
+    showKeyBar: Boolean,
+    reseed: Boolean,
+    keyBarRows: Int = 1
+): Dp = if (showKeyBar && reseed) specialKeysBarHeightDp(keyBarRows) else 0.dp
 
 @Composable
 fun GuiScreen(
@@ -138,6 +145,13 @@ fun GuiScreen(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    // Shortcut bar layout (Settings → Keyboard): 1 scrollable row or 2 rows.
+    val keyBarRows = remember(context) {
+        specialKeysBarRows(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        )
+    }
+    val keyBarHeight = specialKeysBarHeightDp(keyBarRows)
 
     Box(
         modifier = modifier
@@ -166,7 +180,7 @@ fun GuiScreen(
                     // Plus the SpecialKeysBar when shown in reseed mode — exactly the
                     // key bar Box stack (navigationBarsPadding + 48.dp), no double
                     // padding: nav inset once + 48.dp once.
-                    .padding(bottom = guiDisplayExtraBottomPadding(showKeyBar, reseed))
+                    .padding(bottom = guiDisplayExtraBottomPadding(showKeyBar, reseed, keyBarRows))
             )
         }
 
@@ -204,12 +218,13 @@ fun GuiScreen(
                 SpecialKeysBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(GUI_KEY_BAR_HEIGHT_DP.dp)
+                        .height(keyBarHeight)
                         .background(GuiKeyBarBg),
                     onKeyPressed = onKeyPressed,
                     ctrlActive = ctrlActive,
                     altActive = altActive,
-                    shiftActive = shiftActive
+                    shiftActive = shiftActive,
+                    rows = keyBarRows
                 )
             }
         }

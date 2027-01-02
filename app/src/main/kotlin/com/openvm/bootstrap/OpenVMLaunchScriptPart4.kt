@@ -31,6 +31,11 @@ internal fun openVMLaunchScriptPart4(
                         || pgrep -x lxqt-panel >/dev/null 2>&1 \
                         || pgrep -x plasmashell >/dev/null 2>&1 \
                         || pgrep -x gnome-shell >/dev/null 2>&1 \
+                        || pgrep -x cinnamon >/dev/null 2>&1 \
+                        || pgrep -x lxpanel >/dev/null 2>&1 \
+                        || pgrep -x lxsession >/dev/null 2>&1 \
+                        || pgrep -x icewm >/dev/null 2>&1 \
+                        || pgrep -x i3 >/dev/null 2>&1 \
                         || pgrep -x Hyprland >/dev/null 2>&1 \
                         || pgrep -x hyprland >/dev/null 2>&1 \
                         || pgrep -x waybar >/dev/null 2>&1 \
@@ -63,7 +68,7 @@ internal fun openVMLaunchScriptPart4(
                         fi
                     fi
                 else
-                    if ps 2>/dev/null | grep -E "[x]fce4-panel|[m]ate-panel|[l]xqt-panel|[p]lasmashell|[m]ate-session|[H]yprland|[w]aybar|[q]uickshell" >/dev/null; then
+                    if ps 2>/dev/null | grep -E "[x]fce4-panel|[m]ate-panel|[l]xqt-panel|[p]lasmashell|[m]ate-session|[H]yprland|[w]aybar|[q]uickshell|[c]innamon|[l]xpanel|[l]xsession|[i]cewm" >/dev/null; then
                         sleep 0.5
                         echo panel > /tmp/openvm-desktop-ready
                         exit 0

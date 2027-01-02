@@ -37,6 +37,8 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.openvm.ui.components.SpecialKeysBar
+import com.openvm.ui.components.specialKeysBarHeightDp
+import com.openvm.ui.components.specialKeysBarRows
 import com.openvm.ui.theme.BackgroundCard
 import com.openvm.ui.theme.Cyan
 import com.openvm.ui.theme.GuiKeyBarBg
@@ -396,19 +398,23 @@ internal fun WaylandActivity.showKeyBarPopup() {
     if (keybarPopup?.isShowing == true) return
 
     val density = resources.displayMetrics.density
-    val heightPx = (48 * density).toInt()
+    // Settings → Keyboard → Shortcut bar rows (1 or 2) drives the popup height.
+    val keyBarRows = specialKeysBarRows(sharedPrefs)
+    val keyBarHeight = specialKeysBarHeightDp(keyBarRows)
+    val heightPx = (keyBarHeight.value * density).toInt()
 
     val keybarComposeView = ComposeView(this).apply {
         setContent {
             SpecialKeysBar(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(keyBarHeight)
                     .background(GuiKeyBarBg),
                 onKeyPressed = { onSpecialKeyPressed(it) },
                 ctrlActive = isCtrlActive,
                 altActive = isAltActive,
-                shiftActive = isShiftActive
+                shiftActive = isShiftActive,
+                rows = keyBarRows
             )
         }
     }

@@ -64,6 +64,11 @@ fun resolveStartCmd(
             "lxqt" -> "lxqt-session"
             "mate" -> "mate-session"
             "kde" -> if (selectedGuiMode == "wayland") "startplasma-wayland" else "startplasma-x11"
+            "cinnamon" -> "cinnamon-session-cinnamon"
+            "lxde" -> "startlxde"
+            "icewm" -> "icewm-session"
+            "i3" -> "i3"
+            "openbox" -> "openbox-session"
             "ubuntu-de" -> "gnome-session --disable-acceleration-check"
             else -> "startxfce4"
         }
@@ -105,6 +110,11 @@ fun resolveStartCmdFallback(
             "lxqt" -> "lxqt-session"
             "mate" -> "mate-session"
             "kde" -> "startplasma-x11"
+            "cinnamon" -> "cinnamon-session-cinnamon"
+            "lxde" -> "startlxde"
+            "icewm" -> "icewm-session"
+            "i3" -> "i3"
+            "openbox" -> "openbox-session"
             "ubuntu-de" -> "gnome-session --disable-acceleration-check"
             else -> "startxfce4"
         }

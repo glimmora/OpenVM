@@ -132,6 +132,11 @@ object ContainerImageCatalog {
             d == "lxqt" || d.contains("lxqt") -> "lxqt"
             d == "mate" || d.contains("mate") -> "mate"
             d == "kde" || d.contains("plasma") || d.contains("kde") -> "kde"
+            d == "cinnamon" || d.contains("cinnamon") -> "cinnamon"
+            d == "lxde" || d.contains("lxde") -> "lxde"
+            d == "icewm" || d.contains("icewm") -> "icewm"
+            d == "i3" || d == "i3wm" -> "i3"
+            d == "openbox" -> "openbox"
             d == "ubuntu-de" || d == "ubuntude" || d == "ubuntu de" -> "ubuntu-de"
             d == "hyprland" || d.contains("hypr") -> "hyprland"
             d == "minimal" || d == "none" || d == "cli" || d == "headless" -> "none"
@@ -399,8 +404,13 @@ object ContainerImageCatalog {
         "lxqt" -> 1
         "mate" -> 2
         "kde" -> 3
-        "ubuntu-de" -> 4
-        else -> 9
+        "cinnamon" -> 4
+        "lxde" -> 5
+        "icewm" -> 6
+        "i3" -> 7
+        "openbox" -> 8
+        "ubuntu-de" -> 9
+        else -> 10
     }
 
     /**

@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Features
+
+- **Settings grouped into category pages** — the Settings tab is now a menu of
+  six categories (Appearance · Display & desktop · Keyboard & input · Data &
+  permissions · Security · Help & about). Tapping a category opens its own
+  full-screen page with a back arrow and a slide transition (system back pops
+  one level); the deeper sections (Output, Keyboard, Pointer, Big Screen,
+  Experimental, Post-Quantum) keep their dedicated pages underneath. The old
+  single long scroll (`SettingsScrollContent`) is gone.
+- **Export in the card kebab, Import under Add environment** — the card ⋮ menu
+  gains **Export to file (.ovbk)** (the button leaves the container settings
+  sheet and global Settings). Tapping "Add environment" (tile, empty state,
+  onboarding CTA) opens a chooser: **Create new** (catalog wizard) or
+  **Import** (restore an `.ovbk` export through the Android file picker). The
+  export / import progress strip moved to the Home screen. The Diagnostics
+  overlay is now actually rendered from the card menu.
+- **Shortcut bar rows setting** — Settings → Keyboard & input → Keyboard →
+  *Shortcut bar rows* renders the virtual shortcut keys in **one scrollable
+  row** (default) or **two stacked rows** (Esc, Tab and the arrows stay visible
+  without scrolling) in the GUI key bar and the Wayland key popup; the display
+  clearance follows the chosen height.
+- **Minimal image size on the distro cards** — the New environment distro
+  cards show the real download size of the smallest terminal-only image per
+  distro ("Lightweight · Minimal 4 MB") from the catalog manifest.
+- **More desktop types on existing distros** — the app launches and labels
+  **Cinnamon, LXDE, IceWM, i3 and Openbox** images (session commands, readiness
+  detection, picker cards with brand icons, catalog normalisation). New
+  **"Build desktop variants"** workflow fans the image pipeline over several
+  desktops per dispatch; `build-images.yml` is now also a reusable workflow
+  (`workflow_call`).
+
+### CI/CD
+
+- `build-desktop-variants.yml`: one dispatch builds MATE / LXQt / KDE / Cinnamon /
+  LXDE / IceWM (or any subset) for desktop-capable distros by calling the
+  reusable `build-images.yml` once per desktop (max-parallel 2, manifest pushes
+  retry on races).
+
 ## [1.9.0] — 2027-01-02
 
 ### Features

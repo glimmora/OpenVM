@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openvm.R
+import com.openvm.ui.components.PREF_SPECIAL_KEYS_BAR_ROWS
 import com.openvm.ui.theme.*
 
 /**
@@ -74,6 +75,10 @@ fun GlobalSettingsSheet(
     var hideCutout by remember { mutableStateOf(sharedPrefs.getBoolean("hideCutout", false)) }
 
     var showAdditionalKbd by remember { mutableStateOf(sharedPrefs.getBoolean("showAdditionalKbd", true)) }
+    // Shortcut bar layout: "1" = one scrollable row, "2" = two stacked rows.
+    var shortcutBarRows by remember {
+        mutableStateOf(sharedPrefs.getString(PREF_SPECIAL_KEYS_BAR_ROWS, "1") ?: "1")
+    }
     var showIMEExternal by remember { mutableStateOf(sharedPrefs.getBoolean("showIMEWhileExternalConnected", true)) }
     var preferScancodes by remember { mutableStateOf(sharedPrefs.getBoolean("preferScancodes", false)) }
     var hwKbdWorkaround by remember { mutableStateOf(sharedPrefs.getBoolean("hardwareKbdScancodesWorkaround", true)) }
@@ -118,6 +123,7 @@ fun GlobalSettingsSheet(
         if (showAdditionalKbd) {
             editor.putBoolean("additionalKbdVisible", true)
         }
+        editor.putString(PREF_SPECIAL_KEYS_BAR_ROWS, if (shortcutBarRows == "2") "2" else "1")
         editor.putBoolean("showIMEWhileExternalConnected", showIMEExternal)
         editor.putBoolean("preferScancodes", preferScancodes)
         editor.putBoolean("hardwareKbdScancodesWorkaround", hwKbdWorkaround)
@@ -401,6 +407,23 @@ fun GlobalSettingsSheet(
                         },
                         onInfoClick = {
                             helpDialogInfo = "Show additional keyboard" to "Displays extra key shortcuts (Ctrl, Alt, Esc, etc.) in a bar above the virtual keyboard."
+                        },
+                        accentColor = accentColor,
+                        isDarkTheme = isDarkTheme
+                    )
+
+                    DropdownSetting(
+                        title = "SHORTCUT_BAR_ROWS",
+                        description = "Layout of the shortcut bar (arrows, Esc, Tab, Ctrl, Alt, Shift, …):\n\n• 1 row: every key in one horizontally scrolling row.\n• 2 rows: keys split into two stacked rows so Esc, Tab and the navigation keys stay visible without scrolling.",
+                        selectedValue = shortcutBarRows,
+                        entryLabels = listOf("1 row", "2 rows"),
+                        entryValues = listOf("1", "2"),
+                        onValueChange = {
+                            shortcutBarRows = it
+                            saveAndBroadcast()
+                        },
+                        onInfoClick = {
+                            helpDialogInfo = "Shortcut bar rows" to "Choose whether the virtual shortcut keys (navigation, Esc, Shift, Ctrl, …) are shown in one scrollable row or in two stacked rows."
                         },
                         accentColor = accentColor,
                         isDarkTheme = isDarkTheme

@@ -289,6 +289,17 @@ fun NewContainerSheet(
     }
     val downloadSizeLabel = downloadInfo?.second
 
+    // Distro cards show the smallest terminal-only image size ("Minimal 4 MB").
+    val minimalSizeByDistro = remember(catalogState, showAdvancedWizard) {
+        if (showAdvancedWizard) {
+            emptyMap()
+        } else {
+            (catalogState as? CatalogUiState.Ready)?.manifest?.let {
+                minimalSizeLabelsForCatalog(it)
+            } ?: emptyMap()
+        }
+    }
+
     // Variant chips for the variant step (prebuilt wizard): real sizes from
     // the catalog, unpublished desktops render disabled.
     val variantOptions = remember(catalogState, selectedDistro, showAdvancedWizard) {
@@ -527,7 +538,8 @@ fun NewContainerSheet(
                             },
                             // Prebuilt 4-step wizard: distro step only — variants
                             // get their own step, credentials the account step.
-                            showDesktopSection = showAdvancedWizard
+                            showDesktopSection = showAdvancedWizard,
+                            minimalSizeByDistro = minimalSizeByDistro
                         )
                         1 -> if (showAdvancedWizard) {
                             Step2Content(

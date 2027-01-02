@@ -92,6 +92,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var homeSection by mutableStateOf(HomeSection.OVERVIEW)
 
     var showNewContainerWizardState by mutableStateOf(false)
+    /** Add environment → Create new | Import (.ovbk) chooser dialog. */
+    var showAddEnvironmentChooser by mutableStateOf(false)
     var showGlobalSettingsState by mutableStateOf(false)
     var globalSettingsSectionState by mutableStateOf<String?>(null)
     var showContainerSettingsForId by mutableStateOf<String?>(null)
