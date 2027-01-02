@@ -232,7 +232,12 @@ class GuiSessionManager(
         selectedOrientation = prefs.getSafeString("orientation", "native") ?: "native"
         // Guest toolkit scale is always 1×. Viewer zoom is Lorie displayScale only
         // (Termux-style framebuffer scale) — never rewrite guest DPI/config.
-        selectedScalePct = 100
+        // The % comes from the Global/Container DISPLAY_SCALE slider (Lorie prefs)
+        // so OPENVM_SCALE extras match what the viewer actually renders; the
+        // hard 100 here used to pin Wayland sessions to 1× regardless of it.
+        selectedScalePct = com.openvm.gui.readDisplayScalePct(
+            PreferenceManager.getDefaultSharedPreferences(activity)
+        )
         bootstrap.overrideGuiMode(selectedGuiMode)
 
         // Container “Big screen ready”: landscape-friendly + keep awake for scrcpy / PC.
