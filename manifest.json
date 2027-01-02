@@ -7,6 +7,19 @@
   "hidden_combos": [],
   "images": [
     {
+      "id": "debian-kde",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-debian-kde-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-kde-aarch64-1.0.0.tar.gz",
+      "sha256": "860a3231454e04b51e0a76c6781d6f35d73e353680d99744905bda28fe42460a",
+      "size_bytes": 589606111,
+      "arch": "aarch64",
+      "distro": "debian",
+      "desktop": "kde",
+      "notes": "debian kde \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
+    },
+    {
       "id": "debian-lxqt",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -826,5 +839,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:15:04Z"
+  "updated_at": "2027-01-02T09:17:24Z"
 }
