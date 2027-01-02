@@ -124,6 +124,19 @@
       "notes": "ubuntu cinnamon \u2014 Ubuntu 26.04.1 LTS (automated public build)"
     },
     {
+      "id": "ubuntu-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-ubuntu-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-ubuntu-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "63601fdecc1c543daf59a774989fa1e80fa356a2566237f0ff271d5462750e54",
+      "size_bytes": 654006233,
+      "arch": "aarch64",
+      "distro": "ubuntu",
+      "desktop": "icewm",
+      "notes": "ubuntu icewm \u2014 Ubuntu 26.04.1 LTS (automated public build)"
+    },
+    {
       "id": "ubuntu-lxde",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -956,5 +969,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:32:08Z"
+  "updated_at": "2027-01-02T09:34:16Z"
 }
