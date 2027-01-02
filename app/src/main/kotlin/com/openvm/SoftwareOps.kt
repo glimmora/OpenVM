@@ -1,0 +1,272 @@
+package com.openvm
+
+import android.content.Context
+import android.util.Log
+import com.openvm.ui.components.SoftwareCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Collections
+
+/** Which mode the per-container software manager sheet opens in (card kebab). */
+enum class SoftwareManagerMode { INSTALL, REMOVE }
+
+/** Final outcome of one batch install / remove run. */
+data class SoftwareOperationResult(
+    val ok: Boolean,
+    val exitCode: Int,
+    val message: String
+)
+
+/**
+ * Best-effort translation of [SoftwareCatalog] ids onto real guest package
+ * names per package-manager family. A `null` result means "not offered on
+ * this distro" — the UI hides the tile, and wrong guesses must fail
+ * gracefully at install time (the pm prints an error and the run stops).
+ *
+ * Only binary package managers are mapped (apt / dnf / yum / pacman / apk /
+ * zypper / xbps). Source-based and minimal distros (gentoo, nix, guix,
+ * slackware, openwrt) have no safe one-shot batch mapping — their sheets
+ * fall back to the explanation card, mirroring [PackageManagerRegistry].
+ */
+object SoftwarePackageManager {
+
+    /** Name shared by every supported pm for this catalog app, or null. */
+    private fun common(name: String, pmId: String): String? =
+        if (pmId in BINARY_PMS) name else null
+
+    private val BINARY_PMS = setOf("apt", "dnf", "yum", "pacman", "apk", "zypper", "xbps")
+
+    /** Every catalog id — distinguishes "app not offered" from raw package names. */
+    private val CATALOG_IDS: Set<String> by lazy {
+        SoftwareCatalog.defaultCatalogue().map { it.id }.toSet()
+    }
+
+    /**
+     * Real guest package name for a [SoftwareCatalog] id on the given pm id,
+     * or null when the app is not offered on that distro.
+     * Follows [PackageManagerRegistry.firefoxPkg]'s per-pm pattern.
+     */
+    fun packageNameFor(catalogId: String, pmId: String): String? = when (catalogId) {
+        "chromium" -> common("chromium", pmId)
+        "firefox" -> when (pmId) {
+            "apt", "pacman", "dnf", "yum", "apk", "xbps" -> "firefox"
+            "zypper" -> "MozillaFirefox" // openSUSE
+            else -> null
+        }
+        "vlc" -> common("vlc", pmId) // dnf/yum need RPM Fusion — best effort, fails at install
+        "mpv" -> common("mpv", pmId)
+        "code-oss" -> when (pmId) {
+            "pacman" -> "code" // Arch [extra] ships the OSS build
+            "apk" -> "code-oss" // Alpine community
+            // apt ("code" lives only in Microsoft's third-party repo), dnf/yum (COPR),
+            // zypper (OBS) and xbps need extra repos — not offered by default.
+            else -> null
+        }
+        "geany" -> common("geany", pmId)
+        "thunar" -> common("thunar", pmId)
+        "pcmanfm" -> common("pcmanfm", pmId)
+        "dolphin" -> common("dolphin", pmId)
+        "ranger" -> common("ranger", pmId)
+        "nnn" -> common("nnn", pmId)
+        "neovim" -> common("neovim", pmId)
+        "gimp" -> common("gimp", pmId)
+        "inkscape" -> common("inkscape", pmId)
+        else -> null
+    }
+
+    /**
+     * Resolve a stored software id (catalog id OR a raw package name recorded
+     * from a earlier free-text install) to the guest package on [pmId].
+     * Catalog ids that are not offered return null; raw names pass through.
+     */
+    fun resolveSoftwareId(softwareId: String, pmId: String): String? {
+        val pkg = packageNameFor(softwareId, pmId)
+        if (pkg != null) return pkg
+        return if (softwareId in CATALOG_IDS) null else softwareId
+    }
+
+    /** True when [name] is a plausible single pm package name (no whitespace). */
+    fun isPlausiblePackageName(name: String): Boolean {
+        val n = name.trim()
+        return n.isNotEmpty() && n.none { it.isWhitespace() }
+    }
+
+    /**
+     * One-shot install command for the whole batch, or null when [pm] cannot
+     * install (installCmd null) or nothing plausible remains after filtering.
+     */
+    fun buildInstallCommand(pm: PmInfo, packages: List<String>): String? =
+        buildCommand(pm.installCmd, packages)
+
+    /** Remove-command counterpart of [buildInstallCommand]. */
+    fun buildRemoveCommand(pm: PmInfo, packages: List<String>): String? =
+        buildCommand(pm.removeCmd, packages)
+
+    private fun buildCommand(template: String?, packages: List<String>): String? {
+        if (template == null) return null
+        val names = packages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.any { c -> c.isWhitespace() } }
+        if (names.isEmpty()) return null
+        return buildString {
+            append(template)
+            names.forEach { append(' ').append(shellQuote(it)) }
+        }
+    }
+
+    /** Quote [s] for safe single-quoted interpolation into a POSIX shell string. */
+    fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    /** Guest env for pm commands — the apt family must never prompt. */
+    fun guestEnvFor(pmId: String): Map<String, String> =
+        if (pmId == "apt") mapOf("DEBIAN_FRONTEND" to "noninteractive") else emptyMap()
+}
+
+/**
+ * Guest package operations behind the card kebab ("Install software" /
+ * "Remove software"). One batch = ONE proot invocation for the whole
+ * selection (never per package); every output line streams to [onLogLine]
+ * and is surfaced in the software-manager sheet's log area.
+ *
+ * On a successful install the catalog ids (plus free-text package names)
+ * are appended to [ContainerConfig.software]; on a successful remove they
+ * are dropped. Failures leave the config untouched.
+ */
+class SoftwareOps(private val context: Context) {
+
+    companion object {
+        private const val TAG = "SoftwareOps"
+
+        /** Container ids with a batch in flight — one guest pm run at a time. */
+        private val inFlight = Collections.synchronizedSet(mutableSetOf<String>())
+    }
+
+    /** Install [catalogIds] (catalog apps) + [extraPackageNames] (raw names). */
+    suspend fun install(
+        containerId: String,
+        catalogIds: List<String>,
+        extraPackageNames: List<String> = emptyList(),
+        onLogLine: (String) -> Unit = {}
+    ): SoftwareOperationResult = runBatch(
+        SoftwareManagerMode.INSTALL, containerId, catalogIds, extraPackageNames, onLogLine
+    )
+
+    /** Remove [catalogIds] (recorded software ids) + [extraPackageNames]. */
+    suspend fun remove(
+        containerId: String,
+        catalogIds: List<String>,
+        extraPackageNames: List<String> = emptyList(),
+        onLogLine: (String) -> Unit = {}
+    ): SoftwareOperationResult = runBatch(
+        SoftwareManagerMode.REMOVE, containerId, catalogIds, extraPackageNames, onLogLine
+    )
+
+    private suspend fun runBatch(
+        mode: SoftwareManagerMode,
+        containerId: String,
+        catalogIds: List<String>,
+        extraPackageNames: List<String>,
+        onLogLine: (String) -> Unit
+    ): SoftwareOperationResult = withContext(Dispatchers.IO) {
+        val manager = ContainerManager(context)
+        val container = manager.getContainer(containerId)
+            ?: return@withContext SoftwareOperationResult(
+                false, -1, "Environment not found — it may have been deleted."
+            )
+        val rootfs = File(manager.getContainerRootfsPath(containerId))
+        if (!rootfs.isDirectory) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "The root filesystem for this environment is missing."
+            )
+        }
+        val pm = PackageManagerRegistry.forRootfsWithFallback(rootfs)
+            ?: return@withContext SoftwareOperationResult(
+                false, -1, "This distro has no supported package manager."
+            )
+        val verb = if (mode == SoftwareManagerMode.INSTALL) "install" else "remove"
+        if ((if (mode == SoftwareManagerMode.INSTALL) pm.installCmd else pm.removeCmd) == null) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "This distro's package manager cannot $verb packages automatically."
+            )
+        }
+        if (!inFlight.add(containerId)) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "Another package operation is still running for this environment."
+            )
+        }
+
+        try {
+            // Resolve ids → guest package names, skipping catalog apps that
+            // this distro does not package (free-text names pass through).
+            val catalogById = SoftwareCatalog.defaultCatalogue().associateBy { it.id }
+            val names = mutableListOf<String>()
+            val affectedIds = mutableListOf<String>()
+            for (id in (catalogIds + extraPackageNames).distinct()) {
+                val pkg = SoftwarePackageManager.resolveSoftwareId(id, pm.id)
+                if (pkg == null) {
+                    onLogLine("— ${catalogById[id]?.label ?: id} is not packaged for this distro — skipped")
+                } else if (pkg !in names) {
+                    names += pkg
+                    affectedIds += id
+                }
+            }
+            if (names.isEmpty()) {
+                return@withContext SoftwareOperationResult(
+                    false, -1, "Nothing to $verb — no installable packages selected."
+                )
+            }
+
+            val command = if (mode == SoftwareManagerMode.INSTALL) {
+                SoftwarePackageManager.buildInstallCommand(pm, names)
+            } else {
+                SoftwarePackageManager.buildRemoveCommand(pm, names)
+            } ?: return@withContext SoftwareOperationResult(
+                false, -1, "This distro's package manager cannot $verb packages automatically."
+            )
+
+            onLogLine("$ ${command.take(240)}")
+            val exitCode = try {
+                val runner = ProotRunner(context, onLogLine, ProotBinary.Purpose.SETUP)
+                runner.executeCommand(
+                    rootfs.absolutePath,
+                    command,
+                    extraEnv = SoftwarePackageManager.guestEnvFor(pm.id)
+                )
+            } catch (t: Throwable) {
+                onLogLine("! guest exec failed: ${t.message}")
+                Log.e(TAG, "runBatch($verb) failed", t)
+                -1
+            }
+
+            // Bookkeeping must complete even when the caller's scope is
+            // cancelled (sheet dismissed mid-run): NonCancellable guards the
+            // exit-code read and the config.software update.
+            withContext(NonCancellable) {
+                if (exitCode == 0) {
+                    // Record the ids on success only; failures never touch the config.
+                    val updatedSoftware = if (mode == SoftwareManagerMode.INSTALL) {
+                        (container.software + affectedIds).distinct()
+                    } else {
+                        container.software - affectedIds.toSet()
+                    }
+                    if (updatedSoftware != container.software) {
+                        manager.updateContainer(container.copy(software = updatedSoftware))
+                    }
+                    val doneVerb = if (mode == SoftwareManagerMode.INSTALL) "Installed" else "Removed"
+                    onLogLine("✓ $doneVerb ${names.size} package(s).")
+                    SoftwareOperationResult(true, 0, "$doneVerb ${names.size} package(s).")
+                } else {
+                    SoftwareOperationResult(
+                        false,
+                        exitCode,
+                        "Package manager exited with code $exitCode — check the log above."
+                    )
+                }
+            }
+        } finally {
+            inFlight.remove(containerId)
+        }
+    }
+}

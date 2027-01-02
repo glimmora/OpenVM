@@ -625,6 +625,14 @@ internal fun ContainerRestoreEngine.isOurSudoShim(file: File): Boolean =
  *    both util-linux and busybox su read /dev/tty, not stdin, whenever a tty
  *    exists — piping the password would double-prompt. Delegating the one
  *    prompt to su is the only non-double path.)
+ *    PAM: on PAM distros (Debian family) util-linux su authenticates through
+ *    /etc/pam.d/su; the stock pam_unix stack calls the setuid /sbin/unix_chkpwd
+ *    helper, which Android NO_NEW_PRIVS + PRoot can never run — historically
+ *    EVERY password then died with "su: System error". [ensurePermissiveSuPam]
+ *    therefore installs a permissive stack (pam_rootok + pam_permit): the
+ *    password prompt may be skipped entirely, because su no longer needs to
+ *    verify one. Elevation stays credential emulation, not security (see the
+ *    Accounts UI honesty note in GuestAccountManager).
  *  - restricted sessions: this shim is NOT installed (removeSudoShims).
  *
  * Flag contract (fixes the legacy shim bug that silently dropped -u):
@@ -640,6 +648,9 @@ internal fun buildSudoShimScript(): String = """
     # Root password empty   → single warning line, passwordless su elevates.
     # Root password set     → su validates it (one native Password: prompt).
     # Root password locked  → clear failure telling the user how to fix it.
+    # PAM distros (Debian)  → OpenVM's permissive /etc/pam.d/su may skip the
+    #                          prompt entirely; "su: System error" was the old
+    #                          stock-PAM failure (setuid helpers cannot run).
     target=root
     while [ ${'$'}# -gt 0 ]; do
       case "${'$'}1" in
@@ -716,12 +727,148 @@ internal fun buildSudoShimScript(): String = """
     exec su "${'$'}target" -c "SUDO_USER='${'$'}__caller'${'$'}CMD"
 """.trimIndent() + "\n"
 
+// ── Permissive su PAM policy (Debian family) ──────────────────────────────
+
+/** Marker line inside our generated /etc/pam.d/su (ownership + idempotence). */
+internal const val SU_PAM_MARKER = "OpenVM: permissive su policy"
+
+/** Backup name for the distro's original /etc/pam.d/su (kept exactly once). */
+internal const val SU_PAM_BACKUP = "su.openvm-orig"
+
+/**
+ * Content for /etc/pam.d/su in OpenVM-managed guests.
+ *
+ * util-linux su authenticates through PAM. The stock pam_unix stack cannot
+ * read /etc/shadow as emulated-uid-1000 and falls back to the setuid
+ * /sbin/unix_chkpwd helper, which Android NO_NEW_PRIVS (+PRoot) forbids —
+ * PAM then returns PAM_SYSTEM_ERR and su printed "System error" for EVERY
+ * password. pam_rootok keeps root→user su working; pam_permit covers the
+ * sudoer (non-root) path. Elevation here is credential emulation, not
+ * security (see the Accounts UI honesty note in GuestAccountManager).
+ */
+internal fun buildSuPamConf(): String = """
+    #%PAM-1.0
+    # OpenVM: permissive su policy — PRoot cannot run setuid PAM helpers
+    # (NO_NEW_PRIVS), so the stock password stack always fails with
+    # "su: System error" for every password. Elevation here is credential
+    # emulation, not security (see Accounts UI).
+    auth     sufficient pam_rootok.so
+    auth     sufficient pam_permit.so
+    account  sufficient pam_permit.so
+    session  optional  pam_permit.so
+    """.trimIndent() + "\n"
+
+/** True if [file] is our generated /etc/pam.d/su (see [SU_PAM_MARKER]). */
+internal fun isOurSuPam(file: File): Boolean = try {
+    file.readText().contains(SU_PAM_MARKER)
+} catch (_: Exception) {
+    false
+}
+
+/**
+ * True when the guest's su binary is util-linux (PAM-capable). Busybox su
+ * (Alpine) authenticates against /etc/shadow directly and ignores PAM, so a
+ * permissive /etc/pam.d/su would be useless — and creating /etc/pam.d there
+ * is wrong. Detection: util-linux su embeds its banner ("su from util-linux
+ * X.Y") in .rodata; busybox/toybox su never mention "util-linux".
+ */
+internal fun suBinaryIsUtilLinux(rootfs: File): Boolean {
+    for (rel in listOf("usr/bin/su", "bin/su")) {
+        val su = File(rootfs, rel)
+        if (!su.isFile) continue
+        try {
+            su.inputStream().use { input ->
+                // util-linux su is small (<256 KiB) — the banner always fits.
+                val buf = ByteArray(256 * 1024)
+                var off = 0
+                while (off < buf.size) {
+                    val n = input.read(buf, off, buf.size - off)
+                    if (n < 0) break
+                    off += n
+                }
+                return String(buf, 0, off, Charsets.ISO_8859_1).contains("util-linux")
+            }
+        } catch (_: Exception) {
+            // Unreadable binary — try the next candidate path (/bin/su).
+        }
+    }
+    return false
+}
+
+/**
+ * Install the permissive /etc/pam.d/su (idempotent, self-healing).
+ *
+ * Runs at every session start via installSudoShim, so existing installs are
+ * fixed without a reinstall. Rules:
+ *  - only on PAM guests: /etc/pam.d exists, or su is util-linux. Non-PAM
+ *    guests (Alpine busybox su, no /etc/pam.d) are skipped silently and
+ *    /etc/pam.d is never created there;
+ *  - the distro original is preserved ONCE as /etc/pam.d/[SU_PAM_BACKUP]
+ *    (never overwritten by later runs);
+ *  - an existing file carrying our marker is left untouched (no-op run).
+ */
+internal fun ensurePermissiveSuPam(rootfs: File, onLog: (String) -> Unit = {}) {
+    val pamDir = File(rootfs, "etc/pam.d")
+    if (!pamDir.isDirectory && !suBinaryIsUtilLinux(rootfs)) return
+    try {
+        pamDir.mkdirs()
+        val suPam = File(pamDir, "su")
+        if (suPam.isFile && isOurSuPam(suPam)) return // already ours — no-op
+        if (suPam.isFile && !File(pamDir, SU_PAM_BACKUP).exists()) {
+            // Preserve the distro original exactly once.
+            suPam.renameTo(File(pamDir, SU_PAM_BACKUP))
+        }
+        suPam.writeText(buildSuPamConf())
+        onLog("✓ Installed permissive su PAM policy (setuid unix_chkpwd cannot run under PRoot)")
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "ensurePermissiveSuPam: ${e.message}")
+        onLog("! ensurePermissiveSuPam: ${e.message}")
+    }
+}
+
+/**
+ * Restricted mode: undo [ensurePermissiveSuPam] so no permissive PAM remains.
+ *  - /etc/pam.d/su restored from the [SU_PAM_BACKUP] backup when present;
+ *  - our generated file deleted when no backup exists (guest had no su
+ *    service file before us);
+ *  - a distro file we never replaced is left untouched, and non-PAM guests
+ *    (no /etc/pam.d) are a silent no-op.
+ */
+internal fun restoreSuPam(rootfs: File, onLog: (String) -> Unit = {}) {
+    val pamDir = File(rootfs, "etc/pam.d")
+    if (!pamDir.isDirectory) return
+    try {
+        val suPam = File(pamDir, "su")
+        val backup = File(pamDir, SU_PAM_BACKUP)
+        when {
+            backup.isFile -> {
+                // Delete our file + put the distro original back.
+                if (suPam.exists()) suPam.delete()
+                backup.renameTo(suPam)
+                onLog("✓ Restored distro su PAM policy")
+            }
+            suPam.isFile && isOurSuPam(suPam) -> {
+                // We installed su without an original to preserve.
+                suPam.delete()
+                onLog("✓ Removed permissive su PAM policy")
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(ContainerRestoreEngine.TAG, "restoreSuPam: ${e.message}")
+        onLog("! restoreSuPam: ${e.message}")
+    }
+}
+
 /**
  * Install the sudo shim v2 for root/sudoer modes.
  *
  * Restricted mode: no sudo shim at all — apt/dpkg then refuse on their own
  * because the session is (emulated) uid 1000. Any leftovers from earlier modes
  * are removed (shim deleted, real sudo restored from sudo.real).
+ *
+ * Also (self-healing) installs the permissive /etc/pam.d/su stack — without
+ * it, util-linux su on PAM distros fails with "System error" under PRoot
+ * (see [ensurePermissiveSuPam]).
  */
 fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit = {}) {
     val config = try {
@@ -762,6 +909,10 @@ fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit
         Log.w(ContainerRestoreEngine.TAG, "Could not replace /usr/bin/sudo: ${e.message}")
         onLog("! Could not replace /usr/bin/sudo: ${e.message}")
     }
+
+    // Debian family: without this, `su` dies with "System error" for every
+    // password (setuid unix_chkpwd cannot run under PRoot). Idempotent.
+    ensurePermissiveSuPam(rootfs, onLog)
 }
 
 /**
@@ -769,7 +920,9 @@ fun ContainerRestoreEngine.installSudoShim(rootfs: File, onLog: (String) -> Unit
  *  - /usr/local/bin/sudo deleted outright;
  *  - /usr/bin/sudo restored from /usr/bin/sudo.real when that backup is our
  *    captured real sudo, otherwise deleted (a distro may later install the
- *    genuine setuid binary via its package manager).
+ *    genuine setuid binary via its package manager);
+ *  - /etc/pam.d/su restored from su.openvm-orig so restricted mode leaves no
+ *    permissive PAM behind (see [restoreSuPam]).
  */
 fun ContainerRestoreEngine.removeSudoShims(rootfs: File, onLog: (String) -> Unit = {}) {
     try {
@@ -796,6 +949,9 @@ fun ContainerRestoreEngine.removeSudoShims(rootfs: File, onLog: (String) -> Unit
         Log.w(ContainerRestoreEngine.TAG, "removeSudoShims: ${e.message}")
         onLog("! removeSudoShims: ${e.message}")
     }
+
+    // Restricted mode: also undo the permissive su PAM policy, if installed.
+    restoreSuPam(rootfs, onLog)
 }
 
 /**

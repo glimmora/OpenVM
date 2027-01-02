@@ -102,6 +102,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Diagnostics overlay (I-07 contract) for this container id. */
     var showDiagnosticsForId by mutableStateOf<String?>(null)
 
+    /** Software manager sheet (card kebab) for this container id; null = hidden. */
+    var showSoftwareManagerForId by mutableStateOf<String?>(null)
+
+    /** Mode the software manager sheet opens in (Install / Remove). */
+    var softwareManagerMode by mutableStateOf(SoftwareManagerMode.INSTALL)
+
     /** When set, leaving the logs screen re-opens this container's settings sheet. */
     var logsReturnToContainerId by mutableStateOf<String?>(null)
 

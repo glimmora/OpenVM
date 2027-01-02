@@ -2,6 +2,49 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.9.0] — 2027-01-02
+
+### Features
+
+- **Kebab menu on every environment card** — "Launch desktop" stays the single
+  full-width primary action; "Open terminal" moved into a three-dot overflow
+  menu in the card header (next to Stop). The kebab also exposes **Install
+  software**, **Remove software**, Accounts, Diagnostics, Clone, Settings and
+  Delete — no more hunting through different screens for per-container actions.
+- **Install / Remove software sheets** — a new per-container sheet (from the
+  kebab) with a curated app catalog (Chromium, Firefox, VLC, MPV, VS Code,
+  Geany, file managers, editors, GIMP, Inkscape) whose package names are
+  resolved per distro family (apt / dnf / pacman / apk / zypper / xbps) via
+  PackageManagerRegistry, plus a free-text field for arbitrary package names.
+  One batched guest invocation per operation with a live streaming log,
+  exit-code result row, and the container's installed-software list kept in
+  sync on success. Removal keeps personal files in /home. Unsupported distros
+  open the sheet with a clear explanation instead of a dead menu entry.
+
+### Bug fixes
+
+- **`sudo` broken with "su: System error"** (Debian family, sudoer mode) —
+  util-linux su authenticates via PAM; the stock password stack calls the
+  setuid unix_chkpwd helper, which cannot elevate under Android
+  NO_NEW_PRIVS/PRoot, so EVERY password failed with "System error". OpenVM now
+  installs a permissive /etc/pam.d/su (pam_rootok + pam_permit, distro
+  original preserved once as su.openvm-orig) at session start —
+  self-healing every existing container — and restores the original in
+  restricted mode. `sudo apt-get update` now works.
+- **Desktop taskbar cut off behind the Android status bar** — the X11 display
+  view (LorieView) rendered edge-to-edge with no inset handling, so with
+  system bars visible the XFCE top panel was clipped. The display now applies
+  status-bar and navigation-bar inset padding (zero while immersive, so the
+  default full-bleed look is unchanged) and the key-bar clearance was
+  consolidated behind one shared constant (no double padding).
+
+### Tests
+
+- Suite grew to 1514 unit tests (+39): sudo-shim PAM install/restore
+  lifecycle, per-PM software package-name mapping and command construction
+  (incl. shell-quoting injection cases), software-sheet state, and the GUI
+  display padding decision.
+
 ## [1.8.0] — 2027-01-01
 
 ### Features

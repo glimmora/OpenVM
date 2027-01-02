@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +61,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +102,19 @@ private fun loadButtonPosition(context: Context): Pair<Float, Float> {
     return prefs.getFloat("xr", -1f) to prefs.getFloat("yr", -1f)
 }
 
+/** Height of the SpecialKeysBar (dp); the display must clear this when the bar is shown. */
+internal const val GUI_KEY_BAR_HEIGHT_DP = 48
+
+/**
+ * Fixed extra bottom padding for the display view, on top of the navigation-bar
+ * inset padding. The SpecialKeysBar itself is a navigationBarsPadding +
+ * [GUI_KEY_BAR_HEIGHT_DP] stack anchored to the screen bottom, so in reseed
+ * (resize) mode the display clears the same 48.dp. In pan mode (reseed off) the
+ * display deliberately stays full-height and the key bar overlays it.
+ */
+internal fun guiDisplayExtraBottomPadding(showKeyBar: Boolean, reseed: Boolean): Dp =
+    if (showKeyBar && reseed) GUI_KEY_BAR_HEIGHT_DP.dp else 0.dp
+
 @Composable
 fun GuiScreen(
     modifier: Modifier = Modifier,
@@ -133,7 +151,22 @@ fun GuiScreen(
                 factory = lorieViewFactory,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (showKeyBar && reseed) Modifier.padding(bottom = 48.dp) else Modifier)
+                    // Never let the desktop render under the Android status bar —
+                    // otherwise the XFCE top panel is clipped behind it. Insets are
+                    // zero while the default immersive fullscreen hides the bars,
+                    // so the full-bleed look there is unchanged.
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    // Bottom: clear the navigation bar (gesture / 3-button bar) so
+                    // the desktop taskbar/dock is not covered while bars are visible.
+                    // This insets padding must stay OUTSIDE the fixed key-bar padding
+                    // below: window insets are resolved against the layout position,
+                    // so padding first would be credited against the nav-bar inset
+                    // (max instead of a sum) and the display would slide under the bar.
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    // Plus the SpecialKeysBar when shown in reseed mode — exactly the
+                    // key bar Box stack (navigationBarsPadding + 48.dp), no double
+                    // padding: nav inset once + 48.dp once.
+                    .padding(bottom = guiDisplayExtraBottomPadding(showKeyBar, reseed))
             )
         }
 
@@ -171,7 +204,7 @@ fun GuiScreen(
                 SpecialKeysBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(GUI_KEY_BAR_HEIGHT_DP.dp)
                         .background(GuiKeyBarBg),
                     onKeyPressed = onKeyPressed,
                     ctrlActive = ctrlActive,

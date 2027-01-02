@@ -10,6 +10,7 @@ import com.openvm.ContainerConfig
 import com.openvm.ContainerManager
 import com.openvm.MainActivity
 import com.openvm.MainViewModel
+import com.openvm.SoftwareManagerMode
 import com.openvm.handleOnInstall
 import com.openvm.ui.components.ContainerCardActionHandlers
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,9 @@ internal class CardActionHost(
  * - Retry install → re-applies the preset and restarts the setup service
  *   (SetupForegroundService.start) through the existing MainActivity flow.
  * - Delete → standard confirm dialog via [MainScreenActions.onDelete].
+ * - Install / Remove software → opens the SoftwareManagerSheet for this
+ *   container in the matching [com.openvm.SoftwareManagerMode] via
+ *   [MainViewModel.showSoftwareManagerForId].
  */
 @Composable
 internal fun rememberCardActionHost(
@@ -102,7 +106,15 @@ internal fun rememberCardActionHost(
                 viewModel.showDiagnosticsForId = container.id
             },
             onRetryInstall = retryInstall,
-            onDelete = deleteContainer
+            onDelete = deleteContainer,
+            onInstallSoftware = { container ->
+                viewModel.softwareManagerMode = SoftwareManagerMode.INSTALL
+                viewModel.showSoftwareManagerForId = container.id
+            },
+            onRemoveSoftware = { container ->
+                viewModel.softwareManagerMode = SoftwareManagerMode.REMOVE
+                viewModel.showSoftwareManagerForId = container.id
+            }
         )
     }
 

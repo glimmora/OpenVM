@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +43,7 @@ import com.openvm.MainViewModel
 import com.openvm.Screen
 import com.openvm.TerminalSession
 import com.openvm.ui.components.ContainerCardsGrid
+import com.openvm.ui.components.LocalContainerCardActions
 import com.openvm.ui.components.OpenVMBottomBar
 import com.openvm.ui.components.clampFontWidthScale
 import com.openvm.ui.onboarding.DistroPackageTips
@@ -218,6 +220,15 @@ fun MainScreen(
             com.openvm.ui.theme.Magenta
         }
     }
+
+    // Card overflow-menu (kebab) handlers: clone / account / diagnostics /
+    // retry / delete / install-software / remove-software. Provided to the
+    // container grid via LocalContainerCardActions (I-04).
+    val cardActionHost = rememberCardActionHost(
+        context = context,
+        viewModel = viewModel,
+        actions = actions
+    )
 
     // Force observation of ViewModel state for recomposition.
     val currentScreen = viewModel.currentScreen
@@ -417,30 +428,37 @@ fun MainScreen(
                                         // the user opens Tips.
                                         val blockCardSessionLaunch =
                                             viewModel.installCompleteContainerId != null
-                                        ContainerCardsGrid(
-                                            containers = containerConfigs,
-                                            installingId = installingId,
-                                            activeId = activeId,
-                                            isGuiSessionActive = isGuiSessionActive,
-                                            isShellSessionActive = isShellSessionActive,
-                                            installProgressMessage = progressMsg,
-                                            installProgressPercent = progressPct,
-                                            statsMap = statsMap,
-                                            accentColor = MaterialTheme.colorScheme.primary,
-                                            isDarkTheme = isDarkTheme,
-                                            onAddContainer = actions.onAddContainer,
-                                            onLaunchGui = {
-                                                if (!blockCardSessionLaunch) actions.onLaunchGui(it)
-                                            },
-                                            onLaunchShell = {
-                                                if (!blockCardSessionLaunch) actions.onLaunchShell(it)
-                                            },
-                                            onInstall = { actions.onInstall(it) },
-                                            onSettings = { actions.onSettings(it) },
-                                            onViewLogs = { actions.onViewLogs(null) },
-                                            onTerminate = { actions.onTerminate(it) },
-                                            onAbortInstall = { actions.onAbortInstall(it) }
-                                        )
+                                        // Kebab handlers (I-04): ContainerCardsGrid does not
+                                        // forward the newer per-card callbacks, so every card
+                                        // reads them from this CompositionLocal.
+                                        CompositionLocalProvider(
+                                            LocalContainerCardActions provides cardActionHost.handlers
+                                        ) {
+                                            ContainerCardsGrid(
+                                                containers = containerConfigs,
+                                                installingId = installingId,
+                                                activeId = activeId,
+                                                isGuiSessionActive = isGuiSessionActive,
+                                                isShellSessionActive = isShellSessionActive,
+                                                installProgressMessage = progressMsg,
+                                                installProgressPercent = progressPct,
+                                                statsMap = statsMap,
+                                                accentColor = MaterialTheme.colorScheme.primary,
+                                                isDarkTheme = isDarkTheme,
+                                                onAddContainer = actions.onAddContainer,
+                                                onLaunchGui = {
+                                                    if (!blockCardSessionLaunch) actions.onLaunchGui(it)
+                                                },
+                                                onLaunchShell = {
+                                                    if (!blockCardSessionLaunch) actions.onLaunchShell(it)
+                                                },
+                                                onInstall = { actions.onInstall(it) },
+                                                onSettings = { actions.onSettings(it) },
+                                                onViewLogs = { actions.onViewLogs(null) },
+                                                onTerminate = { actions.onTerminate(it) },
+                                                onAbortInstall = { actions.onAbortInstall(it) }
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -744,6 +762,12 @@ fun MainScreen(
                         onExport = { container -> actions.onExportClick(container) }
                     )
                 }
+
+                // Install / Remove software sheet (card kebab).
+                MainScreenSoftwareManagerSheet(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme
+                )
 
                 if (showLearnMoreState) {
                     LearnMoreScreen(

@@ -21,7 +21,11 @@ data class ContainerCardActionHandlers(
     /** Retry a failed install for this container. */
     val onRetryInstall: (ContainerConfig) -> Unit,
     /** Delete this container (goes through the standard confirm flow). */
-    val onDelete: (ContainerConfig) -> Unit
+    val onDelete: (ContainerConfig) -> Unit,
+    /** Open the Install-software sheet for this container. */
+    val onInstallSoftware: (ContainerConfig) -> Unit,
+    /** Open the Remove-software sheet for this container. */
+    val onRemoveSoftware: (ContainerConfig) -> Unit
 )
 
 val LocalContainerCardActions = staticCompositionLocalOf<ContainerCardActionHandlers?> {

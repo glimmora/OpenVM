@@ -1,0 +1,628 @@
+package com.openvm.ui.sheets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.openvm.Bootstrap
+import com.openvm.ContainerConfig
+import com.openvm.ContainerManager
+import com.openvm.MainActivity
+import com.openvm.PackageManagerRegistry
+import com.openvm.PmInfo
+import com.openvm.SoftwareManagerMode
+import com.openvm.SoftwareOperationResult
+import com.openvm.SoftwareOps
+import com.openvm.SoftwarePackageManager
+import com.openvm.ui.components.SoftwareCard
+import com.openvm.ui.components.SoftwareCatalog
+import com.openvm.ui.theme.DEFAULT_ACCENT_HEX
+import com.openvm.ui.theme.BackgroundDarker
+import com.openvm.ui.theme.BackgroundDark
+import com.openvm.ui.theme.BackgroundLight
+import com.openvm.ui.theme.DividerDark
+import com.openvm.ui.theme.DividerLight
+import com.openvm.ui.theme.ErrorRed
+import com.openvm.ui.theme.MonoFamily
+import com.openvm.ui.theme.StrokeDark
+import com.openvm.ui.theme.SurfaceLightElevated
+import com.openvm.ui.theme.SuccessGreen
+import com.openvm.ui.theme.TextLightPrimary
+import com.openvm.ui.theme.TextLightSecondary
+import com.openvm.ui.theme.TextPrimary
+import com.openvm.ui.theme.TextSecondary
+import com.openvm.ui.theme.TextOnAccent
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Keep only the tail of the guest log so multi-hundred-line installs stay cheap. */
+private const val MAX_LOG_LINES = 240
+
+/**
+ * Install / Remove software sheet opened from the environment-card kebab
+ * (I-04 overflow menu). One sheet, two modes:
+ *  - [SoftwareManagerMode.INSTALL]: catalog tiles (filtered to what the
+ *    distro's package manager actually packages) + a free-text package name
+ *    field; one batched guest install for the whole selection.
+ *  - [SoftwareManagerMode.REMOVE]: tiles for the apps recorded in
+ *    [ContainerConfig.software] + free-text for arbitrary installed
+ *    packages; removal keeps the user's personal files in /home.
+ *
+ * Distros without a usable package manager still open the sheet (never a
+ * dead kebab entry) — they get a friendly explanation and a terminal hint.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SoftwareManagerSheet(
+    containerId: String,
+    mode: SoftwareManagerMode,
+    onDismiss: () -> Unit,
+    isDarkTheme: Boolean
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val containerManager = remember { ContainerManager(context) }
+    val ops = remember { SoftwareOps(context) }
+
+    val textPrimaryColor = if (isDarkTheme) TextPrimary else TextLightPrimary
+    val textSecondaryColor = if (isDarkTheme) TextSecondary else TextLightSecondary
+    val dividerColor = if (isDarkTheme) DividerDark else DividerLight
+    val backgroundSheetColor = if (isDarkTheme) BackgroundDark else BackgroundLight
+    val strokeColor = if (isDarkTheme) StrokeDark else DividerLight
+    val logBgColor = if (isDarkTheme) BackgroundDarker else SurfaceLightElevated
+
+    val accentColor = remember {
+        val hex = try {
+            androidx.preference.PreferenceManager
+                .getDefaultSharedPreferences(context)
+                .getString("openvm_accent", DEFAULT_ACCENT_HEX) ?: DEFAULT_ACCENT_HEX
+        } catch (_: Exception) {
+            DEFAULT_ACCENT_HEX
+        }
+        try {
+            Color(android.graphics.Color.parseColor(hex))
+        } catch (_: Exception) {
+            Color(android.graphics.Color.parseColor(DEFAULT_ACCENT_HEX))
+        }
+    }
+
+    // ── Resolved container + package manager ──────────────────────────────
+    var config by remember { mutableStateOf<ContainerConfig?>(null) }
+    var pm by remember { mutableStateOf<PmInfo?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    fun reload() {
+        scope.launch {
+            loading = true
+            val data = withContext(Dispatchers.IO) {
+                try {
+                    val cfg = containerManager.getContainer(containerId)
+                    val rootfs = File(containerManager.getContainerRootfsPath(containerId))
+                    val pmInfo = if (rootfs.isDirectory) {
+                        PackageManagerRegistry.forRootfsWithFallback(rootfs)
+                    } else {
+                        null
+                    }
+                    Pair(cfg, pmInfo)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (data != null) {
+                config = data.first
+                pm = data.second
+            }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(containerId) { reload() }
+
+    // ── Selection / run state (reset per container+mode) ──────────────────
+    var selectedIds by remember(containerId, mode) { mutableStateOf(setOf<String>()) }
+    var extraNames by remember(containerId, mode) { mutableStateOf(listOf<String>()) }
+    var freeTextInput by remember(containerId, mode) { mutableStateOf("") }
+    var busy by remember(containerId, mode) { mutableStateOf(false) }
+    var logLines by remember(containerId, mode) { mutableStateOf(listOf<String>()) }
+    var result by remember(containerId, mode) { mutableStateOf<SoftwareOperationResult?>(null) }
+
+    // Snapshot-state writes from the IO log thread are safe (Compose
+    // snapshots are thread-safe); lines arrive sequentially from one runner.
+    fun appendLog(line: String) {
+        logLines = (logLines + line).takeLast(MAX_LOG_LINES)
+    }
+
+    fun addFreeTextPackage() {
+        val name = freeTextInput.trim()
+        if (name.isEmpty() || busy) return
+        if (!SoftwarePackageManager.isPlausiblePackageName(name)) {
+            appendLog("! '$name' is not a valid package name (spaces are not allowed)")
+            return
+        }
+        if (name !in extraNames && name !in selectedIds) {
+            extraNames = extraNames + name
+        }
+        freeTextInput = ""
+    }
+
+    val selectionCount = selectedIds.size + extraNames.size
+
+    fun runOperation() {
+        if (busy || selectionCount == 0) return
+        val ids = selectedIds.toList()
+        val extras = extraNames.toList()
+        busy = true
+        result = null
+        appendLog(
+            if (mode == SoftwareManagerMode.INSTALL) {
+                "Installing ${ids.size + extras.size} package(s)…"
+            } else {
+                "Removing ${ids.size + extras.size} package(s)…"
+            }
+        )
+        scope.launch {
+            val res = if (mode == SoftwareManagerMode.INSTALL) {
+                ops.install(containerId, ids, extras) { line -> appendLog(line) }
+            } else {
+                ops.remove(containerId, ids, extras) { line -> appendLog(line) }
+            }
+            busy = false
+            result = res
+            if (res.ok) {
+                reload()
+                // Registry-backed refresh so the environment cards pick up
+                // the new software list immediately.
+                (context as? MainActivity)?.refreshContainers()
+            }
+        }
+    }
+
+    val catalog = remember { SoftwareCatalog.defaultCatalogue() }
+    val catalogById = remember { catalog.associateBy { it.id } }
+    val pmId = pm?.id
+
+    // INSTALL: only apps the distro actually packages; already-installed ids
+    // drop out of the grid (free text still covers reinstalls).
+    val installChoices = remember(pmId, config) {
+        if (pmId == null) {
+            emptyList()
+        } else {
+            val installed = config?.software?.toSet() ?: emptySet()
+            catalog.filter {
+                SoftwarePackageManager.packageNameFor(it.id, pmId) != null && it.id !in installed
+            }
+        }
+    }
+
+    // REMOVE: recorded software ids resolved to friendly display names.
+    val removeChoices = remember(config) {
+        config?.software.orEmpty().map { id ->
+            Bootstrap.Choice(id = id, label = catalogById[id]?.label ?: id)
+        }
+    }
+
+    val title = if (mode == SoftwareManagerMode.INSTALL) "INSTALL SOFTWARE" else "REMOVE SOFTWARE"
+    val ctaLabel = if (mode == SoftwareManagerMode.INSTALL) {
+        "Install $selectionCount package" + (if (selectionCount == 1) "" else "s")
+    } else {
+        "Remove $selectionCount package" + (if (selectionCount == 1) "" else "s")
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = backgroundSheetColor,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        // Rounded shape ramp: sheets ride the large 24dp top step.
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .heightIn(min = 280.dp)
+                // Never overlap the IME (free-text field) or the system nav bar.
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            // Drag handle to match the other sheets
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(dividerColor, shape = RoundedCornerShape(2.dp))
+                    .align(Alignment.CenterHorizontally)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontFamily = FontFamily.Default,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textSecondaryColor,
+                        letterSpacing = 0.05.sp
+                    )
+                    config?.let {
+                        Text(
+                            text = it.name,
+                            fontFamily = FontFamily.Default,
+                            fontSize = 13.sp,
+                            color = textPrimaryColor,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.width(20.dp).height(20.dp),
+                        strokeWidth = 2.dp,
+                        color = accentColor
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (loading) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = accentColor
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            val cfg = config
+            when {
+                cfg == null && !loading -> {
+                    Text(
+                        text = "Environment not found — it may have been deleted.",
+                        fontFamily = FontFamily.Default,
+                        fontSize = 13.sp,
+                        color = textPrimaryColor,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Close", fontFamily = FontFamily.Default)
+                    }
+                }
+
+                // No pm / pm cannot batch-install-or-remove: friendly explanation.
+                // The sheet still opens from the kebab — never a dead entry.
+                !loading && (pm == null ||
+                    (if (mode == SoftwareManagerMode.INSTALL) pm?.installCmd else pm?.removeCmd) == null) -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(logBgColor)
+                            .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                pm == null ->
+                                    "This distro has no supported package manager."
+                                mode == SoftwareManagerMode.INSTALL ->
+                                    "This distro's package manager cannot install packages automatically."
+                                else ->
+                                    "This distro's package manager cannot remove packages automatically."
+                            },
+                            fontFamily = FontFamily.Default,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimaryColor
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "You can still manage packages by hand: open the Terminal " +
+                                "tab, launch a shell for this environment and run its native " +
+                                "package commands.",
+                            fontFamily = FontFamily.Default,
+                            fontSize = 12.sp,
+                            color = textSecondaryColor,
+                            lineHeight = 17.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Close", fontFamily = FontFamily.Default)
+                    }
+                }
+
+                cfg != null -> {
+                    // ── Tile grid ─────────────────────────────────────────
+                    val choices = if (mode == SoftwareManagerMode.INSTALL) {
+                        installChoices
+                    } else {
+                        removeChoices
+                    }
+                    Text(
+                        text = if (mode == SoftwareManagerMode.INSTALL) {
+                            "AVAILABLE APPS"
+                        } else {
+                            "INSTALLED APPS"
+                        },
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        letterSpacing = 0.1.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    if (choices.isEmpty()) {
+                        Text(
+                            text = if (mode == SoftwareManagerMode.INSTALL) {
+                                "None of the built-in apps are packaged for this distro — " +
+                                    "use the package-name field below."
+                            } else {
+                                "No apps recorded for this environment yet — you can still " +
+                                    "type an installed package name below."
+                            },
+                            fontFamily = FontFamily.Default,
+                            fontSize = 12.sp,
+                            color = textSecondaryColor,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                    } else {
+                        // Non-lazy tile grid (SoftwareCard per cell): the sheet
+                        // content scrolls as a whole, so no nested lazy grid.
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            choices.chunked(3).forEach { rowChoices ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    rowChoices.forEach { choice ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            SoftwareCard(
+                                                choice = choice,
+                                                isSelected = choice.id in selectedIds,
+                                                onClick = {
+                                                    if (!busy) {
+                                                        selectedIds =
+                                                            if (choice.id in selectedIds) {
+                                                                selectedIds - choice.id
+                                                            } else {
+                                                                selectedIds + choice.id
+                                                            }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                    // Pad the trailing row so tiles stay full-width.
+                                    repeat(3 - rowChoices.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = dividerColor,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+
+                    // ── Free-text package names ───────────────────────────
+                    Text(
+                        text = "PACKAGE NAME",
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        letterSpacing = 0.1.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = freeTextInput,
+                            onValueChange = { freeTextInput = it },
+                            placeholder = {
+                                Text(
+                                    if (mode == SoftwareManagerMode.INSTALL) {
+                                        "e.g. htop"
+                                    } else {
+                                        "installed package name"
+                                    },
+                                    fontFamily = MonoFamily,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            textStyle = TextStyle(
+                                fontFamily = MonoFamily,
+                                fontSize = 13.sp,
+                                color = textPrimaryColor
+                            ),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = accentColor,
+                                unfocusedBorderColor = strokeColor,
+                                focusedTextColor = textPrimaryColor,
+                                unfocusedTextColor = textPrimaryColor
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { addFreeTextPackage() },
+                            enabled = !busy && freeTextInput.isNotBlank()
+                        ) {
+                            Text("Add", fontFamily = FontFamily.Default)
+                        }
+                    }
+
+                    if (extraNames.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Extra packages: " + extraNames.joinToString(", "),
+                            fontFamily = MonoFamily,
+                            fontSize = 11.sp,
+                            color = textSecondaryColor,
+                            lineHeight = 15.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // ── Primary CTA ───────────────────────────────────────
+                    Button(
+                        onClick = { runOperation() },
+                        enabled = !busy && selectionCount > 0,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = TextOnAccent,
+                            disabledContainerColor = accentColor.copy(alpha = 0.4f),
+                            disabledContentColor = TextOnAccent
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Text(
+                            text = ctaLabel,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Default
+                        )
+                    }
+                    if (mode == SoftwareManagerMode.REMOVE) {
+                        Text(
+                            text = "Removal keeps your personal files in /home.",
+                            fontFamily = FontFamily.Default,
+                            fontSize = 11.sp,
+                            color = textSecondaryColor,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+
+                    // ── Guest log area (last ~5 lines visible) ────────────
+                    if (busy || logLines.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val logScroll = rememberScrollState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(logBgColor)
+                                .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                                .heightIn(min = 96.dp, max = 132.dp)
+                                .verticalScroll(logScroll)
+                                .padding(10.dp)
+                        ) {
+                            logLines.forEach { line ->
+                                Text(
+                                    text = line,
+                                    fontFamily = MonoFamily,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = when {
+                                        line.startsWith("!") -> ErrorRed
+                                        line.startsWith("✓") -> SuccessGreen
+                                        else -> textSecondaryColor
+                                    }
+                                )
+                            }
+                        }
+                        LaunchedEffect(logLines.size) {
+                            logScroll.animateScrollTo(logScroll.maxValue)
+                        }
+                    }
+
+                    // ── Result row ────────────────────────────────────────
+                    result?.let { res ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (res.ok) "✓ ${res.message}" else "! ${res.message}",
+                            fontFamily = FontFamily.Default,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (res.ok) SuccessGreen else ErrorRed
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}

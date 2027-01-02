@@ -22,11 +22,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,6 +188,8 @@ fun ContainerCard(
     val distroAccent = distroAccentFor(container.distro, mutedAccent)
 
     val logsFromCard = FeatureGates.installLogsVisible()
+    // Kebab overflow-menu state (header; shown once the environment is installed).
+    var cardMenuExpanded by remember { mutableStateOf(false) }
     Card(
         // During install (debug only): open live logs. Release: no-op while installing.
         // Otherwise open container settings.
@@ -222,7 +236,8 @@ fun ContainerCard(
                     .weight(1f)
                     .padding(16.dp)
             ) {
-                // Header: distro icon + name; stop at top-right when session is live.
+                // Header: distro icon + name; kebab at top-right, Stop beside it
+                // while a desktop/terminal session is live.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,6 +324,52 @@ fun ContainerCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    // Kebab overflow menu — top-right whenever the environment is
+                    // ready. Terminal, software, accounts, diagnostics, clone,
+                    // settings and delete live here; desktop launch stays the single
+                    // full-width primary below (one-tap main affordance).
+                    AnimatedVisibility(
+                        visible = container.isInstalled && !isInstalling,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f, animationSpec = tween(120))
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDarkTheme) IconBgDark else DividerLight)
+                                    .border(
+                                        1.dp,
+                                        secondaryTextColor.copy(alpha = 0.35f),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .semantics { contentDescription = "More actions for ${container.name}" }
+                                    .clickable {
+                                        view.performClickHaptic()
+                                        cardMenuExpanded = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = null,
+                                    tint = secondaryTextColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                ContainerCardOverflowMenu(
+                                    container = container,
+                                    expanded = cardMenuExpanded,
+                                    shellSessionLive = isActive && isShellActive,
+                                    onDismiss = { cardMenuExpanded = false },
+                                    onLaunchShell = onLaunchShell,
+                                    onSettings = onSettings
+                                )
+                            }
                         }
                     }
 
@@ -565,72 +626,36 @@ fun ContainerCard(
 
                 // Action Buttons or Install Button
                 if (container.isInstalled && !isInstalling) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Terminal moved into the header kebab — desktop launch is the
+                    // one-tap primary affordance, full width like "Start installation".
+                    val guiLabel = when {
+                        isActive && isGuiActive -> "Resume desktop"
+                        else -> "Launch desktop"
+                    }
+                    Button(
+                        onClick = {
+                            view.performClickHaptic()
+                            onLaunchGui()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = mutedAccent,
+                            contentColor = TextOnAccent
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .semantics { contentDescription = guiLabel },
+                        contentPadding = PaddingValues(0.dp)
                     ) {
-                        val guiLabel = when {
-                            isActive && isGuiActive -> "Resume desktop"
-                            else -> "Launch desktop"
-                        }
-                        val shellLabel = when {
-                            isActive && isShellActive -> "Resume terminal"
-                            else -> "Open terminal"
-                        }
-                        Button(
-                            onClick = {
-                                view.performClickHaptic()
-                                onLaunchGui()
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = mutedAccent,
-                                contentColor = TextOnAccent
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .padding(end = 6.dp)
-                                .semantics { contentDescription = guiLabel },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text(
-                                text = guiLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = DisplayFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                view.performClickHaptic()
-                                onLaunchShell()
-                            },
-                            border = BorderStroke(1.dp, mutedAccent.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = if (isDarkTheme) TextWhite else TextLightPrimary
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .padding(start = 6.dp)
-                                .semantics { contentDescription = shellLabel },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text(
-                                text = shellLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = DisplayFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = guiLabel,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = DisplayFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 } else if (!container.isInstalled && !isInstalling) {
                     Button(
@@ -658,6 +683,136 @@ fun ContainerCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Kebab overflow menu for an installed environment card. "Open terminal"
+ * and "Settings" ride the card's direct callbacks; the management entries
+ * (software, accounts, diagnostics, clone, delete) resolve from
+ * [LocalContainerCardActions] and hide entirely while it is null —
+ * no dead menu items.
+ */
+@Composable
+private fun ContainerCardOverflowMenu(
+    container: ContainerConfig,
+    expanded: Boolean,
+    shellSessionLive: Boolean,
+    onDismiss: () -> Unit,
+    onLaunchShell: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val view = LocalView.current
+    val cardActions = LocalContainerCardActions.current
+    val shellLabel = if (shellSessionLive) "Resume terminal" else "Open terminal"
+
+    // Haptic + close + run, matching the terminal-tab dropdown behaviour.
+    fun select(action: () -> Unit) {
+        view.performClickHaptic()
+        onDismiss()
+        action()
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        DropdownMenuItem(
+            text = { Text(shellLabel) },
+            onClick = { select(onLaunchShell) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Terminal,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        )
+        if (cardActions != null && container.isInstalled) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            DropdownMenuItem(
+                text = { Text("Install software") },
+                onClick = { select { cardActions.onInstallSoftware(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Remove software") },
+                onClick = { select { cardActions.onRemoveSoftware(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Accounts") },
+                onClick = { select { cardActions.onAccount(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.ManageAccounts,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Diagnostics") },
+                onClick = { select { cardActions.onDiagnostics(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Clone") },
+                onClick = { select { cardActions.onClone(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Settings") },
+            onClick = { select(onSettings) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        )
+        if (cardActions != null) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            DropdownMenuItem(
+                text = { Text("Delete", color = Red) },
+                onClick = { select { cardActions.onDelete(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = Red,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
         }
     }
 }
