@@ -306,6 +306,19 @@
       "notes": "kali icewm \u2014 Kali GNU/Linux Rolling (automated public build)"
     },
     {
+      "id": "kali-mate",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-kali-mate-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-kali-mate-aarch64-1.0.0.tar.gz",
+      "sha256": "dce767fc79f4556a327e5591139e03bc95b22a857cbfc901e0d800fe0c159aba",
+      "size_bytes": 565011690,
+      "arch": "aarch64",
+      "distro": "kali",
+      "desktop": "mate",
+      "notes": "kali mate \u2014 Kali GNU/Linux Rolling (automated public build)"
+    },
+    {
       "id": "kali-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -1034,5 +1047,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:42:22Z"
+  "updated_at": "2027-01-02T09:44:44Z"
 }
