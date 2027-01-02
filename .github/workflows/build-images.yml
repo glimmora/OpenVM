@@ -851,7 +851,7 @@ jobs:
                   echo "::warning::nixos-full: nix-store or nix-path-registration missing — skipping store DB registration"
                 fi
                 ;;
-              archlinux)
+              archlinux|omarchy)
                 sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
                 # chroot: the CheckSpace statvfs on the cachedir fails
                 # ("could not determine cachedir mount point") — ArchWiki
