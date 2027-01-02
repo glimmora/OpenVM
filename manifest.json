@@ -98,6 +98,19 @@
       "notes": "debian xfce (automated public build)"
     },
     {
+      "id": "ubuntu-cinnamon",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-ubuntu-cinnamon-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-ubuntu-cinnamon-aarch64-1.0.0.tar.gz",
+      "sha256": "2f2ba73f0bf7f78097c49fe9749e98bb9220110540e7f65266be1ffedde1d932",
+      "size_bytes": 927305801,
+      "arch": "aarch64",
+      "distro": "ubuntu",
+      "desktop": "cinnamon",
+      "notes": "ubuntu cinnamon \u2014 Ubuntu 26.04.1 LTS (automated public build)"
+    },
+    {
       "id": "ubuntu-lxqt",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -865,5 +878,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:21:19Z"
+  "updated_at": "2027-01-02T09:23:06Z"
 }
