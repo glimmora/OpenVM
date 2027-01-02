@@ -48,7 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.openvm.DiagnosticsCenter
+import com.openvm.ContainerManager
+import com.openvm.PackageManagerRegistry
+import com.openvm.ProotBinary
+import com.openvm.ProotRunner
 import com.openvm.SetupLogSupport
+import com.openvm.StorageHousekeeping
 import com.openvm.ui.theme.BackgroundDark
 import com.openvm.ui.theme.BackgroundLight
 import com.openvm.ui.theme.ErrorRed
@@ -62,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.io.File
 import java.util.Date
 import java.util.Locale
 
@@ -189,6 +195,77 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
         exportLauncher.launch("openvm-diagnostics-${bucket}-$stamp.txt")
     }
 
+    // ── Storage housekeeping (per-environment, v1.13.0) ────────────────
+    var rootfsBytes by remember(containerId) { mutableStateOf<Long?>(null) }
+    var cacheCleanRunning by remember(containerId) { mutableStateOf(false) }
+    var storageNote by remember(containerId) { mutableStateOf<String?>(null) }
+    var cacheCleanSupported by remember(containerId) { mutableStateOf(false) }
+
+    fun currentRootfs(): File? = containerId?.let { cid ->
+        try {
+            val f = File(ContainerManager(context).getContainerRootfsPath(cid))
+            if (f.isDirectory) f else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun refreshRootfsSize() {
+        val root = currentRootfs() ?: run { rootfsBytes = null; return }
+        scope.launch {
+            rootfsBytes = withContext(Dispatchers.IO) {
+                StorageHousekeeping.dirSizeBytes(root)
+            }
+        }
+    }
+
+    fun runCacheClean() {
+        if (cacheCleanRunning || containerId == null) return
+        val root = currentRootfs() ?: return
+        scope.launch {
+            cacheCleanRunning = true
+            storageNote = null
+            val before = withContext(Dispatchers.IO) { StorageHousekeeping.dirSizeBytes(root) }
+            val exit = withContext(Dispatchers.IO) {
+                val pm = PackageManagerRegistry.forRootfsWithFallback(root)
+                val cmd = pm?.let { StorageHousekeeping.cleanCacheCommandFor(it.id) }
+                if (cmd == null) {
+                    null
+                } else {
+                    try {
+                        ProotRunner(context, {}, ProotBinary.Purpose.SETUP)
+                            .executeCommand(root.absolutePath, cmd)
+                    } catch (_: Throwable) {
+                        -1
+                    }
+                }
+            }
+            val after = withContext(Dispatchers.IO) { StorageHousekeeping.dirSizeBytes(root) }
+            rootfsBytes = after
+            cacheCleanRunning = false
+            storageNote = when (exit) {
+                null -> "This distro has no known package cache to clean."
+                0 -> {
+                    val freed = (before - after).coerceAtLeast(0L)
+                    "Package caches cleaned — reclaimed ${StorageHousekeeping.formatBytes(freed)}."
+                }
+                else -> "Cache clean exited with code $exit — see the guest log in Repair."
+            }
+        }
+    }
+
+    // Initial size + pm probe for the container this screen was opened for.
+    LaunchedEffect(containerId) {
+        if (containerId != null) {
+            refreshRootfsSize()
+            val root = currentRootfs()
+            cacheCleanSupported = root != null && withContext(Dispatchers.IO) {
+                val pm = root?.let { PackageManagerRegistry.forRootfsWithFallback(it) }
+                pm != null && StorageHousekeeping.cleanCacheCommandFor(pm.id) != null
+            }
+        }
+    }
+
     BackHandler { onClose() }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -298,6 +375,95 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
                                     result = result,
                                     isDarkTheme = isDarkTheme,
                                     showDivider = index < checks.lastIndex
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsSectionLabel("Storage")
+                    SettingsGroupCard {
+                        if (containerId == null) {
+                            Text(
+                                text = "Open this screen from an environment's kebab menu to " +
+                                    "see its disk usage.",
+                                fontSize = 12.sp,
+                                color = textSecondary,
+                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 28.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Root filesystem",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textPrimary
+                                    )
+                                    Text(
+                                        text = rootfsBytes?.let { StorageHousekeeping.formatBytes(it) }
+                                            ?: "Measuring…",
+                                        fontSize = 11.sp,
+                                        color = textSecondary,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                if (cacheCleanRunning) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 28.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { refreshRootfsSize() },
+                                    enabled = !cacheCleanRunning,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        "Re-measure",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(start = 6.dp)
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { runCacheClean() },
+                                    enabled = !cacheCleanRunning && cacheCleanSupported,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Save,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        "Clean caches",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(start = 6.dp)
+                                    )
+                                }
+                            }
+                            if (storageNote != null) {
+                                Text(
+                                    text = storageNote.orEmpty(),
+                                    fontSize = 11.sp,
+                                    color = textSecondary,
+                                    modifier = Modifier.padding(start = 28.dp, end = 12.dp, bottom = 10.dp)
                                 )
                             }
                         }
