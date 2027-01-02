@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,12 @@ import com.openvm.SoftwareManagerMode
 import com.openvm.SoftwareOperationResult
 import com.openvm.SoftwareOps
 import com.openvm.SoftwarePackageManager
+import com.openvm.ops.OpPayloads
+import com.openvm.ops.OperationEngine
+import com.openvm.ops.OperationKind
+import com.openvm.ops.OperationPhase
+import com.openvm.ops.OperationRequest
+import com.openvm.ops.OperationServiceController
 import com.openvm.ui.components.SoftwareCard
 import com.openvm.ui.components.SoftwareCatalog
 import com.openvm.ui.theme.DEFAULT_ACCENT_HEX
@@ -119,6 +126,10 @@ private fun deviceLanIp(): String? = try {
  *
  * Distros without a usable package manager still open the sheet (never a
  * dead kebab entry) — they get a friendly explanation and a terminal hint.
+ *
+ * Batches run app-scoped in the operation engine
+ * ([com.openvm.ops.OperationEngine]) and survive sheet dismissal; this sheet
+ * observes their progress, log and verdict and offers cancel / retry.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -187,13 +198,67 @@ fun SoftwareManagerSheet(
 
     LaunchedEffect(containerId) { reload() }
 
-    // ── Selection / run state (reset per container+mode) ──────────────────
+    // ── Selection state (reset per container+mode) ───────────────────────
     var selectedIds by remember(containerId, mode) { mutableStateOf(setOf<String>()) }
     var extraNames by remember(containerId, mode) { mutableStateOf(listOf<String>()) }
     var freeTextInput by remember(containerId, mode) { mutableStateOf("") }
-    var busy by remember(containerId, mode) { mutableStateOf(false) }
     var logLines by remember(containerId, mode) { mutableStateOf(listOf<String>()) }
     var result by remember(containerId, mode) { mutableStateOf<SoftwareOperationResult?>(null) }
+
+    // ── Background batch engine state ────────────────────────────────────
+    // Batches no longer run inside this sheet's scope: the sheet enqueues
+    // them into [OperationEngine] (app-scoped worker + foreground-service
+    // notification, survives dismissal) and only observes. Collecting the
+    // StateFlow starts from its current value, so a freshly opened sheet
+    // immediately sees a batch already queued or running for this container.
+    val engineOps by OperationEngine.operations.collectAsState()
+    val activeOp = engineOps.firstOrNull { it.active && it.request.containerId == containerId }
+    val batchRunning = activeOp != null
+
+    // The batch this sheet follows: the one enqueued here, or the container's
+    // active batch picked up on reopen (mid-run). Following keeps the log
+    // tail and verdict visible once the batch reaches a terminal phase.
+    var followedOpId by remember(containerId) { mutableStateOf<String?>(null) }
+    val followedOp = followedOpId?.let { id -> engineOps.firstOrNull { it.id == id } } ?: activeOp
+
+    // Reopen mid-run: adopt the running batch so its progress, log and
+    // verdict are surfaced here.
+    LaunchedEffect(activeOp?.id) {
+        activeOp?.let { followedOpId = it.id }
+    }
+
+    // Terminal verdict of the followed batch while the sheet is open: same
+    // result banner the inline path used, plus the installed-set refresh
+    // (config re-read + card-registry refresh) the old success path ran.
+    LaunchedEffect(followedOp?.id, followedOp?.phase) {
+        val op = followedOp ?: return@LaunchedEffect
+        if (op.finished) {
+            result = SoftwareOperationResult(
+                ok = op.phase == OperationPhase.COMPLETED,
+                exitCode = op.exitCode ?: -1,
+                message = op.message.ifBlank {
+                    if (op.phase == OperationPhase.COMPLETED) "Completed." else "Batch stopped."
+                }
+            )
+            if (op.phase == OperationPhase.COMPLETED) {
+                reload()
+                (context as? MainActivity)?.refreshContainers()
+            }
+        }
+    }
+
+    // Most recent batch for this container stopped without succeeding and
+    // nothing is active: offer a one-tap retry of the same payload.
+    val retryableOp = if (activeOp == null) {
+        engineOps.firstOrNull { it.request.containerId == containerId }?.takeIf { it.resumable }
+    } else {
+        null
+    }
+
+    // Merged log-area input: sheet-local lines (sshd service actions, input
+    // validation notes) plus the engine's live tail of the followed batch.
+    val batchLog = followedOp?.let { OperationEngine.logLines(it.id) }.orEmpty()
+    val displayLog = logLines + batchLog
 
     // ── Services panel state (sshd) ───────────────────────────────────────
     // null = not installed / unknown; true/false = probed daemon state.
@@ -214,7 +279,7 @@ fun SoftwareManagerSheet(
     }
 
     fun runSshAction(start: Boolean) {
-        if (sshBusy || busy) return
+        if (sshBusy || batchRunning) return
         sshBusy = true
         appendLog(if (start) "Starting SSH service…" else "Stopping SSH service…")
         scope.launch {
@@ -241,7 +306,7 @@ fun SoftwareManagerSheet(
 
     fun addFreeTextPackage() {
         val name = freeTextInput.trim()
-        if (name.isEmpty() || busy) return
+        if (name.isEmpty() || batchRunning) return
         if (!SoftwarePackageManager.isPlausiblePackageName(name)) {
             appendLog("! '$name' is not a valid package name (spaces are not allowed)")
             return
@@ -255,33 +320,30 @@ fun SoftwareManagerSheet(
     val selectionCount = selectedIds.size + extraNames.size
 
     fun runOperation() {
-        if (busy || selectionCount == 0) return
+        if (batchRunning || selectionCount == 0) return
         val ids = selectedIds.toList()
         val extras = extraNames.toList()
-        busy = true
         result = null
-        appendLog(
-            if (mode == SoftwareManagerMode.INSTALL) {
-                "Installing ${ids.size + extras.size} package(s)…"
+        // Hand the whole batch to the app-scoped engine: it survives sheet
+        // dismissal (foreground service + notification) and this sheet
+        // observes progress, log and verdict from the engine state above.
+        val request = OperationRequest(
+            kind = if (mode == SoftwareManagerMode.INSTALL) {
+                OperationKind.SOFTWARE_INSTALL
             } else {
-                "Removing ${ids.size + extras.size} package(s)…"
-            }
+                OperationKind.SOFTWARE_REMOVE
+            },
+            containerId = containerId,
+            title = if (mode == SoftwareManagerMode.INSTALL) {
+                "Installing software"
+            } else {
+                "Removing software"
+            },
+            payloadJson = OpPayloads.software(ids, extras)
         )
-        scope.launch {
-            val res = if (mode == SoftwareManagerMode.INSTALL) {
-                ops.install(containerId, ids, extras) { line -> appendLog(line) }
-            } else {
-                ops.remove(containerId, ids, extras) { line -> appendLog(line) }
-            }
-            busy = false
-            result = res
-            if (res.ok) {
-                reload()
-                // Registry-backed refresh so the environment cards pick up
-                // the new software list immediately.
-                (context as? MainActivity)?.refreshContainers()
-            }
-        }
+        val opId = OperationEngine.enqueue(request)
+        followedOpId = opId
+        OperationServiceController.ensureStarted(context)
     }
 
     val catalog = remember { SoftwareCatalog.defaultCatalogue() }
@@ -369,7 +431,7 @@ fun SoftwareManagerSheet(
                         )
                     }
                 }
-                if (busy) {
+                if (batchRunning) {
                     CircularProgressIndicator(
                         modifier = Modifier.width(20.dp).height(20.dp),
                         strokeWidth = 2.dp,
@@ -379,6 +441,44 @@ fun SoftwareManagerSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            // Last batch for this environment failed or was cancelled and
+            // nothing is active: compact retry row (re-runs the same payload).
+            retryableOp?.let { op ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(logBgColor)
+                        .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = op.message.ifBlank { "Last batch did not finish." },
+                        fontFamily = FontFamily.Default,
+                        fontSize = 12.sp,
+                        color = ErrorRed,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            OperationEngine.retry(op.id)
+                            OperationServiceController.ensureStarted(context)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 14.dp, vertical = 4.dp
+                        ),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("Retry", fontSize = 12.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             if (loading) {
                 LinearProgressIndicator(
@@ -508,7 +608,7 @@ fun SoftwareManagerSheet(
                                                 choice = choice,
                                                 isSelected = choice.id in selectedIds,
                                                 onClick = {
-                                                    if (!busy) {
+                                                    if (!batchRunning) {
                                                         selectedIds =
                                                             if (choice.id in selectedIds) {
                                                                 selectedIds - choice.id
@@ -688,7 +788,7 @@ fun SoftwareManagerSheet(
                                 if (sshdState == true) {
                                     OutlinedButton(
                                         onClick = { runSshAction(start = false) },
-                                        enabled = !sshBusy && !busy,
+                                        enabled = !sshBusy && !batchRunning,
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                             horizontal = 14.dp, vertical = 4.dp
@@ -702,7 +802,7 @@ fun SoftwareManagerSheet(
                                 } else {
                                     Button(
                                         onClick = { runSshAction(start = true) },
-                                        enabled = !sshBusy && !busy,
+                                        enabled = !sshBusy && !batchRunning,
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = accentColor,
@@ -781,7 +881,7 @@ fun SoftwareManagerSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
                             onClick = { addFreeTextPackage() },
-                            enabled = !busy && freeTextInput.isNotBlank()
+                            enabled = !batchRunning && freeTextInput.isNotBlank()
                         ) {
                             Text("Add", fontFamily = FontFamily.Default)
                         }
@@ -803,7 +903,7 @@ fun SoftwareManagerSheet(
                     // ── Primary CTA ───────────────────────────────────────
                     Button(
                         onClick = { runOperation() },
-                        enabled = !busy && selectionCount > 0,
+                        enabled = !batchRunning && selectionCount > 0,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
@@ -832,8 +932,54 @@ fun SoftwareManagerSheet(
                         )
                     }
 
+                    // ── Batch progress (engine-driven) ───────────────────
+                    if (activeOp != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        if (activeOp.progress in 0f..1f) {
+                            LinearProgressIndicator(
+                                progress = { activeOp.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp),
+                                color = accentColor
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp),
+                                color = accentColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (activeOp.phase == OperationPhase.QUEUED) {
+                                    "Queued — waiting to start…"
+                                } else {
+                                    activeOp.detail.ifBlank { "Running…" }
+                                },
+                                fontFamily = FontFamily.Default,
+                                fontSize = 12.sp,
+                                color = textSecondaryColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { OperationEngine.cancel(activeOp.id) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 14.dp, vertical = 4.dp
+                                ),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("Cancel", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
                     // ── Guest log area (last ~5 lines visible) ────────────
-                    if (busy || logLines.isNotEmpty()) {
+                    if (batchRunning || displayLog.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         val logScroll = rememberScrollState()
                         Column(
@@ -846,7 +992,7 @@ fun SoftwareManagerSheet(
                                 .verticalScroll(logScroll)
                                 .padding(10.dp)
                         ) {
-                            logLines.forEach { line ->
+                            displayLog.forEach { line ->
                                 Text(
                                     text = line,
                                     fontFamily = MonoFamily,
@@ -860,7 +1006,7 @@ fun SoftwareManagerSheet(
                                 )
                             }
                         }
-                        LaunchedEffect(logLines.size) {
+                        LaunchedEffect(displayLog.size) {
                             logScroll.animateScrollTo(logScroll.maxValue)
                         }
                     }

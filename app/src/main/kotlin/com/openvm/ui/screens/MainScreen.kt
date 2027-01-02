@@ -389,6 +389,8 @@ fun MainScreen(
                                     backupRestoreRunning = backupRestoreRunningState,
                                     backupRestoreProgress = backupRestoreProgressState,
                                     backupRestoreMessage = backupRestoreMessageState,
+                                    // Background operations card "View all" → full ops sheet.
+                                    onOpenBackgroundOps = { viewModel.showBackgroundOps = true },
                                     // Sticky bar above bottom nav; tips first, then feedback strip.
                                     onShowTips = if (!packageTipsHintsDismissed) {
                                         {
@@ -807,6 +809,15 @@ fun MainScreen(
                     com.openvm.ui.sheets.DesktopManagerSheet(
                         containerId = desktopSheetForId,
                         onDismiss = { viewModel.showDesktopManagerForId = null },
+                        isDarkTheme = isDarkTheme
+                    )
+                }
+
+                // Home background-operations card → full operations sheet
+                // (live progress, history, retry / dismiss, per-op log).
+                if (viewModel.showBackgroundOps) {
+                    com.openvm.ui.sheets.BackgroundOpsSheet(
+                        onDismiss = { viewModel.showBackgroundOps = false },
                         isDarkTheme = isDarkTheme
                     )
                 }

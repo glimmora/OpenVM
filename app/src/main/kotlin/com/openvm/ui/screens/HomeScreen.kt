@@ -75,7 +75,9 @@ fun HomeScreen(
      *  (card ⋮ menu, Add environment → Import), so the progress does too. */
     backupRestoreRunning: Boolean = false,
     backupRestoreProgress: Float = 0f,
-    backupRestoreMessage: String = ""
+    backupRestoreMessage: String = "",
+    /** Opens the full background-operations sheet ("View all" on the ops card). */
+    onOpenBackgroundOps: (() -> Unit)? = null
 ) {
     val scrollState = rememberScrollState()
     Column(modifier = modifier.fillMaxSize()) {
@@ -98,6 +100,15 @@ fun HomeScreen(
                 BackupRestoreProgressCard(
                     progress = backupRestoreProgress,
                     message = backupRestoreMessage,
+                    isDarkTheme = isDarkTheme
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            // Live background operations (batches that outlive their sheets);
+            // renders nothing when nothing is active or resumable.
+            if (onOpenBackgroundOps != null) {
+                com.openvm.ui.components.BackgroundOpsCard(
+                    onOpenSheet = onOpenBackgroundOps,
                     isDarkTheme = isDarkTheme
                 )
                 Spacer(modifier = Modifier.height(12.dp))

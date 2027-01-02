@@ -71,6 +71,15 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Foreground service: tracked background package/desktop operations with
+             live progress + completion notifications (keeps batches running when the
+             app is backgrounded; sticky restart resumes interrupted operations). -->
+        <service
+            android:name="com.openvm.ops.OperationForegroundService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Keeps GUI/terminal sessions alive while the app is backgrounded -->
         <service
             android:name=".SessionKeepAliveService"

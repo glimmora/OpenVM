@@ -26,6 +26,29 @@ class ProotRunner(
          */
         private const val INSTALL_COMPLETE_EXIT_GRACE_MS = 8_000L
 
+        /** Guest processes currently executing, keyed by canonical rootfs path. */
+        private val activeByRootfs =
+            java.util.Collections.synchronizedMap(HashMap<String, Process>())
+
+        /**
+         * Kill the guest process tree currently running inside [rootFsPath]
+         * (no-op when none). Proot ptraces its guest children, so the tree
+         * dies with it. Used by the operation engine to cancel running
+         * batches — see [com.openvm.ops.OperationEngine.cancel].
+         */
+        fun destroyActiveProcessForRootfs(rootFsPath: String) {
+            val key = File(rootFsPath).absolutePath
+            val process = activeByRootfs.remove(key) ?: return
+            try {
+                process.destroyForcibly()
+            } catch (_: Exception) {
+                try {
+                    process.destroy()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         /**
          * Alpine bin/sh is a guest-absolute symlink to /bin/busybox; host File.exists()
          * returns false for those. Detect the symlink entry itself (NOFOLLOW).
@@ -1065,6 +1088,7 @@ class ProotRunner(
             prepareProcessBuilder(processBuilder, rootFsPath = rootFsPath)
             val process = processBuilder.start()
             activeProcess = process
+            activeByRootfs[File(rootFsPath).absolutePath] = process
 
             process.inputStream.bufferedReader().use { reader ->
                 var line: String?
@@ -1085,6 +1109,7 @@ class ProotRunner(
             -1
         } finally {
             activeProcess = null
+            activeByRootfs.remove(File(rootFsPath).absolutePath)
         }
     }
 
@@ -1105,6 +1130,7 @@ class ProotRunner(
             prepareProcessBuilder(processBuilder, rootFsPath = rootFsPath)
             val process = processBuilder.start()
             activeProcess = process
+            activeByRootfs[File(rootFsPath).absolutePath] = process
             val output = process.inputStream.bufferedReader().readText()
             process.waitFor()
             output
@@ -1113,6 +1139,7 @@ class ProotRunner(
             ""
         } finally {
             activeProcess = null
+            activeByRootfs.remove(File(rootFsPath).absolutePath)
         }
     }
 }

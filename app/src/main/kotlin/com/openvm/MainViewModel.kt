@@ -114,6 +114,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Desktop manager sheet (card kebab > Desktop) for this container id; null = hidden. */
     var showDesktopManagerForId by mutableStateOf<String?>(null)
 
+    /** Background operations sheet (home ops card "View all"); full history + live log. */
+    var showBackgroundOps by mutableStateOf(false)
+
     /** When set, leaving the logs screen re-opens this container's settings sheet. */
     var logsReturnToContainerId by mutableStateOf<String?>(null)
 

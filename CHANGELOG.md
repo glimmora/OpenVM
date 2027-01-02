@@ -2,6 +2,56 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.14.0] — 2027-01-03
+
+### Features
+
+- **Background operations engine** — large guest batches (Install / Remove
+  software, Desktop Install / Remove) no longer run inside the sheet's
+  coroutine scope. They are enqueued into a persistent operation engine
+  (`com.openvm.ops`) that executes them app-scoped with one worker per
+  environment (dpkg-safe serialization) and at most two concurrent guest runs
+  app-wide, so dismissing the sheet, switching apps or turning the screen off
+  never kills a batch halfway anymore.
+- **Realtime progress everywhere** — every running operation streams its
+  package-manager output through the engine: the Software and Desktop sheets
+  show a live progress bar (determinate when the pm prints n/m counters —
+  pacman / apk / dnf / zypper; indeterminate otherwise), the latest pm line
+  as status, and the full log tail; re-opening a sheet mid-run reattaches to
+  the live stream instantly.
+- **Foreground-service notifications** — while operations run, a silent
+  ongoing notification shows the current batch, its progress and a **Cancel**
+  action; each batch posts a completion ("✓") or failure ("!") notification
+  on a separate alert channel when it ends, even with the app in the
+  background. A partial wake lock + Wi-Fi lock keep downloads alive with the
+  screen off.
+- **Resume after interruption** — operations persist to disk (atomic per-op
+  JSON with a 5-second heartbeat). If the process dies mid-batch, the next
+  app start re-queues everything found queued/running (guest package
+  managers are idempotent — finished packages resolve to quick no-ops), the
+  sticky service restarts, and a Home card offers **Resume all** for
+  anything that stopped without a verdict.
+- **Home → BACKGROUND OPS card + operations sheet** — a new Home surface
+  lists active operations (icon, title, environment, phase, progress, cancel)
+  and interrupted ones (Resume all / Dismiss all); "View all" opens a full
+  sheet with per-operation log, attempt counts, retry, dismiss and
+  clear-finished. Failed batches can also be retried straight from the
+  Software / Desktop sheets.
+- **Cancel that actually kills** — cancelling a running batch now destroys
+  the guest proot process tree (proot ptraces its children, so the tree dies
+  with it) and lands the operation on CANCELLED instead of a phantom failure.
+
+### Engineering
+
+- `OperationEngine` core is pure JVM (temp-dir store, injected clock, fake
+  executors) with 26 new unit tests covering queue serialization, dedupe,
+  cancel-queued/cancel-running, retry, resume-after-restart, log streaming,
+  progress parsing for every supported pm output format, and atomic store
+  round-trips.
+- `ProotRunner` gains a companion-level rootfs→process registry with
+  `destroyActiveProcessForRootfs` for engine-driven cancellation; the
+  instance-level `activeProcess` field is untouched.
+
 ## [1.13.0] — 2027-01-02
 
 ### Features

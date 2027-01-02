@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,12 @@ import com.openvm.DesktopOps
 import com.openvm.DesktopPackageManager
 import com.openvm.MainActivity
 import com.openvm.SoftwareOperationResult
+import com.openvm.ops.OperationEngine
+import com.openvm.ops.OperationKind
+import com.openvm.ops.OperationPhase
+import com.openvm.ops.OperationRequest
+import com.openvm.ops.OperationServiceController
+import com.openvm.ops.OpPayloads
 import com.openvm.ui.theme.BackgroundDarker
 import com.openvm.ui.theme.BackgroundDark
 import com.openvm.ui.theme.BackgroundLight
@@ -90,11 +97,13 @@ private const val MAX_LOG_LINES = 240
 /**
  * Kebab "Desktop" sheet — Change / Install / Remove desktop environments on
  * an installed environment:
- *  - [DesktopOps.use] switches the session desktop (takes effect on the next
- *    desktop start — GuiRootfsPrep regenerates openvm-launch for the new DE);
- *  - [DesktopOps.install] installs the DE packages through the distro's
- *    package manager and makes it active;
- *  - [DesktopOps.remove] uninstalls a non-active desktop's packages.
+ *  - [DesktopOps.use] switches the session desktop inline (takes effect on
+ *    the next desktop start — GuiRootfsPrep regenerates openvm-launch for
+ *    the new DE);
+ *  - Install / Remove are queued on [OperationEngine] and run in the
+ *    background (foreground-service notification, resumable after process
+ *    death) — this sheet only observes the live batch, so dismissing it
+ *    never kills the guest package manager mid-run.
  *
  * Distros whose package manager cannot batch (or desktops not packaged for
  * the family) simply hide their row — no dead buttons.
@@ -194,25 +203,84 @@ fun DesktopManagerSheet(
         }
     }
 
+    // ── Background operation engine (Install / Remove batches) ───────────
+    // Batches no longer run in this sheet's scope: they are queued on the
+    // engine (app-scoped worker + notification + resume store) and the sheet
+    // observes the live state — dismissing it never kills proot mid-install.
+    val engineOps by OperationEngine.operations.collectAsState()
+    val activeOp = remember(engineOps, containerId) {
+        OperationEngine.activeOperationFor(containerId)
+    }
+    val resumableOp = remember(engineOps, containerId) {
+        OperationEngine.operationsFor(containerId).firstOrNull()?.takeIf { it.resumable }
+    }
+
+    // Verdicts already shown by this sheet instance ("id#attempt"): a
+    // terminal op is announced exactly once, and ops that finished before
+    // the sheet opened stay quiet (their retry surface is rendered below).
+    var reportedTerminalKey by remember(containerId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(containerId) {
+        val latest = OperationEngine.operationsFor(containerId).firstOrNull()
+        if (latest != null && latest.finished) {
+            reportedTerminalKey = "${latest.id}#${latest.attempt}"
+        }
+    }
+
+    // While the sheet is open: announce the container op's verdict, keep the
+    // final log tail visible and refresh the recorded-desktops / current-
+    // desktop state exactly like the old in-sheet success path did.
+    LaunchedEffect(engineOps, containerId) {
+        val op = engineOps.firstOrNull { it.request.containerId == containerId }
+            ?: return@LaunchedEffect
+        if (!op.finished) return@LaunchedEffect
+        val key = "${op.id}#${op.attempt}"
+        if (reportedTerminalKey == key) return@LaunchedEffect
+        reportedTerminalKey = key
+        logLines = (logLines + OperationEngine.logLines(op.id)).takeLast(MAX_LOG_LINES)
+        result = SoftwareOperationResult(
+            op.phase == OperationPhase.COMPLETED,
+            op.exitCode ?: -1,
+            op.message
+        )
+        if (op.phase == OperationPhase.COMPLETED) {
+            reload()
+            (context as? MainActivity)?.refreshContainers()
+        }
+    }
+
+    /**
+     * Queue a confirmed Install / Remove batch on the operation engine. The
+     * engine runs it in an application-scoped worker (notification, resumable
+     * after process death); this sheet observes progress through
+     * [OperationEngine.operations] instead of running the batch itself.
+     */
+    fun enqueueDesktopBatch(option: DEOption, verb: String) {
+        val isInstall = verb == "install"
+        val label = ContainerConfig.deLabel(option.id)
+        val request = OperationRequest(
+            kind = if (isInstall) OperationKind.DESKTOP_INSTALL else OperationKind.DESKTOP_REMOVE,
+            containerId = containerId,
+            title = if (isInstall) "Installing $label desktop" else "Removing $label desktop",
+            payloadJson = OpPayloads.desktop(option.id)
+        )
+        result = null
+        OperationEngine.enqueue(request)
+        OperationServiceController.ensureStarted(context)
+    }
+
     /**
      * Confirmed Install/Remove: optionally snapshot the container first, then
-     * run the guest operation. The snapshot reuses the standard export
-     * pipeline into app-private storage; the guest op only starts once the
-     * backup service reports completion (proot + tar streaming at the same
-     * time would thrash the flash and could starve the install).
+     * queue the guest batch on the operation engine. The snapshot reuses the
+     * standard export pipeline into app-private storage; the engine op only
+     * starts once the backup service reports completion (proot + tar
+     * streaming at the same time would thrash the flash and could starve the
+     * install).
      */
     fun startConfirmedAction(option: DEOption, verb: String, withBackup: Boolean) {
         val cfgNow = config ?: return
         if (!withBackup) {
-            if (verb == "install") {
-                run("Installing ${option.name}…") {
-                    ops.install(containerId, option.id) { appendLog(it) }
-                }
-            } else {
-                run("Removing ${option.name}…") {
-                    ops.remove(containerId, option.id) { appendLog(it) }
-                }
-            }
+            enqueueDesktopBatch(option, verb)
             return
         }
         if (BackupRestoreService.isRunning || busy) return
@@ -266,15 +334,7 @@ fun DesktopManagerSheet(
                 return@launch
             }
             appendLog("✓ Safety backup saved (${com.openvm.DesktopSafetyBackup.formatBytes(target.length())}).")
-            if (verb == "install") {
-                run("Installing ${option.name}…") {
-                    ops.install(containerId, option.id) { appendLog(it) }
-                }
-            } else {
-                run("Removing ${option.name}…") {
-                    ops.remove(containerId, option.id) { appendLog(it) }
-                }
-            }
+            enqueueDesktopBatch(option, verb)
         }
     }
 
@@ -353,7 +413,7 @@ fun DesktopManagerSheet(
                         )
                     }
                 }
-                if (busy) {
+                if (busy || activeOp != null) {
                     CircularProgressIndicator(
                         modifier = Modifier.width(20.dp).height(20.dp),
                         strokeWidth = 2.dp,
@@ -490,7 +550,7 @@ fun DesktopManagerSheet(
                                                     ops.use(containerId, option.id)
                                                 }
                                             },
-                                            enabled = !busy,
+                                            enabled = !busy && activeOp == null,
                                             shape = RoundedCornerShape(10.dp),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = accentColor,
@@ -508,7 +568,7 @@ fun DesktopManagerSheet(
                                                 confirmOp = option to "remove"
                                                 wantBackup = true
                                             },
-                                            enabled = !busy,
+                                            enabled = !busy && activeOp == null,
                                             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                                 horizontal = 14.dp, vertical = 0.dp
                                             ),
@@ -524,7 +584,7 @@ fun DesktopManagerSheet(
                                             confirmOp = option to "install"
                                             wantBackup = false
                                         },
-                                        enabled = !busy,
+                                        enabled = !busy && activeOp == null,
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = accentColor,
@@ -600,7 +660,7 @@ fun DesktopManagerSheet(
                             Row {
                                 OutlinedButton(
                                     onClick = { restoreSnapshotAsNew(latestSnapshot) },
-                                    enabled = !busy,
+                                    enabled = !busy && activeOp == null,
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                         horizontal = 12.dp, vertical = 4.dp
@@ -620,7 +680,7 @@ fun DesktopManagerSheet(
                                         }
                                         snapshotVersion++
                                     },
-                                    enabled = !busy,
+                                    enabled = !busy && activeOp == null,
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                         horizontal = 12.dp, vertical = 4.dp
@@ -643,8 +703,10 @@ fun DesktopManagerSheet(
                         }
                     }
 
-                    // ── Guest log area ────────────────────────────────────
-                    if (busy || logLines.isNotEmpty()) {
+                    // ── Live batch (engine) + guest log area ──────────
+                    val activeLog = activeOp?.let { OperationEngine.logLines(it.id) }.orEmpty()
+                    val displayLog = if (activeLog.isEmpty()) logLines else logLines + activeLog
+                    if (busy || activeOp != null || displayLog.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         val logScroll = rememberScrollState()
                         Column(
@@ -653,25 +715,80 @@ fun DesktopManagerSheet(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(logBgColor)
                                 .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
-                                .heightIn(min = 72.dp, max = 120.dp)
-                                .verticalScroll(logScroll)
-                                .padding(10.dp)
+                                .padding(12.dp)
                         ) {
-                            logLines.forEach { line ->
-                                Text(
-                                    text = line,
-                                    fontFamily = MonoFamily,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp,
-                                    color = when {
-                                        line.startsWith("!") -> ErrorRed
-                                        line.startsWith("✓") -> SuccessGreen
-                                        else -> textSecondaryColor
+                            activeOp?.let { op ->
+                                val statusText = if (op.phase == OperationPhase.QUEUED) {
+                                    "Queued — waiting to start…"
+                                } else {
+                                    op.detail.ifBlank { "Running…" }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = op.request.title,
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = textPrimaryColor
+                                        )
+                                        Text(
+                                            text = statusText,
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 11.sp,
+                                            color = textSecondaryColor,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
                                     }
-                                )
+                                    TextButton(
+                                        onClick = { OperationEngine.cancel(op.id) },
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                            horizontal = 12.dp, vertical = 0.dp
+                                        ),
+                                        modifier = Modifier.height(26.dp)
+                                    ) {
+                                        Text("Cancel", fontSize = 11.sp, color = ErrorRed)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (op.progress in 0f..1f) {
+                                    LinearProgressIndicator(
+                                        progress = { op.progress },
+                                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                                        color = accentColor
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                                        color = accentColor
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                            if (displayLog.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 72.dp, max = 120.dp)
+                                        .verticalScroll(logScroll)
+                                ) {
+                                    displayLog.forEach { line ->
+                                        Text(
+                                            text = line,
+                                            fontFamily = MonoFamily,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            color = when {
+                                                line.startsWith("!") -> ErrorRed
+                                                line.startsWith("✓") -> SuccessGreen
+                                                else -> textSecondaryColor
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
-                        LaunchedEffect(logLines.size) {
+                        LaunchedEffect(displayLog.size) {
                             logScroll.animateScrollTo(logScroll.maxValue)
                         }
                     }
@@ -686,6 +803,67 @@ fun DesktopManagerSheet(
                             fontWeight = FontWeight.SemiBold,
                             color = if (res.ok) SuccessGreen else ErrorRed
                         )
+                    }
+
+                    // ── Resumable batch (failed / cancelled / interrupted) ─
+                    if (activeOp == null) {
+                        resumableOp?.let { op ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rowBgColor)
+                                    .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = op.request.title,
+                                        fontFamily = FontFamily.Default,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textSecondaryColor
+                                    )
+                                    val failed = op.phase == OperationPhase.FAILED
+                                    Text(
+                                        text = if (failed) "! ${op.message}" else op.message,
+                                        fontFamily = FontFamily.Default,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (failed) ErrorRed else textPrimaryColor,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        OperationEngine.retry(op.id)
+                                        OperationServiceController.ensureStarted(context)
+                                    },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 12.dp, vertical = 0.dp
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        "Retry",
+                                        fontSize = 12.sp,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { OperationEngine.dismiss(op.id) },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 12.dp, vertical = 0.dp
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text("Dismiss", fontSize = 12.sp, color = textSecondaryColor)
+                                }
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -766,7 +944,7 @@ fun DesktopManagerSheet(
                                     startConfirmedAction(op.first, op.second, wantBackup)
                                 }
                             },
-                            enabled = !busy
+                            enabled = !busy && activeOp == null
                         ) {
                             Text(
                                 text = if (isInstall) "Install" else "Remove",
