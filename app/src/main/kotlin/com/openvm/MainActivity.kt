@@ -199,6 +199,7 @@ class MainActivity : RegistryAppCompatActivity(), ContainerCardController.Contai
 
     // Dialog / Sheet states
     internal var showNewContainerWizardState: Boolean by bindState({ viewModel.showNewContainerWizardState }, { viewModel.showNewContainerWizardState = it })
+
     /** Add environment → Create new | Import (.ovbk) chooser. */
     internal var showAddEnvironmentChooser: Boolean by bindState({ viewModel.showAddEnvironmentChooser }, { viewModel.showAddEnvironmentChooser = it })
     internal var showGlobalSettingsState: Boolean by bindState({ viewModel.showGlobalSettingsState }, { viewModel.showGlobalSettingsState = it })
