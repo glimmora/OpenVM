@@ -22,7 +22,6 @@ import com.openvm.ui.sheets.pickDefaultDistroId
 import com.openvm.ui.sheets.pickerDistros
 import com.openvm.ui.sheets.recommendedDistroIdForTotalRamMb
 import com.openvm.ui.sheets.splitDistrosForPicker
-import com.openvm.ui.sheets.topDistroIds
 import com.openvm.ui.sheets.windowManagers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +36,7 @@ class NewContainerModelsTest {
      */
     private val allPublishedIds = listOf(
         "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
-        "manjaro", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
+        "manjaro", "omarchy", "opensuse-tumbleweed", "rocky", "alma", "parrot", "gentoo",
         "opensuse", "void", "artix",
         "centos", "oracle", "ubi", "devuan", "mageia", "alt", "pardus",
         "trisquel", "deepin", "openkylin", "openeuler", "anolis", "tencentos",
@@ -106,14 +105,14 @@ class NewContainerModelsTest {
     }
 
     @Test
-    fun comingSoonRowIsEmptySinceEveryPublishedDistroHasACard() {
-        // v6: opensuse/void/artix were promoted to published cards and the
-        // coming-soon preview row was emptied — nothing left to preview.
-        assertTrue(comingSoonDistros.isEmpty())
+    fun comingSoonPreviewsAnnouncedDistrosWithoutArm64Images() {
+        // Announced-but-unpublished distros preview as grayed SOON cards.
+        assertEquals(listOf("linuxmint", "tails", "blankon"), comingSoonDistros.map { it.id })
+        // A published id is never previewed as SOON.
+        assertTrue(comingSoonCardsForCatalog(comingSoonDistros.map { it.id }).isEmpty())
         val installIds = distros.map { it.id }.toSet()
         assertTrue("opensuse must be a published card", "opensuse" in installIds)
-        assertTrue("void must be a published card", "void" in installIds)
-        assertTrue("artix must be a published card", "artix" in installIds)
+        assertTrue("omarchy must be a published card", "omarchy" in installIds)
         assertTrue("fedora must be a published picker distro", "fedora" in installIds)
     }
 
@@ -125,7 +124,7 @@ class NewContainerModelsTest {
         assertTrue(legacyIds.containsAll(listOf("opensuse", "void", "artix")))
         assertTrue(legacyIds.containsAll(listOf("centos", "oracle", "ubi", "devuan", "mageia", "alt")))
         assertEquals(
-            allPublishedIds,
+            allPublishedIds + comingSoonDistros.map { it.id },
             orderDistrosForPicker(legacyPackageInstallDistros).map { it.id },
         )
     }
@@ -137,45 +136,55 @@ class NewContainerModelsTest {
             listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
             catalogInstallableDistros(published).map { it.id },
         )
-        // v6: no distro is hidden behind the SOON list any more
-        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
+        // Announced-but-unpublished distros preview as SOON
+        assertEquals(
+            listOf("linuxmint", "tails", "blankon"),
+            comingSoonCardsForCatalog(published).map { it.id },
+        )
     }
 
     @Test
-    fun catalogInstallableHidesLongTailDistroCards() {
-        // Long-tail distros stay published in the catalog but the default
-        // install picker is curated to the top 6.
+    fun catalogInstallableShowsTheWholePublishedLongTail() {
+        // One flat list: every published distro has a selectable card.
         val published = listOf("alpine", "debian", "void", "wolfi", "nixos", "aosc", "tencentos")
         assertEquals(
-            listOf("alpine", "debian"),
+            listOf("alpine", "debian", "void", "tencentos", "aosc", "nixos", "wolfi"),
             catalogInstallableDistros(published).map { it.id },
         )
-        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
+        assertEquals(
+            listOf("linuxmint", "tails", "blankon"),
+            comingSoonCardsForCatalog(published).map { it.id },
+        )
     }
 
     @Test
-    fun catalogInstallableShowsOnlyTheTopSixDistros() {
-        // Everything published → still exactly the curated top 6 (v7 picker)
+    fun catalogInstallableShowsEveryPublishedDistro() {
+        // Everything published → every card selectable, Alpine + Debian first
         assertEquals(
-            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
+            allPublishedIds,
             catalogInstallableDistros(allPublishedIds).map { it.id },
         )
-        // The full card list stays available for the legacy package picker
-        assertEquals(allPublishedIds, pickerDistros().map { it.id })
+        // The full card list (plus the SOON previews) stays in the picker
         assertEquals(
-            listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
-            topDistroIds,
+            allPublishedIds + listOf("linuxmint", "tails", "blankon"),
+            pickerDistros().map { it.id },
         )
     }
 
     @Test
-    fun unpublishedPickerDistrosAreSimplyHidden() {
+    fun unpublishedPickerDistrosStayHiddenButPreviewAsSoon() {
         val published = listOf("alpine", "debian", "ubuntu", "archlinux", "kali")
         assertFalse("fedora" in catalogInstallableDistros(published).map { it.id }.toSet())
         assertFalse("wolfi" in catalogInstallableDistros(published).map { it.id }.toSet())
-        // v6: the SOON preview row is gone — unpublished ids just stay hidden
-        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
-        assertTrue(comingSoonCardsForCatalog(emptyList()).isEmpty())
+        // Unpublished ids are not selectable — announced ones preview as SOON.
+        assertEquals(
+            listOf("linuxmint", "tails", "blankon"),
+            comingSoonCardsForCatalog(published).map { it.id },
+        )
+        assertEquals(
+            listOf("linuxmint", "tails", "blankon"),
+            comingSoonCardsForCatalog(emptyList()).map { it.id },
+        )
     }
 
     @Test
@@ -223,16 +232,18 @@ class NewContainerModelsTest {
     }
 
     @Test
-    fun omarchyIsNeverOnInstallPicker() {
-        assertFalse(distroVisibleOnInstallPicker("omarchy"))
+    fun omarchyIsOnTheInstallPickerOncePublished() {
+        assertTrue(distroVisibleOnInstallPicker("omarchy"))
         assertTrue(distroVisibleOnInstallPicker("debian"))
         assertTrue(distroVisibleOnInstallPicker("artix"))
         val published = listOf(
             "alpine", "debian", "ubuntu", "archlinux", "kali", "fedora", "omarchy",
         )
-        assertFalse(catalogInstallableDistros(published).any { it.id == "omarchy" })
-        assertFalse(comingSoonCardsForCatalog(emptyList()).any { it.id == "omarchy" })
-        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
+        assertTrue(catalogInstallableDistros(published).any { it.id == "omarchy" })
+        assertFalse(comingSoonCardsForCatalog(published).any { it.id == "omarchy" })
+        // "omARCHy" contains "arch" — normalization must not fold it to archlinux.
+        assertEquals("omarchy", ContainerImageCatalog.normalizeDistro("omarchy"))
+        assertEquals("linuxmint", ContainerImageCatalog.normalizeDistro("Linux Mint"))
     }
 
     @Test

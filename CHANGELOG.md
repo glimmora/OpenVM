@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Features
+
+- **Flat Distribution list in the New environment wizard** — the curated
+  top-6 picker and the "MORE" section header are gone: every published distro
+  (36+ cards, Alpine + Debian first) sits directly in the DISTRIBUTION list,
+  with its Minimal download size. Announced distros without an arm64 image
+  yet (Linux Mint, Tails, BlankOn) preview as grayed SOON cards in the same
+  list.
+- **New distro: Omarchy** — Arch + Hyprland, built from the official Arch
+  aarch64 base with a `hyprland` desktop image variant (the image pipeline
+  gains the `hyprland` desktop option; launch needs the experimental Wayland
+  mode). `opensuse` and the whole long tail now show in the picker too.
+- **Kebab → Accounts works** — the Accounts menu item sets the state but the
+  AccountManagementSheet was never composed, so nothing opened. It is now
+  rendered from MainScreen like the other per-environment overlays.
+- **Taskbar comfort pass (XFCE)** — on first desktop launch the panel is
+  resized to 44 px and moved to the bottom of the screen (one-shot, live via
+  xfconf), so the taskbar is no longer tiny and cramped against the top edge.
+- **Developer tools in Install software** — the software catalogue gains
+  Node.js, npm, Python 3, pip, Git, build tools (gcc/make), GitHub CLI, htop,
+  tmux, jq, curl and wget with per-package-manager names (apt/dnf/pacman/apk/
+  zypper/xbps), plus **OpenCode AI CLI** which installs through
+  `npm install -g opencode-ai` after the package batch.
+
 ## [1.10.0] — 2027-01-02
 
 ### Features

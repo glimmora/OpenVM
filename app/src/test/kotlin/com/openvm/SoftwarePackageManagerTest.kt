@@ -15,6 +15,53 @@ class SoftwarePackageManagerTest {
     private val binaryPms = listOf("apt", "dnf", "yum", "pacman", "apk", "zypper", "xbps")
 
     @Test
+    fun devToolsMapPerPackageManager() {
+        // Node.js everywhere; npm bundled on pacman/xbps.
+        for (pmId in binaryPms) {
+            assertEquals("nodejs on $pmId", "nodejs", SoftwarePackageManager.packageNameFor("nodejs", pmId))
+        }
+        assertEquals("npm", SoftwarePackageManager.packageNameFor("npm", "apt"))
+        assertEquals("npm", SoftwarePackageManager.packageNameFor("npm", "dnf"))
+        assertEquals("npm", SoftwarePackageManager.packageNameFor("npm", "apk"))
+        assertNull(SoftwarePackageManager.packageNameFor("npm", "pacman"))
+        assertNull(SoftwarePackageManager.packageNameFor("npm", "xbps"))
+        // Python: Arch calls it python; pip has per-pm names.
+        assertEquals("python", SoftwarePackageManager.packageNameFor("python3", "pacman"))
+        assertEquals("python3", SoftwarePackageManager.packageNameFor("python3", "apt"))
+        assertEquals("python3-pip", SoftwarePackageManager.packageNameFor("pip", "apt"))
+        assertEquals("python-pip", SoftwarePackageManager.packageNameFor("pip", "pacman"))
+        assertEquals("py3-pip", SoftwarePackageManager.packageNameFor("pip", "apk"))
+        // Build tools per family.
+        assertEquals("build-essential", SoftwarePackageManager.packageNameFor("buildtools", "apt"))
+        assertEquals("base-devel", SoftwarePackageManager.packageNameFor("buildtools", "pacman"))
+        assertEquals("build-base", SoftwarePackageManager.packageNameFor("buildtools", "apk"))
+        assertEquals("@development-tools", SoftwarePackageManager.packageNameFor("buildtools", "dnf"))
+        // GitHub CLI naming.
+        assertEquals("github-cli", SoftwarePackageManager.packageNameFor("gh", "pacman"))
+        assertEquals("gh", SoftwarePackageManager.packageNameFor("gh", "dnf"))
+        assertNull(SoftwarePackageManager.packageNameFor("gh", "apt"))
+        // Universal small tools on every binary pm.
+        for (pmId in binaryPms) {
+            assertEquals("git on $pmId", "git", SoftwarePackageManager.packageNameFor("git", pmId))
+            assertEquals("htop on $pmId", "htop", SoftwarePackageManager.packageNameFor("htop", pmId))
+            assertEquals("tmux on $pmId", "tmux", SoftwarePackageManager.packageNameFor("tmux", pmId))
+            assertEquals("curl on $pmId", "curl", SoftwarePackageManager.packageNameFor("curl", pmId))
+        }
+    }
+
+    @Test
+    fun opencodeIsNotAPackageManagerPackage() {
+        // OpenCode CLI installs through npm inside SoftwareOps — it must NOT
+        // resolve to a pm package name.
+        assertNull(SoftwarePackageManager.packageNameFor("opencode", "apt"))
+        assertNull(SoftwarePackageManager.packageNameFor("opencode", "pacman"))
+        assertEquals("opencode-ai", SoftwarePackageManager.OPENCODE_NPM_PACKAGE)
+        // But it is a catalog id, so resolveSoftwareId never passes it through
+        // as a raw package name.
+        assertNull(SoftwarePackageManager.resolveSoftwareId("opencode", "apt"))
+    }
+
+    @Test
     fun chromiumResolvesOnEveryBinaryPm() {
         for (pmId in binaryPms) {
             assertEquals("chromium on $pmId", "chromium", SoftwarePackageManager.packageNameFor("chromium", pmId))
@@ -84,15 +131,24 @@ class SoftwarePackageManagerTest {
     }
 
     @Test
-    fun everyCatalogIdMapsOnAptExceptCodeOss() {
+    fun everyCatalogIdMapsOnAptExceptTheThirdPartyOnes() {
         // Documents the "best-effort mapping" policy: everything common is
-        // offered on apt; code-oss needs Microsoft's third-party repo.
+        // offered on apt; code-oss (Microsoft repo), gh (cli.github.com) and
+        // opencode (npm-only) are not. pip and buildtools carry their
+        // distro-specific Debian names.
+        val aptNames = mapOf(
+            "pip" to "python3-pip",
+            "buildtools" to "build-essential",
+        )
         for (choice in SoftwareCatalog.defaultCatalogue()) {
             val pkg = SoftwarePackageManager.packageNameFor(choice.id, "apt")
-            if (choice.id == "code-oss") {
-                assertNull(pkg)
-            } else {
-                assertEquals("apt package for ${choice.id}", choice.id, pkg)
+            when (choice.id) {
+                "code-oss", "gh", "opencode" -> assertNull(pkg)
+                else -> assertEquals(
+                    "apt package for ${choice.id}",
+                    aptNames[choice.id] ?: choice.id,
+                    pkg,
+                )
             }
         }
     }

@@ -51,6 +51,7 @@ import com.openvm.ui.onboarding.DistroTipsChooserSheet
 import com.openvm.ui.onboarding.DistroTipsSheet
 import com.openvm.ui.onboarding.LearnMoreScreen
 import com.openvm.ui.onboarding.OnboardingScreen
+import com.openvm.ui.sheets.AccountManagementSheet
 import com.openvm.ui.sheets.CloneFailedDialog
 import com.openvm.ui.sheets.CloneProgressDialog
 import com.openvm.ui.sheets.ContainerSettingsSheet
@@ -773,6 +774,15 @@ fun MainScreen(
                         onViewLogs = { cid -> actions.onViewLogs(cid) },
                         onSettingsSaved = actions.onContainerSettingsSaved,
                         isDarkTheme = isDarkTheme
+                    )
+                }
+
+                // Card ⋮ → Accounts (I-02 sheet for one environment).
+                val accountSheetForId = viewModel.showAccountSheetForId
+                if (accountSheetForId != null) {
+                    AccountManagementSheet(
+                        containerId = accountSheetForId,
+                        onDismiss = { viewModel.showAccountSheetForId = null }
                     )
                 }
 

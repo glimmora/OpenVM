@@ -23,6 +23,19 @@ internal fun openVMLaunchScriptPart4(
                         if pgrep -x xfdesktop >/dev/null 2>&1 \
                             && { pgrep -x xfwm4 >/dev/null 2>&1 || pgrep -x openbox >/dev/null 2>&1; }; then
                             sleep 2.0
+                            # Taskbar comfort pass (one-shot per user): a bigger
+                            # panel (44 px) moved to the bottom of the screen so
+                            # it is not tiny and cramped against the top edge.
+                            # Applied live via xfconf — XfceScreenPosition
+                            # S (bottom, centered) = 11.
+                            if [ ! -f "${'$'}HOME/.config/openvm/panel-tweaks-v1" ] && command -v xfconf-query >/dev/null 2>&1; then
+                                xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t uint -s 44 2>/dev/null \
+                                    || xfconf-query -c xfce4-panel -p /panels/panel-1/size -s 44 2>/dev/null || true
+                                xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t uint -s 11 2>/dev/null \
+                                    || xfconf-query -c xfce4-panel -p /panels/panel-1/position -s 11 2>/dev/null || true
+                                mkdir -p "${'$'}HOME/.config/openvm" 2>/dev/null || true
+                                : > "${'$'}HOME/.config/openvm/panel-tweaks-v1" 2>/dev/null || true
+                            fi
                             echo xfce > /tmp/openvm-desktop-ready
                             exit 0
                         fi

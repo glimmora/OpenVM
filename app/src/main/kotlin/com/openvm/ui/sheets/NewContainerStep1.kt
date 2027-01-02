@@ -159,44 +159,26 @@ internal fun Step1Content(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
         }
-        // Always show picker sections (recommended row / other / coming soon) once not loading.
+        // One flat DISTRIBUTION list: every published distro (Alpine + Debian
+        // first, then the rest) plus grayed SOON preview cards for announced
+        // distros without an image yet — no "More" section header.
         if (!catalogLoading) {
-            val (firstRowDistros, otherDistros) = splitDistrosForPicker(availableDistros)
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-                if (firstRowDistros.isNotEmpty()) {
-                    DistroOptionGrid(
-                        distros = firstRowDistros,
-                        selectedDistro = selectedDistro,
-                        onDistroSelected = onDistroSelected,
-                        toggleHidden = toggleHidden,
-                        recommendedDistroId = recommendedDistroId,
-                        minimalSizeByDistro = minimalSizeByDistro,
-                    )
-                }
                 val publishedIds = availableDistros.map { it.id }.toSet()
                 val soonCards = if (catalogMode) {
                     comingSoonCardsForCatalog(publishedIds)
                 } else {
                     emptyList()
                 }
-                val soonIds = soonCards.map { it.id }.toSet()
-                if (otherDistros.isNotEmpty() || soonCards.isNotEmpty()) {
-                    OtherDistroSectionHeader(
-                        modifier = Modifier.padding(
-                            top = if (firstRowDistros.isNotEmpty()) 16.dp else 0.dp,
-                            bottom = 10.dp,
-                        ),
-                    )
-                    DistroOptionGrid(
-                        distros = otherDistros + soonCards,
-                        selectedDistro = selectedDistro,
-                        onDistroSelected = onDistroSelected,
-                        toggleHidden = toggleHidden,
-                        recommendedDistroId = recommendedDistroId,
-                        comingSoonIds = soonIds,
-                        minimalSizeByDistro = minimalSizeByDistro,
-                    )
-                }
+                DistroOptionGrid(
+                    distros = orderDistrosForPicker(availableDistros) + soonCards,
+                    selectedDistro = selectedDistro,
+                    onDistroSelected = onDistroSelected,
+                    toggleHidden = toggleHidden,
+                    recommendedDistroId = recommendedDistroId,
+                    comingSoonIds = soonCards.map { it.id }.toSet(),
+                    minimalSizeByDistro = minimalSizeByDistro,
+                )
             }
         }
 
@@ -413,32 +395,6 @@ private fun DistroOptionGrid(
         if (rowIndex < rows.size - 1) {
             Spacer(modifier = Modifier.height(8.dp))
         }
-    }
-}
-
-/** Left-aligned MORE label + muted trailing rule between Alpine/Debian and other distros. */
-@Composable
-private fun OtherDistroSectionHeader(modifier: Modifier = Modifier) {
-    val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "MORE",
-            color = labelColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = MonoFamily,
-            letterSpacing = 0.5.sp,
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            thickness = 1.dp,
-            color = lineColor,
-        )
     }
 }
 

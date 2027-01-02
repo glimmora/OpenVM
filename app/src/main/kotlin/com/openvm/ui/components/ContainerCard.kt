@@ -120,6 +120,10 @@ internal fun distroAccentFor(distro: String, fallback: Color): Color = when (dis
     "void" -> DistroVoid
     "artix" -> DistroArtix
     "manjaro" -> DistroManjaro
+    "omarchy" -> DistroOmarchy
+    "linuxmint" -> DistroMint
+    "tails" -> DistroTails
+    "blankon" -> DistroBlankOn
     "rocky" -> DistroRocky
     "alma" -> DistroAlma
     "parrot" -> DistroParrot

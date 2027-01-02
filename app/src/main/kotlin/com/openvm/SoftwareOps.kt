@@ -32,6 +32,9 @@ data class SoftwareOperationResult(
  */
 object SoftwarePackageManager {
 
+    /** npm package installed for the OpenCode catalog id ([SoftwareOps] wires the global install). */
+    const val OPENCODE_NPM_PACKAGE = "opencode-ai"
+
     /** Name shared by every supported pm for this catalog app, or null. */
     private fun common(name: String, pmId: String): String? =
         if (pmId in BINARY_PMS) name else null
@@ -73,6 +76,43 @@ object SoftwarePackageManager {
         "neovim" -> common("neovim", pmId)
         "gimp" -> common("gimp", pmId)
         "inkscape" -> common("inkscape", pmId)
+        // Developer tools. pacman (nodejs) and xbps (nodejs) bundle npm, so
+        // the npm tile hides there; "opencode" is installed through npm in
+        // [SoftwareOps] and resolves to the npm/nodejs package here.
+        "nodejs" -> common("nodejs", pmId)
+        "npm" -> when (pmId) {
+            "apt", "dnf", "yum", "apk", "zypper" -> "npm"
+            else -> null
+        }
+        "python3" -> when (pmId) {
+            "pacman" -> "python" // Arch calls it python
+            else -> common("python3", pmId)
+        }
+        "pip" -> when (pmId) {
+            "apt", "dnf", "yum", "zypper", "xbps" -> "python3-pip"
+            "pacman" -> "python-pip"
+            "apk" -> "py3-pip"
+            else -> null
+        }
+        "git" -> common("git", pmId)
+        "buildtools" -> when (pmId) {
+            "apt" -> "build-essential"
+            "pacman", "xbps" -> "base-devel"
+            "dnf", "yum" -> "@development-tools"
+            "apk" -> "build-base"
+            "zypper" -> "patterns-devel_basis"
+            else -> null
+        }
+        "gh" -> when (pmId) {
+            "pacman", "xbps", "apk" -> "github-cli"
+            "dnf", "yum", "zypper" -> "gh"
+            else -> null // apt: lives only in the cli.github.com repo
+        }
+        "htop" -> common("htop", pmId)
+        "tmux" -> common("tmux", pmId)
+        "jq" -> common("jq", pmId)
+        "curl" -> common("curl", pmId)
+        "wget" -> common("wget", pmId)
         else -> null
     }
 
@@ -203,7 +243,27 @@ class SoftwareOps(private val context: Context) {
             val catalogById = SoftwareCatalog.defaultCatalogue().associateBy { it.id }
             val names = mutableListOf<String>()
             val affectedIds = mutableListOf<String>()
+            // OpenCode CLI ships through npm: the pm batch installs npm (or
+            // nodejs where npm is bundled), then `npm i -g opencode-ai` runs
+            // chained after it. Removal uninstalls the global first.
+            val opencodeSelected = "opencode" in (catalogIds + extraPackageNames)
             for (id in (catalogIds + extraPackageNames).distinct()) {
+                if (id == "opencode") {
+                    if (mode == SoftwareManagerMode.INSTALL) {
+                        val npmPkg = SoftwarePackageManager.packageNameFor("npm", pm.id)
+                            ?: SoftwarePackageManager.packageNameFor("nodejs", pm.id)
+                        if (npmPkg == null) {
+                            onLogLine("— OpenCode CLI is not packaged for this distro — skipped")
+                        } else {
+                            if (npmPkg !in names) names += npmPkg
+                            affectedIds += id
+                        }
+                    } else {
+                        // Removed via npm itself, not the distro package manager.
+                        affectedIds += id
+                    }
+                    continue
+                }
                 val pkg = SoftwarePackageManager.resolveSoftwareId(id, pm.id)
                 if (pkg == null) {
                     onLogLine("— ${catalogById[id]?.label ?: id} is not packaged for this distro — skipped")
@@ -212,19 +272,36 @@ class SoftwareOps(private val context: Context) {
                     affectedIds += id
                 }
             }
-            if (names.isEmpty()) {
+            val opencodeOnly = opencodeSelected && names.isEmpty()
+            if (names.isEmpty() && !opencodeOnly) {
                 return@withContext SoftwareOperationResult(
                     false, -1, "Nothing to $verb — no installable packages selected."
                 )
             }
 
-            val command = if (mode == SoftwareManagerMode.INSTALL) {
-                SoftwarePackageManager.buildInstallCommand(pm, names)
+            val pmCommand = if (names.isEmpty()) {
+                null
             } else {
-                SoftwarePackageManager.buildRemoveCommand(pm, names)
-            } ?: return@withContext SoftwareOperationResult(
-                false, -1, "This distro's package manager cannot $verb packages automatically."
-            )
+                if (mode == SoftwareManagerMode.INSTALL) {
+                    SoftwarePackageManager.buildInstallCommand(pm, names)
+                } else {
+                    SoftwarePackageManager.buildRemoveCommand(pm, names)
+                }
+            } ?: if (opencodeOnly) {
+                ""
+            } else {
+                return@withContext SoftwareOperationResult(
+                    false, -1, "This distro's package manager cannot $verb packages automatically."
+                )
+            }
+            val npmGlobal = SoftwarePackageManager.OPENCODE_NPM_PACKAGE
+            val command = when {
+                !opencodeSelected -> pmCommand
+                mode == SoftwareManagerMode.INSTALL ->
+                    "$pmCommand && npm install -g $npmGlobal"
+                pmCommand.isBlank() -> "npm uninstall -g $npmGlobal"
+                else -> "npm uninstall -g $npmGlobal && $pmCommand"
+            }
 
             onLogLine("$ ${command.take(240)}")
             val exitCode = try {

@@ -163,6 +163,10 @@ data class ContainerConfig(
             "opensuse-tumbleweed" -> "openSUSE Tumbleweed"
             "artix" -> "Artix"
             "manjaro" -> "Manjaro"
+            "omarchy" -> "Omarchy"
+            "linuxmint" -> "Linux Mint"
+            "tails" -> "Tails"
+            "blankon" -> "BlankOn"
             "rocky" -> "Rocky Linux"
             "alma" -> "AlmaLinux"
             "parrot" -> "Parrot Security"
@@ -183,6 +187,10 @@ data class ContainerConfig(
             "opensuse-tumbleweed" -> 0xFF73BA25.toInt()
             "artix" -> 0xFF10A0CC.toInt()
             "manjaro" -> 0xFF35BF5C.toInt()
+            "omarchy" -> 0xFF3FB950.toInt()
+            "linuxmint" -> 0xFF87CF3E.toInt()
+            "tails" -> 0xFF4A90D9.toInt()
+            "blankon" -> 0xFFE23E2B.toInt()
             "rocky" -> 0xFF10B981.toInt()
             "alma" -> 0xFF0B5394.toInt()
             "parrot" -> 0xFF0FB7DB.toInt()

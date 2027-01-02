@@ -43,6 +43,7 @@ internal val distros = listOf(
     DistroOption("archlinux", "Arch Linux", "Rolling • experimental", R.drawable.ic_archlinux, DistroArch),
     DistroOption("kali", "Kali Linux", "Rolling • Security", R.drawable.ic_kali, DistroKali),
     DistroOption("manjaro", "Manjaro", "Arch • Friendly", R.drawable.ic_manjaro, DistroManjaro),
+    DistroOption("omarchy", "Omarchy", "Arch • Hyprland • Wayland", R.drawable.ic_omarchy, DistroOmarchy),
     DistroOption("opensuse-tumbleweed", "openSUSE TW", "Rolling • Fresh", R.drawable.ic_opensuse, DistroTumbleweed),
     DistroOption("rocky", "Rocky Linux", "RHEL • Stable", R.drawable.ic_rocky, DistroRocky),
     DistroOption("alma", "AlmaLinux", "RHEL • Stable", R.drawable.ic_alma, DistroAlma),
@@ -88,7 +89,11 @@ internal val distros = listOf(
 internal val legacyPackageInstallDistros: List<DistroOption>
     get() = knownPickerDistros
 
-internal fun distroVisibleOnInstallPicker(distroId: String): Boolean = distroId != "omarchy"
+/**
+ * Every known distro card is visible on the picker again (omarchy included —
+ * it gets a real image built from the Arch base + Hyprland).
+ */
+internal fun distroVisibleOnInstallPicker(distroId: String): Boolean = true
 
 /** Published picker cards plus preview (coming-soon) cards. */
 internal fun pickerDistros(): List<DistroOption> =
@@ -99,35 +104,31 @@ internal val knownPickerDistros: List<DistroOption>
     get() = pickerDistros()
 
 /**
- * Distro ids offered by the catalog (prebuilt) install picker — top 6 only.
- * The catalog itself keeps publishing every golden image, but the picker
- * stays short and curated: the six flagship distros users actually install.
+ * Announced distros without a published aarch64 image yet — shown as grayed
+ * SOON cards at the end of the flat Distribution list (not selectable) until
+ * a golden image appears in the catalog.
+ *
+ * Linux Mint, Tails and BlankOn have no official arm64 builds today, so
+ * their cards stay preview-only.
  */
-internal val topDistroIds = listOf(
-    "alpine", "debian", "ubuntu", "fedora", "archlinux", "kali",
+internal val comingSoonDistros: List<DistroOption> = listOf(
+    DistroOption("linuxmint", "Linux Mint", "Ubuntu base • no arm64 image yet", R.drawable.ic_mint, DistroMint),
+    DistroOption("tails", "Tails", "Privacy live OS • x86 only", R.drawable.ic_tails, DistroTails),
+    DistroOption("blankon", "BlankOn", "Debian base • no arm64 image yet", R.drawable.ic_blankon, DistroBlankOn),
 )
 
 /**
- * Coming-soon row for the catalog/prebuilt picker (not selectable there)
- * until a golden image for that id appears in the GitHub catalog.
- * Legacy package install uses [legacyPackageInstallDistros] so these become selectable.
- *
- * Empty since the v6 picker expansion: every distro with a published golden
- * image (36 ids) now has a regular card in [distros], so there is nothing
- * left to preview. Future distros can be listed here again pre-release.
- */
-internal val comingSoonDistros: List<DistroOption> = emptyList()
-
-/**
- * Catalog / prebuilt picker: cards for the TOP 6 distros that have a
- * published image. The long tail stays available to legacy package install
- * and to direct catalog consumers; the default install UI is curated.
+ * Catalog / prebuilt picker: a card for EVERY distro with a published image
+ * (Alpine + Debian first, the rest in catalog order) — one flat
+ * DISTRIBUTION list, no curated top-6 subset and no "More" section.
  */
 internal fun catalogInstallableDistros(
     publishedIds: Collection<String>,
 ): List<DistroOption> {
     val ids = publishedIds.toSet()
-    return orderDistrosForPicker(pickerDistros().filter { it.id in ids && it.id in topDistroIds })
+    // A published coming-soon id (e.g. once Mint ships arm64) automatically
+    // becomes a regular selectable card from the same list.
+    return orderDistrosForPicker(pickerDistros().filter { it.id in ids })
 }
 
 /**
@@ -276,7 +277,7 @@ internal fun distroCardBadgeLabel(
     return when (distroId) {
         "alpine", "void" -> "LIGHT"
         "debian", "ubuntu", "fedora", "opensuse", "rocky", "alma" -> "STABLE"
-        "archlinux", "arch", "kali", "artix", "manjaro", "opensuse-tumbleweed", "parrot", "gentoo" -> "HEAVY"
+        "archlinux", "arch", "kali", "artix", "manjaro", "omarchy", "opensuse-tumbleweed", "parrot", "gentoo" -> "HEAVY"
         // v6: tiny minimal images (<= ~30 MB tar.gz) are LIGHT
         "wolfi", "chimera", "adelie", "photon", "azurelinux" -> "LIGHT"
         // v6 wave: openwrt rootfs is ~4 MB compressed

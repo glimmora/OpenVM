@@ -98,13 +98,13 @@ on:
   workflow_dispatch:
     inputs:
       distros:
-        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos,centos,ubi,mageia,alt,devuan,anolis,azurelinux,wolfi,photon,openkylin,aosc,tencentos,guix,slackware,openwrt,nixos-full) or all"
+        description: "Comma-separated distros (debian,ubuntu,kali,alpine,archlinux,artix,void,opensuse,fedora,manjaro,omarchy,opensuse-tumbleweed,rocky,alma,parrot,gentoo,oracle,trisquel,pardus,deepin,chimera,adelie,amazonlinux,openeuler,nixos,centos,ubi,mageia,alt,devuan,anolis,azurelinux,wolfi,photon,openkylin,aosc,tencentos,guix,slackware,openwrt,nixos-full) or all"
         type: string
         default: "debian"
       desktop:
         description: "Desktop environment — minimal = terminal-only base (no DE)"
         type: choice
-        options: [minimal, xfce, mate, lxqt, kde, cinnamon, icewm, i3, openbox, lxde]
+        options: [minimal, xfce, mate, lxqt, kde, cinnamon, icewm, i3, openbox, lxde, hyprland]
         default: xfce
       version:
         description: "Force a version (empty = next patch per distro+desktop, 1.0.0 if new)"
@@ -159,7 +159,7 @@ jobs:
           set -euo pipefail
 
           # ---------- inputs ----------
-          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos centos ubi mageia alt devuan anolis azurelinux wolfi photon openkylin aosc tencentos guix slackware openwrt nixos-full"
+          KNOWN="debian ubuntu kali alpine archlinux artix void opensuse fedora manjaro omarchy opensuse-tumbleweed rocky alma parrot gentoo oracle trisquel pardus deepin chimera adelie amazonlinux openeuler nixos centos ubi mageia alt devuan anolis azurelinux wolfi photon openkylin aosc tencentos guix slackware openwrt nixos-full"
           want="${DISTROS//,/ }"
           if [ "$(echo "$want" | tr -s ' ' | xargs)" = "all" ]; then
             set -- $KNOWN
@@ -174,7 +174,7 @@ jobs:
           [ -n "$(echo "$DISTRO_LIST" | xargs)" ] || { echo "::error::no distros selected"; exit 1; }
           desktop="$DESKTOP"
           case "$desktop" in
-            minimal|xfce|mate|lxqt|kde|cinnamon|icewm|i3|openbox|lxde) ;;
+            minimal|xfce|mate|lxqt|kde|cinnamon|icewm|i3|openbox|lxde|hyprland) ;;
             *) echo "::error::unknown desktop: $desktop"; exit 1;;
           esac
           echo "Building:$(echo "$DISTRO_LIST" | tr ' ' '\n' | sed 's/^/ /')  desktop=$desktop"
@@ -184,6 +184,8 @@ jobs:
           declare -A ROOTFS_URL=(
             [debian]="https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz"
             [archlinux]="https://github.com/termux/proot-distro/releases/download/v4.34.2/archlinux-aarch64-pd-v4.34.2.tar.xz"
+            # Omarchy = Arch + Hyprland; same aarch64 base tarball.
+            [omarchy]="https://github.com/termux/proot-distro/releases/download/v4.34.2/archlinux-aarch64-pd-v4.34.2.tar.xz"
             [artix]="https://github.com/termux/proot-distro/releases/download/v4.29.0/artix-aarch64-pd-v4.29.0.tar.xz"
             [void]="https://github.com/termux/proot-distro/releases/download/v4.29.0/void-aarch64-pd-v4.29.0.tar.xz"
             [manjaro]="https://github.com/termux/proot-distro/releases/download/v4.34.2/manjaro-aarch64-pd-v4.34.2.tar.xz"
@@ -258,6 +260,7 @@ jobs:
             [i3]="usr/bin/i3"
             [openbox]="usr/bin/openbox-session"
             [lxde]="usr/bin/startlxde"
+            [hyprland]="usr/bin/Hyprland"
           )
 
           WORK="$RUNNER_TEMP/work"
@@ -1112,7 +1115,7 @@ jobs:
                 esac
                 guest "$rootfs" "apk add --no-interactive $base $core"
                 ;;
-              archlinux|artix|manjaro)
+              archlinux|artix|manjaro|omarchy)
                 base="dbus xterm ttf-dejavu"
                 case "$desktop" in
                   xfce)     core="xfce4 xfce4-terminal";;
@@ -1124,6 +1127,7 @@ jobs:
                   i3)       core="i3 i3status i3lock";;
                   openbox)  core="openbox";;
                   lxde)     core="lxde";;
+                  hyprland) core="hyprland waybar foot wofi xorg-xwayland polkit";;
                 esac
                 guest "$rootfs" "pacman -Sy --noconfirm --needed $base $core"
                 ;;
@@ -1209,7 +1213,7 @@ jobs:
                 sudo rm -rf "$rootfs/var/lib/apt/lists/"*
                 ;;
               alpine|chimera|adelie|wolfi) sudo rm -rf "$rootfs/var/cache/apk/"* ;;
-              archlinux|artix|manjaro)
+              archlinux|artix|manjaro|omarchy)
                 guest "$rootfs" "pacman -Scc --noconfirm" || true
                 sudo rm -rf "$rootfs/var/cache/pacman/pkg/"*
                 ;;
