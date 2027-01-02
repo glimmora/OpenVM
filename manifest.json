@@ -358,6 +358,19 @@
       "notes": "archlinux cinnamon \u2014 Arch Linux ARM (automated public build)"
     },
     {
+      "id": "archlinux-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-archlinux-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-archlinux-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "c503b2352e7cc165479f4653aeb77126c44c652ccb8d77e0b4d486b16e4d0e6e",
+      "size_bytes": 290626878,
+      "arch": "aarch64",
+      "distro": "archlinux",
+      "desktop": "icewm",
+      "notes": "archlinux icewm \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "archlinux-lxde",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -982,5 +995,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:36:08Z"
+  "updated_at": "2027-01-02T09:37:45Z"
 }
