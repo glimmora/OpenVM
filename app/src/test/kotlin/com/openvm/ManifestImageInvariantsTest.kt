@@ -30,10 +30,13 @@ class ManifestImageInvariantsTest {
     @Test
     fun manifestExistsAndCarriesThePublishedCatalogSize() {
         assertTrue("manifest.json must exist at ${manifestFile.absolutePath}", manifestFile.isFile)
-        assertEquals(
-            "Public catalog must carry the 59 published images",
-            59,
-            manifest.images.size
+        // The catalog only grows: every "Build container images" /
+        // "Build desktop variants" run appends entries (59 at the v6 wave,
+        // more once desktop variants are published), so pin the baseline
+        // floor instead of an exact count.
+        assertTrue(
+            "Public catalog must carry at least the 59 v6-wave images (got ${manifest.images.size})",
+            manifest.images.size >= 59
         )
         assertEquals(1, manifest.schema)
     }
