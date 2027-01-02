@@ -153,6 +153,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The 4-core ARM runners carry ~10 GB of preinstalled toolchains we never
+      # use (Android SDK, .NET, GHC, CodeQL). Desktop rootfs builds + tarball
+      # compression need the headroom — pacman/dnf abort when the disk fills.
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc             /usr/local/.ghcup /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          df -h / | tail -1
 
       - name: Build, gate, publish
         run: |
