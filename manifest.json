@@ -73,12 +73,12 @@
     },
     {
       "id": "ubuntu-mate",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-ubuntu-mate-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-ubuntu-mate-aarch64-1.0.0.tar.gz",
-      "sha256": "fdef7553da909d052a2cbaf2541528dc1f1a4bed0dd3fb16750ad8347bf8c312",
-      "size_bytes": 854047894,
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-ubuntu-mate-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-ubuntu-mate-aarch64-1.0.1.tar.gz",
+      "sha256": "22c77e64849c78bafed6073a6ac0691683cfa3417d5bbc6bf83516544bfbfd41",
+      "size_bytes": 854106684,
       "arch": "aarch64",
       "distro": "ubuntu",
       "desktop": "mate",
@@ -787,5 +787,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:09:18Z"
+  "updated_at": "2027-01-02T09:10:06Z"
 }
