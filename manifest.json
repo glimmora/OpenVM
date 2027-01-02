@@ -293,6 +293,19 @@
       "notes": "fedora xfce \u2014 Fedora Linux 45 (Container Image) (automated public build)"
     },
     {
+      "id": "kali-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-kali-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-kali-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "7332bc58d58913e7826dc2afcc70f93a4d82c44977bbfa368f98200f99449716",
+      "size_bytes": 343175603,
+      "arch": "aarch64",
+      "distro": "kali",
+      "desktop": "icewm",
+      "notes": "kali icewm \u2014 Kali GNU/Linux Rolling (automated public build)"
+    },
+    {
       "id": "kali-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -1008,5 +1021,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:38:03Z"
+  "updated_at": "2027-01-02T09:39:25Z"
 }
