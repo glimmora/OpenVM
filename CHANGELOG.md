@@ -2,6 +2,51 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.13.0] — 2027-01-02
+
+### Features
+
+- **Distribution search + family filter chips** — the flat 41-distro list
+  gains a search field (name / id / description, case-insensitive) and
+  horizontally scrollable package-family chips (All · Debian · Arch · RPM ·
+  SUSE · Alpine · Independent). Families follow the package-manager lineage,
+  so Kali and Parrot sit under Debian, Manjaro and Omarchy under Arch.
+  SOON preview cards only render while no filter is active.
+- **Live SSH services panel** — the software sheet's OpenSSH card becomes a
+  services panel: a RUNNING / STOPPED / UNKNOWN state chip probed through the
+  guest (`pidof sshd` via proot), **Start service / Stop service** buttons
+  (stopping keeps the autostart marker — that is what uninstall is for), and
+  copy-to-clipboard for both connect routes: `ssh user@<phone-ip> -p 8022`
+  over Wi-Fi and `adb reverse tcp:8022 tcp:8022` + `ssh user@127.0.0.1
+  -p 8022` from a PC over USB.
+- **Desktop changes get a safety net** — Install / Remove in the kebab
+  Desktop sheet now open a confirmation dialog with a *Create a safety
+  backup first (.ovbk)* checkbox (default on for Remove). The snapshot
+  streams through the normal export pipeline into app-private storage (one
+  per container, older ones pruned); the desktop change only starts after
+  the backup finishes, and a failed backup cancels the change entirely. A
+  SAFETY BACKUP card on the same sheet offers **Restore as new environment**
+  and **Delete**. Switching desktops (**Use**) stays one-tap.
+- **Diagnostics → Storage** — opening Diagnostics from an environment's kebab
+  menu now shows a Storage card: recursive root-filesystem size with
+  re-measure, and a **Clean caches** button that runs the distro's package
+  cache clean (apt / pacman / dnf / yum / apk / zypper / xbps) in one guest
+  call and reports the reclaimed bytes. Clean commands never touch `/home`
+  or installed packages.
+- **Update banner** — the Home deck checks GitHub `releases/latest` at most
+  once per 24 h (cached in preferences, silent offline) and shows a
+  dismissible *UPDATE AVAILABLE* card when the newest tag sorts above the
+  installed version, linking straight to the release page.
+
+### Fixes
+
+- **DISPLAY_SCALE slider now reaches the session** — `loadSettings()` pinned
+  the viewer zoom to 100%, so the `OPENVM_SCALE` handed to Wayland sessions
+  and the guest environment was always 1.0 no matter what the Global /
+  Container DISPLAY_SCALE slider said. The Lorie `displayScale` preference
+  is now read through `readDisplayScalePct()`; guest toolkit DPI stays 1× by
+  design (viewer-side zoom only).
+
 ## [1.12.0] — 2027-01-02
 
 ### Features
