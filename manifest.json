@@ -111,6 +111,19 @@
       "notes": "ubuntu xfce \u2014 Ubuntu 26.04.1 LTS (automated public build)"
     },
     {
+      "id": "fedora-mate",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-fedora-mate-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-fedora-mate-aarch64-1.0.0.tar.gz",
+      "sha256": "473496b4ab99bd1ea8ab99c0b86debf88b226981f9c8e96e53967bad068baabc",
+      "size_bytes": 338513878,
+      "arch": "aarch64",
+      "distro": "fedora",
+      "desktop": "mate",
+      "notes": "fedora mate \u2014 Fedora Linux 45 (Container Image) (automated public build)"
+    },
+    {
       "id": "fedora-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -787,5 +800,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:10:06Z"
+  "updated_at": "2027-01-02T09:12:12Z"
 }
