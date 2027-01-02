@@ -37,7 +37,9 @@ object DesktopSafetyBackup {
 
     /** Pure variant of [snapshotsFor] for an explicit directory (tests). */
     fun snapshotsIn(dir: File, containerId: String): List<File> =
-        dir.listFiles { f -> f.isFile && f.name.startsWith("$containerId-") }
+        dir.listFiles { f ->
+            f.isFile && f.name.startsWith("$containerId-") && f.name.endsWith(".ovbk")
+        }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
 

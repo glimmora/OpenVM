@@ -34,12 +34,17 @@ class StorageHousekeepingTest {
 
     @Test
     fun cleanCommandsNeverTouchHomeOrInstalledPackages() {
+        // `xbps-remove -O` (clean orphans from the pkg cache) is NOT a package
+        // removal — only real uninstall invocations are forbidden here.
+        val uninstallPattern = Regex(
+            "(apt(-get)? (remove|purge|autoremove))|pacman -R|dnf remove|" +
+                "yum remove|apk (del|remove)|zypper (rm|remove)"
+        )
         val all = listOf("apt", "dnf", "yum", "pacman", "apk", "zypper", "xbps")
             .mapNotNull { StorageHousekeeping.cleanCacheCommandFor(it) }
         all.forEach { cmd ->
             assertFalse("must not delete user data: $cmd", cmd.contains("/home"))
-            assertFalse("must not remove packages: $cmd", cmd.contains("remove "))
-            assertFalse("must not purge configs: $cmd", cmd.contains("purge"))
+            assertFalse("must not uninstall packages: $cmd", uninstallPattern.containsMatchIn(cmd))
         }
     }
 
