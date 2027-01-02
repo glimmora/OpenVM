@@ -306,6 +306,19 @@
       "notes": "alpine xfce \u2014 Alpine Linux v3.25 (automated public build)"
     },
     {
+      "id": "archlinux-cinnamon",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-archlinux-cinnamon-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-archlinux-cinnamon-aarch64-1.0.0.tar.gz",
+      "sha256": "8e0f12b14bdcfa9562bd4383c51c65ab806ed6fdde5a396c7980d61e793c257f",
+      "size_bytes": 697270540,
+      "arch": "aarch64",
+      "distro": "archlinux",
+      "desktop": "cinnamon",
+      "notes": "archlinux cinnamon \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "archlinux-mate",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -917,5 +930,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:28:14Z"
+  "updated_at": "2027-01-02T09:29:55Z"
 }
