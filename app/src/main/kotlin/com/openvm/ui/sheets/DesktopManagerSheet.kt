@@ -1,5 +1,7 @@
 package com.openvm.ui.sheets
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,8 +21,10 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -71,7 +75,11 @@ import com.openvm.ui.theme.TextPrimary
 import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.TextOnAccent
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -158,6 +166,13 @@ fun DesktopManagerSheet(
     var logLines by remember(containerId) { mutableStateOf(listOf<String>()) }
     var result by remember(containerId) { mutableStateOf<SoftwareOperationResult?>(null) }
 
+    // ── Desktop-change confirmation + safety backup (v1.13.0) ───────────
+    // Pair<DEOption, verb> for the pending Install/Remove; Use (switch)
+    // stays one-tap because it only rewrites the config.
+    var confirmOp by remember(containerId) { mutableStateOf<Pair<DEOption, String>?>(null) }
+    var wantBackup by remember(containerId) { mutableStateOf(false) }
+    var snapshotVersion by remember(containerId) { mutableStateOf(0) }
+
     fun appendLog(line: String) {
         logLines = (logLines + line).takeLast(MAX_LOG_LINES)
     }
@@ -175,6 +190,106 @@ fun DesktopManagerSheet(
                 reload()
                 (context as? MainActivity)?.refreshContainers()
             }
+        }
+    }
+
+    /**
+     * Confirmed Install/Remove: optionally snapshot the container first, then
+     * run the guest operation. The snapshot reuses the standard export
+     * pipeline into app-private storage; the guest op only starts once the
+     * backup service reports completion (proot + tar streaming at the same
+     * time would thrash the flash and could starve the install).
+     */
+    fun startConfirmedAction(option: DEOption, verb: String, withBackup: Boolean) {
+        val cfgNow = config ?: return
+        if (!withBackup) {
+            if (verb == "install") {
+                run("Installing ${option.name}…") {
+                    ops.install(containerId, option.id) { appendLog(it) }
+                }
+            } else {
+                run("Removing ${option.name}…") {
+                    ops.remove(containerId, option.id) { appendLog(it) }
+                }
+            }
+            return
+        }
+        if (BackupRestoreService.isRunning || busy) return
+        val target = com.openvm.DesktopSafetyBackup.nextTargetFile(context, containerId)
+        busy = true
+        result = null
+        appendLog("Safety backup → ${target.name}")
+        val prevMark = Triple(
+            BackupRestoreService.lastCompleteOperation,
+            BackupRestoreService.lastCompleteContainerId,
+            BackupRestoreService.lastCompleteSuccess
+        )
+        BackupRestoreService.startBackupToUri(
+            context = context,
+            containerId = containerId,
+            displayName = cfgNow.name,
+            password = null,
+            target = Uri.fromFile(target)
+        )
+        scope.launch {
+            // Wait for the service to pick the job up (startForegroundService
+            // is async), then wait for it to finish.
+            var sawRunning = false
+            val startedAt = System.currentTimeMillis()
+            while (true) {
+                delay(1200)
+                if (BackupRestoreService.isRunning) {
+                    sawRunning = true
+                    continue
+                }
+                if (sawRunning || System.currentTimeMillis() - startedAt > 10_000) break
+            }
+            val mark = Triple(
+                BackupRestoreService.lastCompleteOperation,
+                BackupRestoreService.lastCompleteContainerId,
+                BackupRestoreService.lastCompleteSuccess
+            )
+            val backupOk = mark != prevMark &&
+                BackupRestoreService.lastCompleteOperation == "backup" &&
+                BackupRestoreService.lastCompleteContainerId == containerId &&
+                BackupRestoreService.lastCompleteSuccess == true
+            com.openvm.DesktopSafetyBackup.pruneOldSnapshots(context, containerId)
+            snapshotVersion++
+            busy = false
+            if (!backupOk) {
+                appendLog("! Safety backup did not complete — desktop change cancelled.")
+                result = SoftwareOperationResult(
+                    false, -1,
+                    "Safety backup failed — no changes were made. Retry without a backup if you accept the risk."
+                )
+                return@launch
+            }
+            appendLog("✓ Safety backup saved (${com.openvm.DesktopSafetyBackup.formatBytes(target.length())}).")
+            if (verb == "install") {
+                run("Installing ${option.name}…") {
+                    ops.install(containerId, option.id) { appendLog(it) }
+                }
+            } else {
+                run("Removing ${option.name}…") {
+                    ops.remove(containerId, option.id) { appendLog(it) }
+                }
+            }
+        }
+    }
+
+    /** Restore the newest safety snapshot as a NEW environment (never wipes). */
+    fun restoreSnapshotAsNew(file: File) {
+        val cfgNow = config ?: return
+        try {
+            val intent = Intent(context, BackupRestoreService::class.java).apply {
+                action = BackupRestoreService.ACTION_START_RESTORE
+                putExtra(BackupRestoreService.EXTRA_BACKUP_FILE_PATH, file.absolutePath)
+                putExtra(BackupRestoreService.EXTRA_ORIGINAL_NAME, "${cfgNow.name} (restore)")
+            }
+            context.startForegroundService(intent)
+            onDismiss()
+        } catch (_: Exception) {
+            appendLog("! could not start the restore service")
         }
     }
 
@@ -389,9 +504,8 @@ fun DesktopManagerSheet(
                                         }
                                         TextButton(
                                             onClick = {
-                                                run("Removing ${option.name}…") {
-                                                    ops.remove(containerId, option.id) { appendLog(it) }
-                                                }
+                                                confirmOp = option to "remove"
+                                                wantBackup = true
                                             },
                                             enabled = !busy,
                                             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -406,9 +520,8 @@ fun DesktopManagerSheet(
                                 else -> {
                                     Button(
                                         onClick = {
-                                            run("Installing ${option.name}…") {
-                                                ops.install(containerId, option.id) { appendLog(it) }
-                                            }
+                                            confirmOp = option to "install"
+                                            wantBackup = false
                                         },
                                         enabled = !busy,
                                         shape = RoundedCornerShape(10.dp),
@@ -437,6 +550,96 @@ fun DesktopManagerSheet(
                             fontSize = 12.sp,
                             color = textSecondaryColor
                         )
+                    }
+
+                    // ── Safety backup (newest snapshot) ────────────────────
+                    val latestSnapshot = remember(snapshotVersion, containerId) {
+                        com.openvm.DesktopSafetyBackup.latestSnapshot(context, containerId)
+                    }
+                    if (latestSnapshot != null && latestSnapshot.isFile) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "SAFETY BACKUP",
+                            fontFamily = FontFamily.Default,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            letterSpacing = 0.1.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(logBgColor)
+                                .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                                .padding(12.dp)
+                        ) {
+                            val stamp = remember(latestSnapshot) {
+                                runCatching {
+                                    SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US)
+                                        .format(Date(latestSnapshot.lastModified()))
+                                }.getOrDefault("")
+                            }
+                            Text(
+                                text = "Latest snapshot",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimaryColor
+                            )
+                            Text(
+                                text = "${com.openvm.DesktopSafetyBackup.formatBytes(latestSnapshot.length())} · $stamp",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 11.sp,
+                                color = textSecondaryColor,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row {
+                                OutlinedButton(
+                                    onClick = { restoreSnapshotAsNew(latestSnapshot) },
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 12.dp, vertical = 4.dp
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(32.dp)
+                                ) {
+                                    Text("Restore as new", fontSize = 11.sp)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            latestSnapshot.delete()
+                                        } catch (_: Exception) {
+                                        }
+                                        snapshotVersion++
+                                    },
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 12.dp, vertical = 4.dp
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(32.dp)
+                                ) {
+                                    Text("Delete", fontSize = 11.sp, color = ErrorRed)
+                                }
+                            }
+                            Text(
+                                text = "Restoring never overwrites this environment — it creates a new one from the snapshot.",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 10.sp,
+                                color = textSecondaryColor,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
 
                     // ── Guest log area ────────────────────────────────────
@@ -495,6 +698,88 @@ fun DesktopManagerSheet(
                         Text("Close", fontFamily = FontFamily.Default)
                     }
                 }
+            }
+
+            // ── Install / Remove confirmation (with optional safety backup) ─
+            confirmOp?.let { (option, verb) ->
+                val isInstall = verb == "install"
+                AlertDialog(
+                    onDismissRequest = { if (!busy) confirmOp = null },
+                    containerColor = backgroundSheetColor,
+                    title = {
+                        Text(
+                            text = if (isInstall) "Install ${option.name}?" else "Remove ${option.name}?",
+                            fontFamily = FontFamily.Default,
+                            color = textPrimaryColor
+                        )
+                    },
+                    text = {
+                        Column {
+                            Text(
+                                text = if (isInstall) {
+                                    "The package manager will download and install ${option.name} " +
+                                        "into this environment. Your files and settings stay " +
+                                        "untouched; the desktop applies on the next start."
+                                } else {
+                                    "Uninstalls the ${option.name} packages from this " +
+                                        "environment. Personal files in /home stay."
+                                },
+                                fontFamily = FontFamily.Default,
+                                fontSize = 13.sp,
+                                color = textSecondaryColor,
+                                lineHeight = 18.sp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = wantBackup,
+                                    onCheckedChange = { wantBackup = it },
+                                    enabled = !busy
+                                )
+                                Text(
+                                    text = "Create a safety backup first (.ovbk)",
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 13.sp,
+                                    color = textPrimaryColor
+                                )
+                            }
+                            Text(
+                                text = "The snapshot streams to the app's private storage and " +
+                                    "can be restored as a new environment from this sheet. " +
+                                    "The desktop change starts only after the backup finishes.",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 11.sp,
+                                color = textSecondaryColor,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val op = confirmOp
+                                confirmOp = null
+                                if (op != null) {
+                                    startConfirmedAction(op.first, op.second, wantBackup)
+                                }
+                            },
+                            enabled = !busy
+                        ) {
+                            Text(
+                                text = if (isInstall) "Install" else "Remove",
+                                color = if (isInstall) accentColor else ErrorRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmOp = null }) {
+                            Text("Cancel", color = textSecondaryColor)
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
