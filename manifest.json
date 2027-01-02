@@ -189,6 +189,19 @@
       "notes": "fedora cinnamon \u2014 Fedora Linux 45 (Container Image) (automated public build)"
     },
     {
+      "id": "fedora-lxde",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-fedora-lxde-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-fedora-lxde-aarch64-1.0.0.tar.gz",
+      "sha256": "f388453d3297b4f001d96ccd60dbe1f3bee1273dcab387c060309ea65da4d764",
+      "size_bytes": 860909852,
+      "arch": "aarch64",
+      "distro": "fedora",
+      "desktop": "lxde",
+      "notes": "fedora lxde \u2014 Fedora Linux 45 (Container Image) (automated public build)"
+    },
+    {
       "id": "fedora-lxqt",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -904,5 +917,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:26:39Z"
+  "updated_at": "2027-01-02T09:28:14Z"
 }
