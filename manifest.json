@@ -319,6 +319,19 @@
       "notes": "kali xfce \u2014 Kali GNU/Linux Rolling (automated public build)"
     },
     {
+      "id": "alpine-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-alpine-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-alpine-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "d4c00b9c038c8560f13f7b44ed87c8d4d558bd29683a823692c7b6018a3fceae",
+      "size_bytes": 32694677,
+      "arch": "aarch64",
+      "distro": "alpine",
+      "desktop": "icewm",
+      "notes": "alpine icewm \u2014 Alpine Linux v3.25 (automated public build)"
+    },
+    {
       "id": "alpine-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -995,5 +1008,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:37:45Z"
+  "updated_at": "2027-01-02T09:38:03Z"
 }
