@@ -158,6 +158,7 @@ private fun getEmojiForSoftware(id: String): String = when (id) {
     "thunar", "pcmanfm", "dolphin" -> "📂"
     "ranger", "nnn", "neovim" -> "💻"
     "gimp", "inkscape" -> "🎨"
+    "sshd" -> "🔐"
     "transmission-gtk", "transmission-cli" -> "⬇️"
     "libreoffice" -> "📊"
     "thunderbird" -> "📧"

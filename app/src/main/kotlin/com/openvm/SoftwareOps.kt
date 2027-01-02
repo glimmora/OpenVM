@@ -113,6 +113,13 @@ object SoftwarePackageManager {
         "jq" -> common("jq", pmId)
         "curl" -> common("curl", pmId)
         "wget" -> common("wget", pmId)
+        // OpenSSH server: the guest package name differs per family, and the
+        // port/service setup is wired by [SoftwareOps] via [GuestServices].
+        "sshd" -> when (pmId) {
+            "apt", "dnf", "yum" -> "openssh-server"
+            "pacman", "apk", "zypper", "xbps" -> "openssh"
+            else -> null
+        }
         else -> null
     }
 
@@ -247,6 +254,9 @@ class SoftwareOps(private val context: Context) {
             // nodejs where npm is bundled), then `npm i -g opencode-ai` runs
             // chained after it. Removal uninstalls the global first.
             val opencodeSelected = "opencode" in (catalogIds + extraPackageNames)
+            // sshd rides the normal package path (its pkg name comes from
+            // packageNameFor); the port/service setup chains around the pm run.
+            val sshdSelected = GuestServices.SSHD_ID in (catalogIds + extraPackageNames)
             for (id in (catalogIds + extraPackageNames).distinct()) {
                 if (id == "opencode") {
                     if (mode == SoftwareManagerMode.INSTALL) {
@@ -295,13 +305,26 @@ class SoftwareOps(private val context: Context) {
                 )
             }
             val npmGlobal = SoftwarePackageManager.OPENCODE_NPM_PACKAGE
-            val command = when {
-                !opencodeSelected -> pmCommand
-                mode == SoftwareManagerMode.INSTALL ->
-                    "$pmCommand && npm install -g $npmGlobal"
-                pmCommand.isBlank() -> "npm uninstall -g $npmGlobal"
-                else -> "npm uninstall -g $npmGlobal && $pmCommand"
+            // Command segments, joined with && in order: stop-side chains
+            // first (remove), the pm batch in the middle, post-install chains
+            // last (install). Each segment aborts the chain on failure.
+            val segments = mutableListOf<String>()
+            if (sshdSelected && mode == SoftwareManagerMode.REMOVE) {
+                segments += GuestServices.buildSshdStopCommand()
             }
+            if (opencodeSelected && mode == SoftwareManagerMode.REMOVE) {
+                segments += "npm uninstall -g $npmGlobal"
+            }
+            if (pmCommand.isNotBlank()) {
+                segments += pmCommand
+            }
+            if (opencodeSelected && mode == SoftwareManagerMode.INSTALL) {
+                segments += "npm install -g $npmGlobal"
+            }
+            if (sshdSelected && mode == SoftwareManagerMode.INSTALL) {
+                segments += GuestServices.buildSshdSetupCommand()
+            }
+            val command = segments.joinToString(" && ")
 
             onLogLine("$ ${command.take(240)}")
             val exitCode = try {
@@ -331,8 +354,27 @@ class SoftwareOps(private val context: Context) {
                     if (updatedSoftware != container.software) {
                         manager.updateContainer(container.copy(software = updatedSoftware))
                     }
+                    // sshd bookkeeping: install the guest-side service files
+                    // (starter + login hook + marker), or retire the marker
+                    // entry on removal. Host-side writes — no proot needed.
+                    var sshdNote: String? = null
+                    if (sshdSelected && GuestServices.SSHD_ID in affectedIds) {
+                        try {
+                            if (mode == SoftwareManagerMode.INSTALL) {
+                                writeGuestServiceFiles(rootfs)
+                                sshdNote = "✓ SSH service enabled — port ${GuestServices.SSH_PORT}. " +
+                                    "Connect: ssh <user>@<phone-ip> -p ${GuestServices.SSH_PORT}"
+                            } else {
+                                rewriteServicesMarker(rootfs) { it - GuestServices.SSHD_ID }
+                            }
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "sshd service bookkeeping failed", t)
+                            onLogLine("! sshd service marker update failed: ${t.message}")
+                        }
+                    }
                     val doneVerb = if (mode == SoftwareManagerMode.INSTALL) "Installed" else "Removed"
                     onLogLine("✓ $doneVerb ${names.size} package(s).")
+                    sshdNote?.let { onLogLine(it) }
                     SoftwareOperationResult(true, 0, "$doneVerb ${names.size} package(s).")
                 } else {
                     SoftwareOperationResult(
@@ -345,5 +387,43 @@ class SoftwareOps(private val context: Context) {
         } finally {
             inFlight.remove(containerId)
         }
+    }
+
+    /**
+     * Deploy the OpenVM guest-service plumbing for a freshly installed sshd:
+     * the idempotent starter script, the login-shell hook and the services
+     * marker (existing marker entries are preserved).
+     */
+    private fun writeGuestServiceFiles(rootfs: File) {
+        val script = File(rootfs, GuestServices.SERVICES_SCRIPT_REL)
+        script.parentFile?.mkdirs()
+        script.writeText(GuestServices.guestServicesScriptContent())
+        script.setExecutable(true, false)
+        script.setReadable(true, false)
+
+        val hook = File(rootfs, GuestServices.SERVICES_PROFILE_HOOK_REL)
+        hook.parentFile?.mkdirs()
+        hook.writeText(GuestServices.guestServicesProfileHookContent())
+        hook.setReadable(true, false)
+
+        rewriteServicesMarker(rootfs) { it + GuestServices.SSHD_ID }
+    }
+
+    /** Rewrite the guest services marker with [transform] applied to its lines. */
+    private fun rewriteServicesMarker(rootfs: File, transform: (Set<String>) -> Set<String>) {
+        val marker = File(rootfs, GuestServices.SERVICES_MARKER_REL)
+        val current = if (marker.isFile) {
+            try {
+                marker.readLines().filter { it.isNotBlank() }.toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
+        } else {
+            emptySet()
+        }
+        val updated = transform(current)
+        if (updated == current && marker.isFile) return
+        marker.parentFile?.mkdirs()
+        marker.writeText(GuestServices.servicesMarkerContent(updated))
     }
 }

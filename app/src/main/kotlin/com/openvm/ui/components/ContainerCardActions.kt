@@ -26,6 +26,8 @@ data class ContainerCardActionHandlers(
     val onInstallSoftware: (ContainerConfig) -> Unit,
     /** Open the Remove-software sheet for this container. */
     val onRemoveSoftware: (ContainerConfig) -> Unit,
+    /** Open the Desktop manager sheet (change / install / remove) for this container. */
+    val onDesktop: (ContainerConfig) -> Unit,
     /** Export this environment to a .ovbk file (password prompt + SAF picker). */
     val onExport: (ContainerConfig) -> Unit
 )

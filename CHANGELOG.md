@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.12.0] — 2027-01-02
+
+### Features
+
+- **Kebab → Desktop (Change / Install / Remove)** — every environment card's
+  kebab menu gains a Desktop entry that opens a desktop manager sheet: switch
+  the session desktop to any installed one (**Use**), install another desktop
+  through the distro's package manager and make it active (**Install**), or
+  uninstall a non-active desktop (**Remove**). Package lists mirror the
+  golden-image build pipeline per package-manager family (apt / dnf / pacman /
+  apk / zypper / xbps), so a runtime install matches the prebuilt variants
+  (XFCE, MATE, LXQt, KDE Plasma, Cinnamon, LXDE, IceWM, i3, Openbox,
+  Hyprland). Switching only rewrites the config — the next desktop start
+  regenerates the launch script for the new DE; your files stay untouched.
+- **OpenSSH Server in Install software** — the catalogue gains an OpenSSH
+  Server tile. Installing it configures sshd deterministically (port **8022**,
+  password authentication, PAM off — reliable inside proot), generates host
+  keys, validates the config and starts the daemon right away. It is also
+  registered as a **guest service**: an idempotent starter
+  (`/usr/local/bin/openvm-services` + `/etc/openvm/services`) is deployed and
+  hooked into login shells and the desktop launch script, so sshd comes back
+  with every session while OpenVM stays alive. The software sheet shows a
+  service card with the port and a ready-to-copy `ssh user@<ip> -p 8022`
+  command; removal stops the daemon and retires the service marker.
+- **Distribution list trimmed** — Linux Mint, Tails and BlankOn (no official
+  arm64 builds) are dropped from the picker entirely: the flat Distribution
+  list now carries only distros with a published golden image and no SOON
+  preview cards remain.
+
 ## [1.11.0] — 2027-01-02
 
 ### Features

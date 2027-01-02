@@ -11,6 +11,13 @@ internal fun openVMLaunchScriptPart1(
 ): String = """
     #!/bin/sh
     
+    # OpenVM guest services (e.g. sshd on port 8022): idempotent starter
+    # deployed by the app when a service is installed — guarded so it is a
+    # no-op on containers without any enabled service.
+    if [ -x /usr/local/bin/openvm-services ]; then
+        /usr/local/bin/openvm-services >/dev/null 2>&1 || true
+    fi
+    
     # Keep default wallpapers to allow setting standard/custom backgrounds
     
     # Write XFWM4 wrapper to force software rendering for compositing (prevents GPU white/black screen crashes under PRoot)

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MoreVert
@@ -121,9 +122,6 @@ internal fun distroAccentFor(distro: String, fallback: Color): Color = when (dis
     "artix" -> DistroArtix
     "manjaro" -> DistroManjaro
     "omarchy" -> DistroOmarchy
-    "linuxmint" -> DistroMint
-    "tails" -> DistroTails
-    "blankon" -> DistroBlankOn
     "rocky" -> DistroRocky
     "alma" -> DistroAlma
     "parrot" -> DistroParrot
@@ -754,6 +752,17 @@ private fun ContainerCardOverflowMenu(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Desktop") },
+                onClick = { select { cardActions.onDesktop(container) } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.DesktopWindows,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )

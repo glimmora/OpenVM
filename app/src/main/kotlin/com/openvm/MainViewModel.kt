@@ -111,6 +111,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Mode the software manager sheet opens in (Install / Remove). */
     var softwareManagerMode by mutableStateOf(SoftwareManagerMode.INSTALL)
 
+    /** Desktop manager sheet (card kebab > Desktop) for this container id; null = hidden. */
+    var showDesktopManagerForId by mutableStateOf<String?>(null)
+
     /** When set, leaving the logs screen re-opens this container's settings sheet. */
     var logsReturnToContainerId by mutableStateOf<String?>(null)
 

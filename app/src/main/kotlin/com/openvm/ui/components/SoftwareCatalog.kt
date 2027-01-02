@@ -31,6 +31,8 @@ object SoftwareCatalog {
         Bootstrap.Choice("tmux", "tmux"),
         Bootstrap.Choice("jq", "jq"),
         Bootstrap.Choice("curl", "curl"),
-        Bootstrap.Choice("wget", "wget")
+        Bootstrap.Choice("wget", "wget"),
+        // Server tools
+        Bootstrap.Choice("sshd", "OpenSSH Server", "SSH in on port ${com.openvm.GuestServices.SSH_PORT} • autostarts as a service")
     )
 }

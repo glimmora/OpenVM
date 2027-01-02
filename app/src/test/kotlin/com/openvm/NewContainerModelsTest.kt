@@ -106,14 +106,19 @@ class NewContainerModelsTest {
 
     @Test
     fun comingSoonPreviewsAnnouncedDistrosWithoutArm64Images() {
-        // Announced-but-unpublished distros preview as grayed SOON cards.
-        assertEquals(listOf("linuxmint", "tails", "blankon"), comingSoonDistros.map { it.id })
+        // v1.12.0: Linux Mint / Tails / BlankOn were dropped entirely — the
+        // picker carries ONLY distros with a published arm64 golden image,
+        // so the SOON preview row is empty by definition.
+        assertTrue(comingSoonDistros.isEmpty())
         // A published id is never previewed as SOON.
         assertTrue(comingSoonCardsForCatalog(comingSoonDistros.map { it.id }).isEmpty())
         val installIds = distros.map { it.id }.toSet()
         assertTrue("opensuse must be a published card", "opensuse" in installIds)
         assertTrue("omarchy must be a published card", "omarchy" in installIds)
         assertTrue("fedora must be a published picker distro", "fedora" in installIds)
+        assertTrue("removed distros stay out of the picker", "linuxmint" !in installIds)
+        assertTrue("removed distros stay out of the picker", "tails" !in installIds)
+        assertTrue("removed distros stay out of the picker", "blankon" !in installIds)
     }
 
     @Test
@@ -136,11 +141,8 @@ class NewContainerModelsTest {
             listOf("alpine", "debian", "ubuntu", "fedora", "archlinux", "kali"),
             catalogInstallableDistros(published).map { it.id },
         )
-        // Announced-but-unpublished distros preview as SOON
-        assertEquals(
-            listOf("linuxmint", "tails", "blankon"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
+        // Announced-but-unpublished distros preview as SOON (none today)
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
@@ -151,10 +153,8 @@ class NewContainerModelsTest {
             listOf("alpine", "debian", "void", "tencentos", "aosc", "nixos", "wolfi"),
             catalogInstallableDistros(published).map { it.id },
         )
-        assertEquals(
-            listOf("linuxmint", "tails", "blankon"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
+        // No SOON previews exist since the v1.12.0 picker trim.
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
     }
 
     @Test
@@ -166,7 +166,7 @@ class NewContainerModelsTest {
         )
         // The full card list (plus the SOON previews) stays in the picker
         assertEquals(
-            allPublishedIds + listOf("linuxmint", "tails", "blankon"),
+            allPublishedIds,
             pickerDistros().map { it.id },
         )
     }
@@ -176,15 +176,10 @@ class NewContainerModelsTest {
         val published = listOf("alpine", "debian", "ubuntu", "archlinux", "kali")
         assertFalse("fedora" in catalogInstallableDistros(published).map { it.id }.toSet())
         assertFalse("wolfi" in catalogInstallableDistros(published).map { it.id }.toSet())
-        // Unpublished ids are not selectable — announced ones preview as SOON.
-        assertEquals(
-            listOf("linuxmint", "tails", "blankon"),
-            comingSoonCardsForCatalog(published).map { it.id },
-        )
-        assertEquals(
-            listOf("linuxmint", "tails", "blankon"),
-            comingSoonCardsForCatalog(emptyList()).map { it.id },
-        )
+        // Unpublished ids are not selectable — and with no coming-soon
+        // cards left, nothing previews as SOON either.
+        assertTrue(comingSoonCardsForCatalog(published).isEmpty())
+        assertTrue(comingSoonCardsForCatalog(emptyList()).isEmpty())
     }
 
     @Test
@@ -243,7 +238,9 @@ class NewContainerModelsTest {
         assertFalse(comingSoonCardsForCatalog(published).any { it.id == "omarchy" })
         // "omARCHy" contains "arch" — normalization must not fold it to archlinux.
         assertEquals("omarchy", ContainerImageCatalog.normalizeDistro("omarchy"))
-        assertEquals("linuxmint", ContainerImageCatalog.normalizeDistro("Linux Mint"))
+        // v1.12.0: Linux Mint is gone from the catalog — its raw label must
+        // no longer normalize to a (now nonexistent) linuxmint picker id.
+        assertEquals("linux mint", ContainerImageCatalog.normalizeDistro("Linux Mint"))
     }
 
     @Test

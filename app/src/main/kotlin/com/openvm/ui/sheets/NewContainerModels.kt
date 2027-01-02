@@ -108,14 +108,11 @@ internal val knownPickerDistros: List<DistroOption>
  * SOON cards at the end of the flat Distribution list (not selectable) until
  * a golden image appears in the catalog.
  *
- * Linux Mint, Tails and BlankOn have no official arm64 builds today, so
- * their cards stay preview-only.
+ * Empty since v1.12.0: Linux Mint, Tails and BlankOn were dropped from the
+ * picker (they ship no official arm64 builds); re-add an id here only once
+ * its golden image is published.
  */
-internal val comingSoonDistros: List<DistroOption> = listOf(
-    DistroOption("linuxmint", "Linux Mint", "Ubuntu base • no arm64 image yet", R.drawable.ic_mint, DistroMint),
-    DistroOption("tails", "Tails", "Privacy live OS • x86 only", R.drawable.ic_tails, DistroTails),
-    DistroOption("blankon", "BlankOn", "Debian base • no arm64 image yet", R.drawable.ic_blankon, DistroBlankOn),
-)
+internal val comingSoonDistros: List<DistroOption> = emptyList()
 
 /**
  * Catalog / prebuilt picker: a card for EVERY distro with a published image

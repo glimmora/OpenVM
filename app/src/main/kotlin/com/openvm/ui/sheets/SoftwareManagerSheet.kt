@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.openvm.Bootstrap
 import com.openvm.ContainerConfig
 import com.openvm.ContainerManager
+import com.openvm.GuestServices
 import com.openvm.MainActivity
 import com.openvm.PackageManagerRegistry
 import com.openvm.PmInfo
@@ -85,6 +86,22 @@ import kotlinx.coroutines.withContext
 
 /** Keep only the tail of the guest log so multi-hundred-line installs stay cheap. */
 private const val MAX_LOG_LINES = 240
+
+/**
+ * Best-effort LAN IPv4 of this phone (no permission needed) for the SSH
+ * connect hint; null when no non-loopback address is up.
+ */
+private fun deviceLanIp(): String? = try {
+    java.net.NetworkInterface.getNetworkInterfaces().asSequence()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { nif -> nif.interfaceAddresses.asSequence() }
+        .mapNotNull { it.address }
+        .filter { it is java.net.Inet4Address && !it.isLoopbackAddress }
+        .map { it.hostAddress }
+        .firstOrNull { it?.startsWith("127.") == false }
+} catch (_: Exception) {
+    null
+}
 
 /**
  * Install / Remove software sheet opened from the environment-card kebab
@@ -476,6 +493,48 @@ fun SoftwareManagerSheet(
                         color = dividerColor,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
+
+                    // ── SSH service info card (visible once sshd is recorded) ─
+                    if (GuestServices.sshdEnabled(cfg.software)) {
+                        val sshUser = cfg.username.trim().ifEmpty { "OpenVM" }
+                        val lanIp = remember { deviceLanIp() }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(logBgColor)
+                                .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                text = "🔐 OpenSSH Server — service active",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimaryColor
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Listens on port ${GuestServices.SSH_PORT} and starts with " +
+                                    "every session of this environment (terminal or desktop). " +
+                                    "Log in with your environment password.",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 12.sp,
+                                color = textSecondaryColor,
+                                lineHeight = 17.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = lanIp?.let { "ssh $sshUser@$it -p ${GuestServices.SSH_PORT}" }
+                                    ?: "ssh $sshUser@<phone-ip> -p ${GuestServices.SSH_PORT}",
+                                fontFamily = MonoFamily,
+                                fontSize = 12.sp,
+                                color = accentColor,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
 
                     // ── Free-text package names ───────────────────────────
                     Text(

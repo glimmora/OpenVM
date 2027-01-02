@@ -801,6 +801,16 @@ fun MainScreen(
                     isDarkTheme = isDarkTheme
                 )
 
+                // Card ⋮ → Desktop manager (change / install / remove).
+                val desktopSheetForId = viewModel.showDesktopManagerForId
+                if (desktopSheetForId != null) {
+                    com.openvm.ui.sheets.DesktopManagerSheet(
+                        containerId = desktopSheetForId,
+                        onDismiss = { viewModel.showDesktopManagerForId = null },
+                        isDarkTheme = isDarkTheme
+                    )
+                }
+
                 if (showLearnMoreState) {
                     LearnMoreScreen(
                         isDarkTheme = isDarkTheme,

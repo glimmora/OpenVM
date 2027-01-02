@@ -102,8 +102,6 @@ object ContainerImageCatalog {
             d.contains("kali") -> "kali"
             // omarchy BEFORE the "arch" catch — "omARCHy" contains it
             d.contains("omarchy") -> "omarchy"
-            // linux mint before the "ubuntu"-era catches
-            d.contains("mint") -> "linuxmint"
             // tumbleweed before the generic "suse" catch below
             d.contains("tumbleweed") -> "opensuse-tumbleweed"
             // parrot is ID_LIKE=debian — check before debian

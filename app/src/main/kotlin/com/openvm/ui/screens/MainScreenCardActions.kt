@@ -115,6 +115,9 @@ internal fun rememberCardActionHost(
                 viewModel.softwareManagerMode = SoftwareManagerMode.REMOVE
                 viewModel.showSoftwareManagerForId = container.id
             },
+            onDesktop = { container ->
+                viewModel.showDesktopManagerForId = container.id
+            },
             // Kebab → Export to file (.ovbk): per-environment action.
             onExport = { container -> actions.onExportClick(container) }
         )

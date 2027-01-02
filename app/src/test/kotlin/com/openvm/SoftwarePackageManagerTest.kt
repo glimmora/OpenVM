@@ -139,6 +139,8 @@ class SoftwarePackageManagerTest {
         val aptNames = mapOf(
             "pip" to "python3-pip",
             "buildtools" to "build-essential",
+            // Server split package on Debian (sshd setup handled by GuestServices).
+            "sshd" to "openssh-server",
         )
         for (choice in SoftwareCatalog.defaultCatalogue()) {
             val pkg = SoftwarePackageManager.packageNameFor(choice.id, "apt")
