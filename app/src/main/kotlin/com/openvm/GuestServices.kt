@@ -79,6 +79,29 @@ object GuestServices {
         "{ pidof sshd >/dev/null 2>&1 && kill \$(pidof sshd) 2>/dev/null; } || true" +
             " ; sed -i '/^$SSHD_ID$/d' /$SERVICES_MARKER_REL 2>/dev/null || true"
 
+    /**
+     * Panel-only stop: kill the daemon but KEEP the services marker entry, so
+     * the service comes back on the next session boot (or the panel Start
+     * button). This is the difference between "stopped" and "uninstalled".
+     */
+    fun buildSshdKillCommand(): String =
+        "{ pidof sshd >/dev/null 2>&1 && kill \$(pidof sshd) 2>/dev/null; } || true"
+
+    /** Panel status probe: prints exactly one line, RUNNING or STOPPED. */
+    fun buildSshdStatusCommand(): String =
+        "pidof sshd >/dev/null 2>&1 && echo RUNNING || echo STOPPED"
+
+    /**
+     * Panel start: run the idempotent guest services starter (brings up every
+     * enabled service, sshd included); if sshd is still absent afterwards
+     * (starter missing or failed), boot it directly. Fails soft — the panel
+     * re-probes and shows the real state either way.
+     */
+    fun buildSshdStartCommand(): String =
+        "[ -x /$SERVICES_SCRIPT_REL ] && /$SERVICES_SCRIPT_REL 2>/dev/null; " +
+            "pidof sshd >/dev/null 2>&1 || " +
+            "{ SSH_BIN=\$(command -v sshd 2>/dev/null || echo /usr/sbin/sshd); \"\$SSH_BIN\"; }"
+
     /** Content of `/usr/local/bin/openvm-services` (POSIX sh, idempotent). */
     fun guestServicesScriptContent(): String = buildString {
         append("#!/bin/sh\n")

@@ -210,6 +210,111 @@ class SoftwareOps(private val context: Context) {
         SoftwareManagerMode.REMOVE, containerId, catalogIds, extraPackageNames, onLogLine
     )
 
+    /**
+     * Services panel probe: is the sshd daemon alive inside the container?
+     * Returns null when the answer is unknown (container gone, sshd not
+     * recorded, rootfs missing or the proot probe itself failed) — the UI
+     * shows UNKNOWN for that and hides the action buttons.
+     */
+    suspend fun sshdRunning(containerId: String): Boolean? = withContext(Dispatchers.IO) {
+        val manager = ContainerManager(context)
+        val container = manager.getContainer(containerId)
+            ?: return@withContext null
+        if (!GuestServices.sshdEnabled(container.software)) return@withContext null
+        val rootfs = File(manager.getContainerRootfsPath(containerId))
+        if (!rootfs.isDirectory) return@withContext null
+        try {
+            val runner = ProotRunner(context, {}, ProotBinary.Purpose.SETUP)
+            val output = runner.runWithOutput(
+                rootfs.absolutePath,
+                GuestServices.buildSshdStatusCommand()
+            )
+            val state = output.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it == "RUNNING" || it == "STOPPED" }
+            when (state) {
+                "RUNNING" -> true
+                "STOPPED" -> false
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Services panel action: start or stop (NOT uninstall) the sshd daemon.
+     * The services marker is untouched, so a stopped service still autostarts
+     * on the next session boot.
+     */
+    suspend fun sshdServiceAction(
+        containerId: String,
+        start: Boolean,
+        onLogLine: (String) -> Unit = {}
+    ): SoftwareOperationResult = withContext(Dispatchers.IO) {
+        val manager = ContainerManager(context)
+        val container = manager.getContainer(containerId)
+            ?: return@withContext SoftwareOperationResult(false, -1, "Environment not found.")
+        if (!GuestServices.sshdEnabled(container.software)) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "OpenSSH Server is not installed in this environment."
+            )
+        }
+        val rootfs = File(manager.getContainerRootfsPath(containerId))
+        if (!rootfs.isDirectory) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "The root filesystem for this environment is missing."
+            )
+        }
+        if (!inFlight.add(containerId)) {
+            return@withContext SoftwareOperationResult(
+                false, -1, "Another package operation is still running for this environment."
+            )
+        }
+        try {
+            val command = if (start) {
+                GuestServices.buildSshdStartCommand()
+            } else {
+                GuestServices.buildSshdKillCommand()
+            }
+            onLogLine("$ ${command.take(240)}")
+            val exitCode = try {
+                val runner = ProotRunner(context, onLogLine, ProotBinary.Purpose.SETUP)
+                runner.executeCommand(rootfs.absolutePath, command)
+            } catch (t: Throwable) {
+                onLogLine("! guest exec failed: ${t.message}")
+                Log.e(TAG, "sshdServiceAction(${if (start) "start" else "stop"}) failed", t)
+                -1
+            }
+            if (exitCode == 0) {
+                // The kill command always exits 0; the start command boots
+                // sshd in the foreground of that guest invocation — probe the
+                // real state so the message never lies.
+                val running = sshdRunning(containerId)
+                if (start && running == false) {
+                    SoftwareOperationResult(
+                        false, exitCode,
+                        "SSH server did not come up — check the log above."
+                    )
+                } else {
+                    val verb = if (start) "started" else "stopped"
+                    onLogLine("✓ SSH server $verb.")
+                    SoftwareOperationResult(
+                        true, exitCode,
+                        "SSH server $verb — port ${GuestServices.SSH_PORT}."
+                    )
+                }
+            } else {
+                SoftwareOperationResult(
+                    false, exitCode,
+                    "Service command exited with code $exitCode — check the log above."
+                )
+            }
+        } finally {
+            inFlight.remove(containerId)
+        }
+    }
+
     private suspend fun runBatch(
         mode: SoftwareManagerMode,
         containerId: String,

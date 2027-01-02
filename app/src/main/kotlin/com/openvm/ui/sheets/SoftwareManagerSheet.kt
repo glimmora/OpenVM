@@ -1,5 +1,8 @@
 package com.openvm.ui.sheets
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +84,7 @@ import com.openvm.ui.theme.TextSecondary
 import com.openvm.ui.theme.TextOnAccent
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -191,10 +195,48 @@ fun SoftwareManagerSheet(
     var logLines by remember(containerId, mode) { mutableStateOf(listOf<String>()) }
     var result by remember(containerId, mode) { mutableStateOf<SoftwareOperationResult?>(null) }
 
+    // ── Services panel state (sshd) ───────────────────────────────────────
+    // null = not installed / unknown; true/false = probed daemon state.
+    var sshdState by remember(containerId) { mutableStateOf<Boolean?>(null) }
+    var sshBusy by remember(containerId) { mutableStateOf(false) }
+    var sshCopiedKey by remember(containerId) { mutableStateOf<String?>(null) }
+
     // Snapshot-state writes from the IO log thread are safe (Compose
     // snapshots are thread-safe); lines arrive sequentially from one runner.
     fun appendLog(line: String) {
         logLines = (logLines + line).takeLast(MAX_LOG_LINES)
+    }
+
+    fun probeSshState() {
+        scope.launch {
+            sshdState = ops.sshdRunning(containerId)
+        }
+    }
+
+    fun runSshAction(start: Boolean) {
+        if (sshBusy || busy) return
+        sshBusy = true
+        appendLog(if (start) "Starting SSH service…" else "Stopping SSH service…")
+        scope.launch {
+            val res = ops.sshdServiceAction(containerId, start) { line -> appendLog(line) }
+            sshBusy = false
+            result = res
+            sshdState = ops.sshdRunning(containerId)
+        }
+    }
+
+    fun copyServiceCommand(key: String, value: String) {
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText(key, value))
+            sshCopiedKey = key
+            scope.launch {
+                delay(2000)
+                if (sshCopiedKey == key) sshCopiedKey = null
+            }
+        } catch (_: Exception) {
+            appendLog("! clipboard copy failed")
+        }
     }
 
     fun addFreeTextPackage() {
@@ -494,10 +536,19 @@ fun SoftwareManagerSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    // ── SSH service info card (visible once sshd is recorded) ─
+                    // ── SSH & services panel (visible once sshd is recorded) ─
                     if (GuestServices.sshdEnabled(cfg.software)) {
                         val sshUser = cfg.username.trim().ifEmpty { "OpenVM" }
                         val lanIp = remember { deviceLanIp() }
+                        val sshCommand = lanIp?.let {
+                            "ssh $sshUser@$it -p ${GuestServices.SSH_PORT}"
+                        } ?: "ssh $sshUser@<phone-ip> -p ${GuestServices.SSH_PORT}"
+                        val adbReverse = "adb reverse tcp:${GuestServices.SSH_PORT} tcp:${GuestServices.SSH_PORT}"
+                        val usbCommand = "ssh $sshUser@127.0.0.1 -p ${GuestServices.SSH_PORT}"
+
+                        // Probe the real daemon state once the card appears.
+                        LaunchedEffect(containerId, cfg.software) { probeSshState() }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -506,13 +557,47 @@ fun SoftwareManagerSheet(
                                 .border(1.dp, strokeColor, RoundedCornerShape(14.dp))
                                 .padding(12.dp)
                         ) {
-                            Text(
-                                text = "🔐 OpenSSH Server — service active",
-                                fontFamily = FontFamily.Default,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textPrimaryColor
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "OpenSSH Server — service",
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimaryColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (sshBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.width(16.dp).height(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = accentColor
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                val (stateLabel, stateColor) = when (sshdState) {
+                                    true -> "RUNNING" to SuccessGreen
+                                    false -> "STOPPED" to ErrorRed
+                                    null -> "UNKNOWN" to textSecondaryColor
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(stateColor.copy(alpha = 0.16f))
+                                        .border(1.dp, stateColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stateLabel,
+                                        fontFamily = MonoFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = stateColor
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Listens on port ${GuestServices.SSH_PORT} and starts with " +
@@ -523,14 +608,127 @@ fun SoftwareManagerSheet(
                                 color = textSecondaryColor,
                                 lineHeight = 17.sp
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "FROM ANOTHER DEVICE ON THIS WI-FI",
+                                fontFamily = MonoFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textSecondaryColor,
+                                letterSpacing = 0.4.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = sshCommand,
+                                    fontFamily = MonoFamily,
+                                    fontSize = 12.sp,
+                                    color = accentColor,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                OutlinedButton(
+                                    onClick = { copyServiceCommand("ssh", sshCommand) },
+                                    enabled = !sshBusy,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 10.dp, vertical = 2.dp
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = if (sshCopiedKey == "ssh") "Copied ✓" else "Copy",
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = lanIp?.let { "ssh $sshUser@$it -p ${GuestServices.SSH_PORT}" }
-                                    ?: "ssh $sshUser@<phone-ip> -p ${GuestServices.SSH_PORT}",
+                                text = "FROM A PC OVER USB (ADB)",
+                                fontFamily = MonoFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textSecondaryColor,
+                                letterSpacing = 0.4.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = adbReverse,
+                                    fontFamily = MonoFamily,
+                                    fontSize = 12.sp,
+                                    color = textPrimaryColor,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                OutlinedButton(
+                                    onClick = { copyServiceCommand("adb", adbReverse) },
+                                    enabled = !sshBusy,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 10.dp, vertical = 2.dp
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = if (sshCopiedKey == "adb") "Copied ✓" else "Copy",
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "then  $usbCommand",
                                 fontFamily = MonoFamily,
                                 fontSize = 12.sp,
-                                color = accentColor,
+                                color = textPrimaryColor,
                                 lineHeight = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row {
+                                if (sshdState == true) {
+                                    OutlinedButton(
+                                        onClick = { runSshAction(start = false) },
+                                        enabled = !sshBusy && !busy,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                            horizontal = 14.dp, vertical = 4.dp
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                    ) {
+                                        Text("Stop service", fontSize = 12.sp)
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { runSshAction(start = true) },
+                                        enabled = !sshBusy && !busy,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = accentColor,
+                                            contentColor = TextOnAccent
+                                        ),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                            horizontal = 14.dp, vertical = 4.dp
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                    ) {
+                                        Text("Start service", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            Text(
+                                text = if (sshdState == false) {
+                                    "Stopped services still autostart on the next session boot."
+                                } else {
+                                    "Uninstall via Remove software → OpenSSH Server."
+                                },
+                                fontFamily = FontFamily.Default,
+                                fontSize = 10.sp,
+                                color = textSecondaryColor,
+                                modifier = Modifier.padding(top = 4.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
