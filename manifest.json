@@ -8,12 +8,12 @@
   "images": [
     {
       "id": "debian-lxqt",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-debian-lxqt-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-lxqt-aarch64-1.0.0.tar.gz",
-      "sha256": "6821528969b39a1e2ac087ad69d2595f57f51dcc402341ee0ff25b70c24c45c0",
-      "size_bytes": 251550799,
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-debian-lxqt-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-debian-lxqt-aarch64-1.0.1.tar.gz",
+      "sha256": "7e45a9ae8ed2d62652415bcbd359b0434e23fb9d9dc21d51196204891fb2fee1",
+      "size_bytes": 251546660,
       "arch": "aarch64",
       "distro": "debian",
       "desktop": "lxqt",
@@ -265,6 +265,58 @@
       "distro": "rocky",
       "desktop": "minimal",
       "notes": "rocky minimal \u2014 Rocky Linux 10.3 (Red Quartz) (automated public build)"
+    },
+    {
+      "id": "alma-minimal",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-alma-minimal-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-alma-minimal-aarch64-1.0.1.tar.gz",
+      "sha256": "1c194bc78f41ed1c7ab5151730d9cc7c09f72fdcf53ed337ae09585f06d9a1cb",
+      "size_bytes": 68751240,
+      "arch": "aarch64",
+      "distro": "alma",
+      "desktop": "minimal",
+      "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
+    },
+    {
+      "id": "parrot-minimal",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-parrot-minimal-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-parrot-minimal-aarch64-1.0.1.tar.gz",
+      "sha256": "92f0403c8b868c70c491d2cb2f757a32ce484d537b894151c73e1e19b2d0050b",
+      "size_bytes": 102974377,
+      "arch": "aarch64",
+      "distro": "parrot",
+      "desktop": "minimal",
+      "notes": "parrot minimal \u2014 Parrot Security 7.5 (echo) (automated public build)"
+    },
+    {
+      "id": "parrot-xfce",
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-parrot-xfce-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-parrot-xfce-aarch64-1.0.1.tar.gz",
+      "sha256": "37c121c6cb18fa26801644df5ff75111b7c0f71c9c6c407a51ce80e932005fc8",
+      "size_bytes": 217410462,
+      "arch": "aarch64",
+      "distro": "parrot",
+      "desktop": "xfce",
+      "notes": "parrot xfce \u2014 Parrot Security 7.5 (echo) (automated public build)"
+    },
+    {
+      "id": "gentoo-minimal",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
+      "sha256": "0f39bebc5aee1888f379adb3850ae13a18f6fde6cc98c0d64e6f6020dff91a39",
+      "size_bytes": 376995483,
+      "arch": "aarch64",
+      "distro": "gentoo",
+      "desktop": "minimal",
+      "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     },
     {
       "id": "void-minimal",
@@ -618,19 +670,6 @@
       "notes": "oracle minimal \u2014 Oracle Linux Server 10.3 (automated public build)"
     },
     {
-      "id": "alma-minimal",
-      "version": "1.0.1",
-      "tag": "v1.0.1",
-      "filename": "openvm-alma-minimal-aarch64-1.0.1.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-alma-minimal-aarch64-1.0.1.tar.gz",
-      "sha256": "1c194bc78f41ed1c7ab5151730d9cc7c09f72fdcf53ed337ae09585f06d9a1cb",
-      "size_bytes": 68751240,
-      "arch": "aarch64",
-      "distro": "alma",
-      "desktop": "minimal",
-      "notes": "alma minimal \u2014 AlmaLinux 10.3 (Mauve Lion) (automated public build)"
-    },
-    {
       "id": "nixos-full-minimal",
       "version": "1.0.5",
       "tag": "v1.0.5",
@@ -733,46 +772,7 @@
       "distro": "trisquel",
       "desktop": "xfce",
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
-    },
-    {
-      "id": "parrot-minimal",
-      "version": "1.0.1",
-      "tag": "v1.0.1",
-      "filename": "openvm-parrot-minimal-aarch64-1.0.1.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-parrot-minimal-aarch64-1.0.1.tar.gz",
-      "sha256": "92f0403c8b868c70c491d2cb2f757a32ce484d537b894151c73e1e19b2d0050b",
-      "size_bytes": 102974377,
-      "arch": "aarch64",
-      "distro": "parrot",
-      "desktop": "minimal",
-      "notes": "parrot minimal \u2014 Parrot Security 7.5 (echo) (automated public build)"
-    },
-    {
-      "id": "parrot-xfce",
-      "version": "1.0.1",
-      "tag": "v1.0.1",
-      "filename": "openvm-parrot-xfce-aarch64-1.0.1.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-parrot-xfce-aarch64-1.0.1.tar.gz",
-      "sha256": "37c121c6cb18fa26801644df5ff75111b7c0f71c9c6c407a51ce80e932005fc8",
-      "size_bytes": 217410462,
-      "arch": "aarch64",
-      "distro": "parrot",
-      "desktop": "xfce",
-      "notes": "parrot xfce \u2014 Parrot Security 7.5 (echo) (automated public build)"
-    },
-    {
-      "id": "gentoo-minimal",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-gentoo-minimal-aarch64-1.0.0.tar.gz",
-      "sha256": "0f39bebc5aee1888f379adb3850ae13a18f6fde6cc98c0d64e6f6020dff91a39",
-      "size_bytes": 376995483,
-      "arch": "aarch64",
-      "distro": "gentoo",
-      "desktop": "minimal",
-      "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     }
   ],
-  "updated_at": "2026-12-15T07:26:52Z"
+  "updated_at": "2027-01-02T09:06:21Z"
 }
