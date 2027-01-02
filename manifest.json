@@ -592,6 +592,19 @@
       "notes": "gentoo minimal \u2014 gentoo (base snapshot) (automated public build)"
     },
     {
+      "id": "omarchy-hyprland",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-omarchy-hyprland-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-omarchy-hyprland-aarch64-1.0.0.tar.gz",
+      "sha256": "e8363376d558cc7c18e8544c18f64d5e7797809702ecb4b6d06a34082bd1e2c2",
+      "size_bytes": 564403927,
+      "arch": "aarch64",
+      "distro": "omarchy",
+      "desktop": "hyprland",
+      "notes": "omarchy hyprland \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "void-minimal",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -1047,5 +1060,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:44:44Z"
+  "updated_at": "2027-01-02T10:52:22Z"
 }
