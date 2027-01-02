@@ -21,16 +21,16 @@
     },
     {
       "id": "debian-mate",
-      "version": "1.0.0",
-      "tag": "v1.0.0",
-      "filename": "openvm-debian-mate-aarch64-1.0.0.tar.gz",
-      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-mate-aarch64-1.0.0.tar.gz",
-      "sha256": "ea5c5ae763e13b72c3933d7d5d046d9af956fbb5e4dfd95f54f8254fc489779f",
-      "size_bytes": 368602409,
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "filename": "openvm-debian-mate-aarch64-1.0.1.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.1/openvm-debian-mate-aarch64-1.0.1.tar.gz",
+      "sha256": "0a37b52e517b7e2a014bc8c01419213d71f96e4063e1429b61fcfaa4c7dba56c",
+      "size_bytes": 368743906,
       "arch": "aarch64",
       "distro": "debian",
       "desktop": "mate",
-      "notes": "debian mate (automated public build)"
+      "notes": "debian mate \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
     },
     {
       "id": "debian-minimal",
@@ -774,5 +774,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:06:21Z"
+  "updated_at": "2027-01-02T09:06:55Z"
 }
