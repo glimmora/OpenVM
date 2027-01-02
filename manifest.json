@@ -215,6 +215,19 @@
       "notes": "fedora cinnamon \u2014 Fedora Linux 45 (Container Image) (automated public build)"
     },
     {
+      "id": "fedora-icewm",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-fedora-icewm-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-fedora-icewm-aarch64-1.0.0.tar.gz",
+      "sha256": "0f16d25f1609750829b3a248867d4f0ad185e2fdb14de9f48ec750672d91d74f",
+      "size_bytes": 253117183,
+      "arch": "aarch64",
+      "distro": "fedora",
+      "desktop": "icewm",
+      "notes": "fedora icewm \u2014 Fedora Linux 45 (Container Image) (automated public build)"
+    },
+    {
       "id": "fedora-lxde",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -969,5 +982,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:34:16Z"
+  "updated_at": "2027-01-02T09:36:08Z"
 }
