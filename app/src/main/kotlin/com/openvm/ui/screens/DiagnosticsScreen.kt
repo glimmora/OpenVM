@@ -211,7 +211,10 @@ fun DiagnosticsScreen(onClose: () -> Unit, containerId: String? = null) {
     }
 
     fun refreshRootfsSize() {
-        val root = currentRootfs() ?: run { rootfsBytes = null; return }
+        val root = currentRootfs() ?: run {
+            rootfsBytes = null
+            return
+        }
         scope.launch {
             rootfsBytes = withContext(Dispatchers.IO) {
                 StorageHousekeeping.dirSizeBytes(root)
