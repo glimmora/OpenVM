@@ -319,6 +319,19 @@
       "notes": "archlinux cinnamon \u2014 Arch Linux ARM (automated public build)"
     },
     {
+      "id": "archlinux-lxde",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-archlinux-lxde-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-archlinux-lxde-aarch64-1.0.0.tar.gz",
+      "sha256": "be12660dfe63fb797781bf5af1ea193169ecace85189696bacd7991ad0a19d3a",
+      "size_bytes": 431037928,
+      "arch": "aarch64",
+      "distro": "archlinux",
+      "desktop": "lxde",
+      "notes": "archlinux lxde \u2014 Arch Linux ARM (automated public build)"
+    },
+    {
       "id": "archlinux-mate",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -930,5 +943,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:29:55Z"
+  "updated_at": "2027-01-02T09:30:41Z"
 }
