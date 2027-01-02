@@ -33,6 +33,19 @@
       "notes": "debian kde \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
     },
     {
+      "id": "debian-lxde",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-debian-lxde-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-debian-lxde-aarch64-1.0.0.tar.gz",
+      "sha256": "0c0d8cf18e636b7e33b94eab49120a3eff848727eaed1fd6aff2b5d236534289",
+      "size_bytes": 182854491,
+      "arch": "aarch64",
+      "distro": "debian",
+      "desktop": "lxde",
+      "notes": "debian lxde \u2014 Debian GNU/Linux 13 (trixie) (automated public build)"
+    },
+    {
       "id": "debian-lxqt",
       "version": "1.0.1",
       "tag": "v1.0.1",
@@ -852,5 +865,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:18:24Z"
+  "updated_at": "2027-01-02T09:21:19Z"
 }
