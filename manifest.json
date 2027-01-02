@@ -111,6 +111,19 @@
       "notes": "ubuntu xfce \u2014 Ubuntu 26.04.1 LTS (automated public build)"
     },
     {
+      "id": "fedora-lxqt",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "filename": "openvm-fedora-lxqt-aarch64-1.0.0.tar.gz",
+      "url": "https://github.com/glimmora/OpenVM/releases/download/v1.0.0/openvm-fedora-lxqt-aarch64-1.0.0.tar.gz",
+      "sha256": "c24cc5e068a6cb1477ff6f3cb0db4e681394e8a52b0d569f8a8c41a90ead1c35",
+      "size_bytes": 963830659,
+      "arch": "aarch64",
+      "distro": "fedora",
+      "desktop": "lxqt",
+      "notes": "fedora lxqt \u2014 Fedora Linux 45 (Container Image) (automated public build)"
+    },
+    {
       "id": "fedora-mate",
       "version": "1.0.0",
       "tag": "v1.0.0",
@@ -800,5 +813,5 @@
       "notes": "trisquel xfce \u2014 Trisquel GNU/Linux Ecne (12.0) (automated public build)"
     }
   ],
-  "updated_at": "2027-01-02T09:12:12Z"
+  "updated_at": "2027-01-02T09:13:07Z"
 }
